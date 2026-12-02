@@ -18,17 +18,19 @@
  * 凭据存储:data/matrix/clients.json  [{client_id, name, secret_hash, redirect_base, created_at}]
  */
 require_once __DIR__ . '/MemberSystem.php';
+require_once __DIR__ . '/FamilyRegistry.php';
 
 function matrix_clients_file(): string { return DATA_DIR . '/matrix/clients.json'; }
 function matrix_tickets_file(): string { return DATA_DIR . '/matrix/tickets.json'; }
 
-/** 已登记的矩阵应用(空则播种默认五个兄弟产品,secret 为空=未启用) */
+/** 已登记的矩阵应用(空则按 FamilyRegistry 播种全部支持 SSO 的家族产品,secret 为空=未启用) */
 function matrix_clients(): array {
     $d = json_read(matrix_clients_file());
     if (!is_array($d) || !$d) {
         $d = [];
-        foreach ([['mflow', 'MFlow · 内容生产与分发'], ['inflow', 'inFlow · 情报增长'], ['userloop', 'UserLoop · 用户数据中枢'], ['payflow', 'PayFlow · 商业变现'], ['learnflow', 'LearnFlow · 知识交付'], ['websflow', 'WebsFlow · 落地页工场'], ['thirdc', 'ThirdC · 知识工作台']] as [$id, $name]) {
-            $d[] = ['client_id' => $id, 'name' => $name, 'secret_hash' => '', 'redirect_base' => '', 'created_at' => date('Y-m-d H:i:s')];
+        foreach (family_registry() as $p) {
+            if (($p['entry'] ?? '') !== 'sso' || empty($p['sso_client'])) continue;
+            $d[] = ['client_id' => $p['sso_client'], 'name' => $p['zh'] . ' ' . $p['latin'], 'secret_hash' => '', 'redirect_base' => '', 'created_at' => date('Y-m-d H:i:s')];
         }
         matrix_clients_save($d);
     }
