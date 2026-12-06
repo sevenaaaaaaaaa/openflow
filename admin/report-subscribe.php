@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 if (isset($_GET['del'])) {
     $subs = array_values(array_filter($subs, fn($s) => ($s['id'] ?? '') !== $_GET['del']));
     json_write($file, $subs);
-    header('Location: /xmp/report-subscribe');
+    header('Location: /report-subscribe');
     exit;
 }
 // 立即发送测试

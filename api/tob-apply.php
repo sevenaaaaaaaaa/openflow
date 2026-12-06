@@ -153,7 +153,7 @@ try {
 
 // ─── 通知运营 ───
 try {
-    notify('tob', "企业申请：" . $company, ($contactName ?: '匿名') . ' · ' . $email . ' · ' . org_plan_label($planType), '/xmp/orgs?status=lead');
+    notify('tob', "企业申请：" . $company, ($contactName ?: '匿名') . ' · ' . $email . ' · ' . org_plan_label($planType), '/orgs?status=lead');
 } catch (Throwable $e) {}
 try {
     $settings = json_read(DATA_DIR . '/settings.json');

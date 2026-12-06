@@ -53,7 +53,7 @@ if (!function_exists('catalog_kinds')) {
                 'author' => $p['author_name'] ?? ($p['author'] ?? ''),
                 'status' => $p['status'] ?? 'active', 'stock' => $p['stock'] ?? null,
                 'cover' => $p['cover'] ?? '', 'created_at' => $p['created_at'] ?? '',
-                'edit_url' => '/xmp/commerce',
+                'edit_url' => '/commerce',
             ]);
         }
         // 实物商品（MallSystem: data/shop/products.json）
@@ -63,7 +63,7 @@ if (!function_exists('catalog_kinds')) {
                 'id' => $p['id'] ?? '', 'title' => $p['title'] ?? '', 'price' => $p['price'] ?? 0,
                 'status' => $p['status'] ?? 'active', 'stock' => $p['stock'] ?? null,
                 'cover' => $p['image'] ?? '', 'created_at' => $p['created_at'] ?? '',
-                'edit_url' => '/xmp/mall',
+                'edit_url' => '/mall',
             ]);
         }
         // 积分商品（MallSystem: data/shop/points_products.json）
@@ -73,7 +73,7 @@ if (!function_exists('catalog_kinds')) {
                 'id' => $p['id'] ?? '', 'title' => $p['title'] ?? '', 'points' => $p['points'] ?? 0,
                 'status' => $p['status'] ?? 'active', 'stock' => $p['stock'] ?? null,
                 'cover' => $p['image'] ?? '', 'created_at' => $p['created_at'] ?? '',
-                'edit_url' => '/xmp/mall',
+                'edit_url' => '/mall',
             ]);
         }
         // 课程（data/courses/index.json）
@@ -83,7 +83,7 @@ if (!function_exists('catalog_kinds')) {
                 'id' => $p['id'] ?? '', 'title' => $p['title'] ?? '', 'price' => $p['price'] ?? 0,
                 'author' => $p['author'] ?? '', 'status' => $p['status'] ?? 'active',
                 'cover' => $p['cover'] ?? '', 'created_at' => $p['created_at'] ?? '',
-                'edit_url' => '/xmp/courses',
+                'edit_url' => '/manage-courses',
             ]);
         }
 

@@ -52,7 +52,7 @@ admin_header('内容多语言');
     <?php endif; ?>
     <div style="display:flex;flex-direction:column;gap:6px">
       <?php foreach (array_slice($articles, 0, 100) as $a): $done = array_keys(ci18n_translations($a)); ?>
-      <a href="/xmp/content-i18n?a=<?=urlencode($a['id'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px">
+      <a href="/content-i18n?a=<?=urlencode($a['id'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px">
         <span><strong><?=htmlspecialchars($a['title'] ?? '无标题')?></strong></span>
         <span style="font-size:12px;color:var(--faint)"><?php
           $tags = [];
@@ -63,7 +63,7 @@ admin_header('内容多语言');
       <?php endforeach; ?>
     </div>
   <?php else: ?>
-    <a href="/xmp/content-i18n" style="font-size:13px">← 返回文章列表</a>
+    <a href="/content-i18n" style="font-size:13px">← 返回文章列表</a>
     <div style="font-weight:800;font-size:18px;margin:8px 0 4px"><?=htmlspecialchars($current['title'] ?? '')?></div>
     <div class="v-sub" style="margin-bottom:14px">基准（<?=htmlspecialchars(i18n_native($base))?>）内容为源，下面每种语言一份译文。</div>
 

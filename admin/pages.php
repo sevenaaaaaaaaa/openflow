@@ -90,7 +90,7 @@ admin_header('页面编辑器 - ' . $pageNames[$page]);
   <div class="main">
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"><?=htmlspecialchars($pageNames[$page])?></h1>
-      <a href="pages-list.php" class="btn btn-ghost ml-auto">← 页面列表</a>
+      <a href="/pages-list" class="btn btn-ghost ml-auto">← 页面列表</a>
     </div>
     <p class="sub">字段按页面模块分组 · 折叠展开快速定位</p>
 
@@ -111,7 +111,7 @@ admin_header('页面编辑器 - ' . $pageNames[$page]);
 
     <!-- Preview Frame -->
     <div class="preview-frame" id="previewFrame">
-      <iframe src="../page-preview.php?page=<?=$page?>" id="previewIframe"></iframe>
+      <iframe src="/page-preview.php?page=<?=$page?>" id="previewIframe"></iframe>
     </div>
 
     <!-- Editor -->
@@ -187,7 +187,7 @@ admin_header('页面编辑器 - ' . $pageNames[$page]);
 
       <div class="flex gap-4" style="position:sticky;bottom:16px;background:var(--bg);padding:16px 0;z-index:10">
         <button type="submit" class="btn btn-primary" style="padding:12px 36px;font-size:15px">💾 保存所有更改</button>
-        <a href="../<?=$pageFiles[$page]?>" class="btn btn-ghost" target="_blank">在新标签预览</a>
+        <a href="/<?=$pageFiles[$page]?>" class="btn btn-ghost" target="_blank">在新标签预览</a>
       </div>
     </form>
     </div>

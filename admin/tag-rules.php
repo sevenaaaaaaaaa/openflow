@@ -48,16 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rules[$rid] = $row;
         json_write(tag_rules_file(), $rules);
         audit('保存标签规则 ' . $tag, 'cdp');
-        header('Location: /xmp/tag-rules?ok=1'); exit;
+        header('Location: /tag-rules?ok=1'); exit;
     } elseif ($act === 'toggle') {
         $rid = (string)($_POST['id'] ?? '');
         if (isset($rules[$rid])) { $rules[$rid]['enabled'] = !empty($rules[$rid]['enabled']) ? false : true; json_write(tag_rules_file(), $rules); }
-        header('Location: /xmp/tag-rules'); exit;
+        header('Location: /tag-rules'); exit;
     } elseif ($act === 'delete') {
         $rid = (string)($_POST['id'] ?? '');
         unset($rules[$rid]); json_write(tag_rules_file(), $rules);
         audit('删除标签规则 ' . $rid, 'cdp');
-        header('Location: /xmp/tag-rules'); exit;
+        header('Location: /tag-rules'); exit;
     }
 }
 render:
@@ -88,7 +88,7 @@ admin_header('标签管理');
             <span style="font-size:12px;color:var(--faint)"><?=htmlspecialchars($typeNames[$r['when']['type'] ?? 'event'] ?? $r['when']['type'] ?? '')?> </span>
           </div>
           <div style="display:flex;gap:6px">
-            <a href="/xmp/tag-rules?edit=<?=urlencode($rid)?>" class="btn btn-ghost btn-sm">编辑</a>
+            <a href="/tag-rules?edit=<?=urlencode($rid)?>" class="btn btn-ghost btn-sm">编辑</a>
             <form method="post" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=htmlspecialchars($rid)?>"><button class="btn btn-ghost btn-sm"><?=!empty($r['enabled'])?'停用':'启用'?></button></form>
             <form method="post" data-confirm="删除规则?" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=htmlspecialchars($rid)?>"><button class="btn btn-ghost btn-sm" style="color:#dc2626">删除</button></form>
           </div>
@@ -131,7 +131,7 @@ admin_header('标签管理');
           </div>
           <label style="font-size:13px;display:block;margin-bottom:10px"><input type="checkbox" name="enabled" <?=empty($edit)||!empty($edit['enabled'])?'checked':''?>> 启用</label>
           <button class="btn btn-primary btn-sm"><?=$edit?'更新':'创建'?></button>
-          <?php if ($edit): ?><a href="/xmp/tag-rules" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
+          <?php if ($edit): ?><a href="/tag-rules" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
         </form>
       </div>
     </div>

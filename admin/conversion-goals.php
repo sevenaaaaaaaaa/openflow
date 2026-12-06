@@ -32,7 +32,7 @@ admin_header('转化目标');
   <div class="main">
     <div class="v-head">
       <div><h1>转化目标</h1><p class="v-sub">把"目标事件 + 作用域 + 价值"定义成可命名目标；落地页与报表都挂在它上面，口径统一。</p></div>
-      <div class="v-actions"><a class="btn btn-s btn-sm" href="/xmp/conversion">转化组件</a></div>
+      <div class="v-actions"><a class="btn btn-s btn-sm" href="/conversion">转化组件</a></div>
     </div>
     <?php if ($msg): ?><div class="card" style="padding:10px 14px;margin-bottom:12px;border-left:3px solid var(--ok)"><?=htmlspecialchars($msg)?></div><?php endif; ?>
 
@@ -79,7 +79,7 @@ admin_header('转化目标');
             <label style="display:block;font-size:13px;margin:6px 0"><input type="checkbox" name="revenue_mode" value="1" <?=!empty($edit['revenue_mode'])?'checked':''?>> 成交类（价值取订单实付金额）</label>
             <div class="field"><label>状态</label><select class="inp" name="status"><option value="active" <?=($edit['status'] ?? 'active') === 'active' ? 'selected' : ''?>>启用</option><option value="paused" <?=($edit['status'] ?? '') === 'paused' ? 'selected' : ''?>>暂停</option></select></div>
             <button class="btn btn-p btn-sm"><?=$edit ? '更新' : '创建'?></button>
-            <?php if ($edit): ?><a class="btn btn-ghost btn-sm" href="/xmp/conversion-goals">取消</a><?php endif; ?>
+            <?php if ($edit): ?><a class="btn btn-ghost btn-sm" href="/conversion-goals">取消</a><?php endif; ?>
           </form>
         </div>
       </div>

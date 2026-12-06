@@ -47,6 +47,6 @@ $nav['sites'][] = [
 json_write($navFile, $nav);
 
 // 通知后台
-try { notify('navigation', '导航站收录申请', "新站点收录申请：{$name}", '/xmp/navigation'); } catch (Throwable $e) {}
+try { notify('navigation', '导航站收录申请', "新站点收录申请：{$name}", '/manage-navigation'); } catch (Throwable $e) {}
 
 echo json_encode(['ok'=>true, 'message'=>'提交成功，审核通过后上架展示'], JSON_UNESCAPED_UNICODE);

@@ -92,7 +92,7 @@ if (!defined('OF_EMBED')) admin_header('页面分类');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0">页面分类</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="pages-list.php" class="btn btn-ghost btn-sm">← 页面列表</a>
+        <a href="/pages-list" class="btn btn-ghost btn-sm">← 页面列表</a>
       </div>
     </div>
     <p class="sub">给页面建分类 · 二级层级 · 可按分类组织导航与运营</p>

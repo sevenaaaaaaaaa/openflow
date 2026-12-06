@@ -103,7 +103,7 @@ admin_header('企业微信管理');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> 企业微信</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="wechat-mp.php?tab=wecom" class="btn btn-ghost btn-sm">配置</a>
+        <a href="/wechat-mp?tab=wecom" class="btn btn-ghost btn-sm">配置</a>
       </div>
     </div>
     <p class="sub">客户标签/分组 · 定向私信 · 群发助手 · 客户群</p>

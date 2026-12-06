@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seo_save'])) {
     ];
     json_write(DATA_DIR . '/seo.json', $seo);
     flash('success', 'SEO 已更新');
-    header('Location: /xmp/content-hub?tab=pages');
+    header('Location: /content-hub?tab=pages');
     exit;
 }
 
@@ -99,8 +99,8 @@ if ($__sub === 'self'):
     <div class="v-head">
       <div><h1>页面列表</h1><p class="v-sub">统一管理所有页面：基础页（SEO/状态）· 模块化页（区块编辑）· 落地页（聚合编辑）</p></div>
       <div class="v-actions">
-        <a href="page-builder.php" class="btn btn-p btn-sm">+ 新建模块化页</a>
-        <a href="landing-pages.php" class="btn btn-s btn-sm">新建落地页</a>
+        <a href="/page-builder" class="btn btn-p btn-sm">+ 新建模块化页</a>
+        <a href="/landing-pages" class="btn btn-s btn-sm">新建落地页</a>
       </div>
     </div>
 

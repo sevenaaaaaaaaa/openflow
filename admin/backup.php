@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim($_POST['name'] ?? '');
         $backupFile = BackupSystem::createFullBackup($name);
         flash('success', '备份已创建：' . basename($backupFile));
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'restore') {
         $name = $_POST['backup_name'] ?? '';
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', '恢复失败');
             }
         }
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'delete') {
         $name = $_POST['backup_name'] ?? '';
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             BackupSystem::deleteBackup($name);
             flash('success', '备份已删除');
         }
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'save_schedule') {
         // 以前这个分支不存在 → 「定时备份」是死表单（配置存不下来、也没有执行者）
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'keep'      => $_POST['keep'] ?? 7,
         ]);
         flash('success', '定时备份已' . ($cfg['enabled'] ? '开启' : '保存') . '：' . $cfg['frequency'] . ' · 保留 ' . $cfg['keep'] . ' 份（由 /api/cron.php 执行）');
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'cloud_upload') {
         // 异地备份：打包这一份并推到已配置的对象存储（S3 / R2 兼容）
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             flash('error', '上传失败：' . ($r['detail'] ?? '未知错误'));
         }
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'save_offsite') {
         $cfg = offsite_config_set([
@@ -79,14 +79,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $problem = offsite_config_problem($cfg);
         flash($problem === '' ? 'success' : 'error',
               $problem === '' ? '异地备份已保存（下次自动备份完成后会推送一份）' : '已保存，但还不能用：' . $problem);
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     } elseif ($postAction === 'test_offsite') {
         // 探针：传一个几十字节的对象，把"配错了"和"传大文件超时"区分开
         $r = offsite_probe();
         flash(!empty($r['ok']) ? 'success' : 'error',
               !empty($r['ok']) ? '连通正常：已写入 ' . $r['key'] : '连不通：' . $r['error']);
-        header('Location: /xmp/backup');
+        header('Location: /backup');
         exit;
     }
 }

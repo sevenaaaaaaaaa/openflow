@@ -75,12 +75,12 @@ if (isset($_GET['download_template'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload'])) {
     csrf_verify();
     $type = $_POST['type'] ?? 'articles';
-    if (empty($_FILES['file']['tmp_name'])) { flash('error', '请选择文件'); header('Location: /xmp/migrate'); exit; }
+    if (empty($_FILES['file']['tmp_name'])) { flash('error', '请选择文件'); header('Location: /migrate'); exit; }
     [$header, $rows] = migrate_parse_file($_FILES['file']['tmp_name']);
-    if (empty($header) || empty($rows)) { flash('error', '文件为空或格式不正确（需 CSV 或 JSON）'); header('Location: /xmp/migrate'); exit; }
+    if (empty($header) || empty($rows)) { flash('error', '文件为空或格式不正确（需 CSV 或 JSON）'); header('Location: /migrate'); exit; }
     // 存临时数据到 session，进入步骤2（映射）
     $_SESSION['migrate'] = ['type' => $type, 'header' => $header, 'rows' => array_slice($rows, 0, 50), 'total' => count($rows), 'filename' => $_FILES['file']['name']];
-    header('Location: /xmp/migrate?step=map');
+    header('Location: /migrate?step=map');
     exit;
 }
 
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['upload'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['import'])) {
     csrf_verify();
     $mig = $_SESSION['migrate'] ?? null;
-    if (!$mig) { header('Location: /xmp/migrate'); exit; }
+    if (!$mig) { header('Location: /migrate'); exit; }
     $map = $_POST['map'] ?? [];  // new_field => old_column
     // 重新解析完整文件（从上传的原始行）
     $fullRows = isset($_SESSION['migrate_full']) ? $_SESSION['migrate_full'] : $mig['rows'];
@@ -245,10 +245,10 @@ admin_header('数据迁移');
         <div style="padding:16px 24px;border-radius:14px;background:var(--hover)"><div style="font-size:26px;font-weight:800;color:var(--muted)"><?=$report['skipped']??0?></div><div style="font-size:12px;color:var(--muted)">跳过(缺失/重复)</div></div>
       </div>
       <div style="display:flex;gap:10px;justify-content:center">
-        <a href="/xmp/migrate" class="btn btn-s">继续导入</a>
-        <?php if (in_array($report['type'] ?? '', ['文章 / CMS 内容','评论'])): ?><a href="/xmp/content-hub?tab=articles" class="btn btn-p">查看文章 →</a><?php endif; ?>
-        <?php if (($report['type'] ?? '') === '线索 / 潜在客户'): ?><a href="/xmp/crm" class="btn btn-p">查看线索 →</a><?php endif; ?>
-        <?php if (($report['type'] ?? '') === '用户 / 会员'): ?><a href="/xmp/users" class="btn btn-p">查看用户 →</a><?php endif; ?>
+        <a href="/migrate" class="btn btn-s">继续导入</a>
+        <?php if (in_array($report['type'] ?? '', ['文章 / CMS 内容','评论'])): ?><a href="/content-hub?tab=articles" class="btn btn-p">查看文章 →</a><?php endif; ?>
+        <?php if (($report['type'] ?? '') === '线索 / 潜在客户'): ?><a href="/crm" class="btn btn-p">查看线索 →</a><?php endif; ?>
+        <?php if (($report['type'] ?? '') === '用户 / 会员'): ?><a href="/users" class="btn btn-p">查看用户 →</a><?php endif; ?>
       </div>
     </div>
     <?php endif; ?>

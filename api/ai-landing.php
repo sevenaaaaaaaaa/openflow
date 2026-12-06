@@ -72,4 +72,4 @@ $newId = save_builder_page('', $page);
 if ($newId === '') { http_response_code(500); echo json_encode(['ok'=>false,'error'=>'落地页保存失败']); exit; }
 $page['id'] = $newId;
 
-echo json_encode(['ok' => true, 'message' => '落地页已生成', 'page_id' => $page['id'], 'blocks' => count($clean), 'edit_url' => '/xmp/page-builder?edit=' . $page['id']], JSON_UNESCAPED_UNICODE);
+echo json_encode(['ok' => true, 'message' => '落地页已生成', 'page_id' => $page['id'], 'blocks' => count($clean), 'edit_url' => '/page-builder?edit=' . $page['id']], JSON_UNESCAPED_UNICODE);

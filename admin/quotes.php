@@ -124,7 +124,7 @@ admin_header('收款链接');
             <h2 style="margin:0 0 2px;font-size:16px"><?=htmlspecialchars($d['goods_title'] ?? '收款')?></h2>
             <div class="sub"><?=htmlspecialchars($d['customer'] ?: ($d['crm_email'] ?? '—'))?> · ¥<?=number_format((float)($d['amount'] ?? 0), 2)?> · <span class="badge <?= ($d['status']??'')==='paid'?'ok':(($d['status']??'')==='refunded'?'danger':'') ?>"><?=htmlspecialchars($statusLabel[$d['status'] ?? 'pending'] ?? '')?></span></div>
           </div>
-          <a href="/xmp/quotes" class="btn btn-ghost btn-sm">收起</a>
+          <a href="/quotes" class="btn btn-ghost btn-sm">收起</a>
         </div>
 
         <div style="margin:14px 0">

@@ -46,7 +46,7 @@ switch ($action) {
             exit;
         }
         try {
-            notify('developer', '开源工具自助提交', $source . '（' . ($member['name'] ?? '') . '）', '/xmp/ecosystem');
+            notify('developer', '开源工具自助提交', $source . '（' . ($member['name'] ?? '') . '）', '/ecosystem');
         } catch (Throwable $e) {}
         echo json_encode([
             'ok' => true,
@@ -81,7 +81,7 @@ switch ($action) {
         $member['developer_website'] = $website;
         $member['developer_applied_at'] = date('Y-m-d H:i:s');
         member_save($member);
-        try { notify('developer', '开发者入驻申请', ($member['name'] ?? '') . ' 申请成为开发者', '/xmp/developers'); } catch (Throwable $e) {}
+        try { notify('developer', '开发者入驻申请', ($member['name'] ?? '') . ' 申请成为开发者', '/manage-developers'); } catch (Throwable $e) {}
         echo json_encode(['ok' => true, 'message' => '申请已提交，管理员审核通过后即可上传产品'], JSON_UNESCAPED_UNICODE);
         break;
 
@@ -123,7 +123,7 @@ switch ($action) {
             'distributor_rate' => min(80, max(5, (float)($_POST['distributor_rate'] ?? 30))),
             'price' => max(0, (float)($_POST['price'] ?? 0)),
         ]);
-        try { notify('developer', '新产品待审核', $title . '（' . ($member['name'] ?? '') . ' 提交）', '/xmp/marketplace?status=pending'); } catch (Throwable $e) {}
+        try { notify('developer', '新产品待审核', $title . '（' . ($member['name'] ?? '') . ' 提交）', '/manage-marketplace?status=pending'); } catch (Throwable $e) {}
         echo json_encode(['ok' => true, 'message' => '产品已提交，等待审核。审核通过后自动上架到市场'], JSON_UNESCAPED_UNICODE);
         break;
 
@@ -248,7 +248,7 @@ switch ($action) {
         ];
         $courses[] = $course;
         json_write($coursesFile, $courses);
-        try { notify('course', '课程待审核', "开发者提交课程「{$title}」", '/xmp/courses?status=pending'); } catch (Throwable $e) {}
+        try { notify('course', '课程待审核', "开发者提交课程「{$title}」", '/manage-courses?status=pending'); } catch (Throwable $e) {}
         echo json_encode(['ok' => true, 'message' => '课程已提交，审核通过后上架', 'course_id' => $course['id']], JSON_UNESCAPED_UNICODE);
         break;
 

@@ -100,7 +100,7 @@ admin_header('分销管理');
 <div class="card">
   <h2>👥 推荐大使列表</h2>
   <?php if (empty($ambassadors)): ?>
-  <div class="empty"><?=empty_state('还没有大使', '大使来自前台会员申请；也可以主动邀请合适的用户。', '去看会员', '/xmp/membership')?></div>
+  <div class="empty"><?=empty_state('还没有大使', '大使来自前台会员申请；也可以主动邀请合适的用户。', '去看会员', '/membership')?></div>
   <?php else: ?>
   <div style="overflow:auto">
   <table>

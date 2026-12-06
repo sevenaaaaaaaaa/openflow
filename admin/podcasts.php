@@ -56,7 +56,7 @@ if (isset($_GET['delete'])) {
     $pods['items'] = array_values(array_filter($pods['items'] ?? [], fn($p) => $p['id'] !== $_GET['delete']));
     json_write($podFile, $pods);
     flash('success', '已删除');
-    header('Location: /xmp/content-hub?tab=podcasts');
+    header('Location: /content-hub?tab=podcasts');
     exit;
 }
 
@@ -73,7 +73,7 @@ if (isset($_GET['copy'])) {
             break;
         }
     }
-    header('Location: /xmp/content-hub?tab=podcasts');
+    header('Location: /content-hub?tab=podcasts');
     exit;
 }
 
@@ -135,7 +135,7 @@ if (!defined('OF_EMBED')) admin_header('播客与视频');
         <div class="field"><label>媒体路径 <span class="hint">· 音频 mp3/wav 或视频 mp4/webm</span></label><input type="text" name="file" value="<?=htmlspecialchars($editPod['file'])?>" placeholder="uploads/general/xxx.mp3" style="font-family:var(--mono)"></div>
         <div class="field"><label>封面路径</label><input type="text" name="cover" value="<?=htmlspecialchars($editPod['cover'])?>" placeholder="uploads/images/cover.jpg"></div>
         <?php if (!empty($editPod['cover'])): ?><img src="/<?=htmlspecialchars($editPod['cover'])?>" style="max-width:160px;border-radius:10px;margin-top:8px" onerror="this.style.display='none'"><?php endif; ?>
-        <div class="msg msg-info" style="margin-top:12px">先在<a href="media.php?dir=general">媒体库</a>上传音频/视频文件，再把路径粘贴到上面。</div>
+        <div class="msg msg-info" style="margin-top:12px">先在<a href="/media?dir=general">媒体库</a>上传音频/视频文件，再把路径粘贴到上面。</div>
       </div>
 
       <div class="card">
@@ -153,7 +153,7 @@ if (!defined('OF_EMBED')) admin_header('播客与视频');
     <!-- ═══ 列表页 ═══ -->
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> 播客与视频</h1>
-      <a href="podcasts.php?edit=new" class="btn btn-primary ml-auto">➕ 新增播客</a>
+      <a href="/content-hub?tab=podcasts&edit=new" class="btn btn-primary ml-auto">➕ 新增播客</a>
     </div>
     <p class="sub">前台展示于 /podcasts.php · 支持 RSS 订阅 · 点编辑进详情</p>
 
@@ -189,9 +189,9 @@ if (!defined('OF_EMBED')) admin_header('播客与视频');
             <td class="text-sm text-muted"><?=htmlspecialchars($p['duration']??'—')?></td>
             <td><span class="badge <?=($p['status']??'published')==='published'?'badge-green':'badge-gray'?>"><?=($p['status']??'published')==='published'?'已发布':'草稿'?></span></td>
             <td style="white-space:nowrap">
-              <a href="podcasts.php?edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">✏️ 编辑</a>
-              <a href="podcasts.php?copy=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">📋</a>
-              <a href="podcasts.php?delete=<?=urlencode($p['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该播客?">删除</a>
+              <a href="/content-hub?tab=podcasts&edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">✏️ 编辑</a>
+              <a href="/content-hub?tab=podcasts&copy=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">📋</a>
+              <a href="/content-hub?tab=podcasts&delete=<?=urlencode($p['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该播客?">删除</a>
             </td>
           </tr>
           <?php endforeach; ?>
@@ -205,7 +205,7 @@ if (!defined('OF_EMBED')) admin_header('播客与视频');
         <p class="text-sm text-muted">订阅链接：<code><?=SITE_URL?>/podcasts?rss=1</code></p>
       </div>
       <div>
-        <a href="../podcasts.php" class="btn btn-ghost btn-sm" target="_blank">👁 查看前台</a>
+        <a href="/podcasts.php" class="btn btn-ghost btn-sm" target="_blank">👁 查看前台</a>
       </div>
     </div>
     <?php endif; ?>

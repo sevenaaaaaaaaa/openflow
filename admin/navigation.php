@@ -74,7 +74,7 @@ if (isset($_GET['sync_github'])) {
     require_once __DIR__ . '/../lib/NavGithub.php';
     $r = NavGithub::syncAll();
     flash('success', "GitHub 数据同步完成：共 {$r['total']} 个仓库 · 更新 {$r['fetched']} · 缓存有效跳过 {$r['skipped']} · 失败 {$r['failed']}");
-    header('Location: /xmp/navigation');
+    header('Location: /manage-navigation');
     exit;
 }
 
@@ -83,14 +83,14 @@ if (isset($_GET['delete_site'])) {
     $nav['sites'] = array_values(array_filter($nav['sites'] ?? [], fn($s) => $s['id'] !== $_GET['delete_site']));
     json_write($navFile, $nav);
     flash('success', '站点已删除');
-    header('Location: /xmp/navigation');
+    header('Location: /manage-navigation');
     exit;
 }
 if (isset($_GET['delete_cat'])) {
     $nav['categories'] = array_values(array_filter($nav['categories'] ?? [], fn($c) => $c['id'] !== $_GET['delete_cat']));
     json_write($navFile, $nav);
     flash('success', '分类已删除');
-    header('Location: /xmp/navigation');
+    header('Location: /manage-navigation');
     exit;
 }
 
@@ -102,7 +102,7 @@ $inp = 'padding:7px 10px;border:1.5px solid var(--border);border-radius:8px;font
   <div class="main">
     <h1> 导航站</h1>
     <p class="sub">收录国内外优秀增长、SEO、AI 运营工具与资源网站 · 前台展示于 /navigation.php</p>
-    <div style="margin:-8px 0 16px"><a class="btn btn-ghost btn-sm" href="/xmp/navigation?sync_github=1" onclick="this.textContent='同步中…'">🐙 同步 GitHub 数据</a></div>
+    <div style="margin:-8px 0 16px"><a class="btn btn-ghost btn-sm" href="/manage-navigation?sync_github=1" onclick="this.textContent='同步中…'">🐙 同步 GitHub 数据</a></div>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
     <div class="card" style="background:linear-gradient(135deg,var(--surface),rgba(221,255,14,.08))">

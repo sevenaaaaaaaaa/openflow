@@ -233,7 +233,7 @@ if (!function_exists('ai_usage_ensure')) {
 
             $site = function_exists('site_config_get') ? rtrim(site_config_get('site_url', ''), '/') : '';
             $subject = sprintf('【AI 预算】今日已用 %s%.2f，达到上限 %s%.2f，AI 调用已暂停', $cur, $spent, $cur, $cap);
-            $page = $site !== '' ? $site . '/xmp/ai-usage' : '/xmp/ai-usage';
+            $page = $site !== '' ? $site . '/ai-usage' : '/ai-usage';
             $html = '<p>今日 AI 花费已达上限，<strong>后续 AI 调用已暂停</strong>（后台任务停止；访客侧客服降级为仅检索站内知识）。</p>'
                   . '<ul><li>今日已用：' . $cur . number_format($spent, 4) . '</li>'
                   . '<li>今日生效上限：' . $cur . number_format($cap, 2) . '（基础 ' . $cur . number_format((float)$b['daily_cost_cap'], 2) . '）</li>'
@@ -243,7 +243,7 @@ if (!function_exists('ai_usage_ensure')) {
                   . '<p style="color:#888;font-size:12px">同一上限每天只提醒一次。</p>';
 
             if (function_exists('notify')) {
-                try { notify('ai', 'AI 今日预算已用尽', sprintf('已用 %s%.2f / 上限 %s%.2f', $cur, $spent, $cur, $cap), 'xmp/ai-usage'); } catch (\Throwable $e) {}
+                try { notify('ai', 'AI 今日预算已用尽', sprintf('已用 %s%.2f / 上限 %s%.2f', $cur, $spent, $cur, $cap), '/ai-usage'); } catch (\Throwable $e) {}
             }
             if ($to === '') { $mark['error'] = '未配置收件人（预算页「提醒邮箱」或站点 admin_email）'; json_write($file, $mark); return; }
             if (!function_exists('mail_send')) require_once __DIR__ . '/MailChannel.php';

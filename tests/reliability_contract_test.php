@@ -100,7 +100,7 @@ ok(substr_count($cfg, 'rev_record(') >= 2, '修订没有挂在 save_article / sa
 ok(preg_match('/function save_article.*?rev_record\(/s', $cfg) === 1, 'save_article 里没有记版');
 ok(preg_match('/function save_page_content.*?rev_record\(/s', $cfg) === 1, 'save_page_content 里没有记版');
 ok(!str_contains($edit, "DATA_DIR . '/versions/articles'"), '编辑页里只覆盖单条路径的旧版本写入还在，会和新层重复记录');
-ok(str_contains($edit, '/xmp/revisions'), '编辑页没有通往修订历史的入口');
+ok(str_contains($edit, '/revisions'), '编辑页没有通往修订历史的入口');
 ok(is_file("$root/admin/revisions.php"), '缺少修订历史页面');
 
 $rvPage = file_get_contents("$root/admin/revisions.php");

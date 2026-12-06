@@ -13,7 +13,7 @@ $isCopy = isset($_GET['copy']) && $_GET['copy'] === '1';
 
 if (!$isNew) {
     $article = get_article($id);
-    if (!$article) { flash('error', '文章不存在'); header('Location: /xmp/content-hub?tab=articles'); exit; }
+    if (!$article) { flash('error', '文章不存在'); header('Location: /content-hub?tab=articles'); exit; }
     // 合并默认字段，避免老文章缺字段导致 Undefined/Deprecated 警告
     $article = array_merge([
         'title' => '', 'slug' => '', 'content' => '', 'category' => '',
@@ -203,7 +203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo $needReview ? '内容需审核' : '保存成功';
             exit;
         }
-        header('Location: /xmp/article-edit?id=' . urlencode($article['id']));
+        header('Location: /article-edit?id=' . urlencode($article['id']));
         exit;
     }
 }
@@ -359,7 +359,7 @@ body.zen-mode .mode-tabs .zen-exit{display:inline-flex}
       <?= csrf_field() ?>
       <!-- 顶部操作条：始终可见的返回 / 状态 / 保存 -->
       <div class="ae-head">
-        <a href="articles.php" class="btn btn-ghost btn-sm ae-back" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>列表</span></a>
+        <a href="/content-hub?tab=articles" class="btn btn-ghost btn-sm ae-back" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span>列表</span></a>
         <div class="ae-crumb"><span class="ae-kind"><?=$isNew?'写新文章':'编辑文章'?></span><span class="ae-status-pill" id="aeStatusPill" data-s="<?=htmlspecialchars($article['status'])?>"><?=['draft'=>'草稿','published'=>'已发布','scheduled'=>'定时发布'][$article['status']] ?? htmlspecialchars($article['status'])?></span></div>
         <div class="ae-tools">
           <button type="button" class="btn btn-ghost btn-sm" onclick="showImportDialog()" title="从网页导入">导入</button>
@@ -371,9 +371,9 @@ body.zen-mode .mode-tabs .zen-exit{display:inline-flex}
               <button type="button" onclick="loadTemplate()">从模板加载</button>
               <button type="button" id="zenBtn" onclick="toggleZen()">Zen 沉浸写作</button>
               <?php if (!$isNew): ?>
-              <a href="../share-card.php?type=article&id=<?=urlencode($article['id'])?>" target="_blank">生成分享卡片</a>
-              <a href="qr.php?search=<?=urlencode(mb_substr($article['title'],0,30))?>" target="_blank">二维码</a>
-              <a href="../article.php?slug=<?=urlencode($article['slug'])?>" target="_blank">在前台查看</a>
+              <a href="/share-card.php?type=article&id=<?=urlencode($article['id'])?>" target="_blank">生成分享卡片</a>
+              <a href="/manage-qr?search=<?=urlencode(mb_substr($article['title'],0,30))?>" target="_blank">二维码</a>
+              <a href="/article.php?slug=<?=urlencode($article['slug'])?>" target="_blank">在前台查看</a>
               <?php endif; ?>
             </div>
           </details>
@@ -520,7 +520,7 @@ body.zen-mode .mode-tabs .zen-exit{display:inline-flex}
               $revCount = rev_count('article', $article['id']);
             ?>
             <label>修订历史 <span class="hint">· 共 <?=$revCount?> 版</span></label>
-            <a class="btn btn-ghost btn-sm" href="/xmp/revisions?type=article&id=<?=urlencode($article['id'])?>">
+            <a class="btn btn-ghost btn-sm" href="/revisions?type=article&id=<?=urlencode($article['id'])?>">
               查看、比对与还原 →
             </a>
             <div class="hint" style="margin-top:6px;line-height:1.6">每次保存自动记一版，包含谁改的（人 / AI / 外部协作者）。还原也会记一版，可以再撤销。</div>
@@ -532,7 +532,7 @@ body.zen-mode .mode-tabs .zen-exit{display:inline-flex}
             <label style="margin-top:14px">外部协作
               <?php if ($openNotes): ?><span class="badge badge-orange"><?=$openNotes?> 条待处理批注</span><?php endif; ?>
             </label>
-            <a class="btn btn-ghost btn-sm" href="/xmp/collaborators">
+            <a class="btn btn-ghost btn-sm" href="/collaborators">
               <?=$openNotes ? '查看批注与协作链接' : '发一条限时协作链接'?> →
             </a>
             <div class="hint" style="margin-top:6px;line-height:1.6">对方不用注册，到期自动收回；改动记进版本历史并标明是谁改的。</div>
@@ -761,7 +761,7 @@ function insertMedia() {
   input.onchange = function() {
     var fd = new FormData();
     fd.append('file', input.files[0]);
-    fetch('/xmp/media-upload?dir=articles', { method: 'POST', body: fd })
+    fetch('/media-upload?dir=articles', { method: 'POST', body: fd })
       .then(function(r){ return r.json(); })
       .then(function(d){
         if (d.ok) mdBlock('![图片](' + d.url + ')\n', '');
@@ -1398,7 +1398,7 @@ function pushArticle() {
   xhr.send(JSON.stringify({article_id: '<?=htmlspecialchars($article['id'] ?? '')?>', channels: channels, format: 'draft'}));
 }
 
-// 版本预览已移到 /xmp/revisions（可比对、可真还原，且覆盖所有写入路径）
+// 版本预览已移到 /revisions（可比对、可真还原，且覆盖所有写入路径）
 
 // ─── Import Dialog ───
 var globalPrompts = <?=json_encode($aiCfg['global_prompts'] ?? [], JSON_UNESCAPED_UNICODE)?>;

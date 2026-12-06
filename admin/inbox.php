@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $uid = (string)($_POST['uid'] ?? '');
     if ($act === 'mark') {
         uinbox_set_state($uid, (string)($_POST['status'] ?? 'done'));
-        header('Location: /xmp/inbox?ok=1'); exit;
+        header('Location: /inbox?ok=1'); exit;
     } elseif ($act === 'to_lead') {
         $items = uinbox_all();
         $hit = null;
@@ -44,9 +44,9 @@ admin_header('统一收件箱');
     <span style="font-size:13px;color:var(--faint)">待处理 <strong style="color:var(--text)"><?=$counts['open']?></strong> · 已处理 <?=$counts['done']?> · 已忽略 <?=$counts['ignored']?></span>
     <span style="margin-left:auto"></span>
     <?php foreach (['open'=>'待处理','done'=>'已处理','ignored'=>'已忽略',''=>'全部'] as $sk=>$sl): ?>
-    <a href="/xmp/inbox?status=<?=$sk?>&source=<?=urlencode($fSource)?>" class="btn btn-sm <?=$fStatus===$sk?'btn-primary':'btn-ghost'?>"><?=$sl?></a>
+    <a href="/inbox?status=<?=$sk?>&source=<?=urlencode($fSource)?>" class="btn btn-sm <?=$fStatus===$sk?'btn-primary':'btn-ghost'?>"><?=$sl?></a>
     <?php endforeach; ?>
-    <select onchange="location.href='/xmp/inbox?status=<?=urlencode($fStatus)?>&source='+this.value" style="margin-left:6px">
+    <select onchange="location.href='/inbox?status=<?=urlencode($fStatus)?>&source='+this.value" style="margin-left:6px">
       <option value="">全部来源</option>
       <?php foreach (uinbox_sources() as $sk=>$sl): ?><option value="<?=$sk?>" <?=$fSource===$sk?'selected':''?>><?=$sl?></option><?php endforeach; ?>
     </select>

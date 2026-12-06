@@ -17,7 +17,7 @@ if (isset($_GET['delete'])) {
     $surveys = array_values(array_filter($surveys, fn($s) => $s['id'] !== $_GET['delete']));
     survey_save_surveys($surveys);
     flash('success', '问卷已删除');
-    header('Location: /xmp/survey');
+    header('Location: /manage-survey');
     exit;
 }
 
@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_survey'])) {
             }
             survey_save_surveys($surveys);
             flash('success', '问卷已保存');
-            header('Location: /xmp/survey');
+            header('Location: /manage-survey');
             exit;
         }
     }
@@ -100,9 +100,9 @@ admin_header('调研系统');
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
       <a href="survey" class="btn btn-primary">📋 问卷管理</a>
-      <a href="survey-stats.php" class="btn btn-ghost">📊 统计查看</a>
-      <a href="survey-org.php" class="btn btn-ghost">🏢 组织架构</a>
-      <a href="survey-agent.php" class="btn btn-ghost" style="margin-left:auto">🤖 官方 Agent 咨询</a>
+      <a href="/survey-stats" class="btn btn-ghost">📊 统计查看</a>
+      <a href="/survey-org" class="btn btn-ghost">🏢 组织架构</a>
+      <a href="/survey-agent" class="btn btn-ghost" style="margin-left:auto">🤖 官方 Agent 咨询</a>
     </div>
 
     <?php if ($editSurvey): ?>
@@ -240,7 +240,7 @@ admin_header('调研系统');
     <!-- 问卷列表 -->
     <div class="flex items-center gap-4 mb-4">
       <h2 style="margin-bottom:0">全部问卷</h2>
-      <a href="survey.php?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 创建问卷</a>
+      <a href="/manage-survey?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 创建问卷</a>
     </div>
     <div class="card" style="padding:0;overflow-x:auto">
       <table>
@@ -263,11 +263,11 @@ admin_header('调研系统');
             <td class="text-sm text-muted"><?=htmlspecialchars(substr($s['created_at']??'',0,10))?></td>
             <td style="white-space:nowrap">
               <?php if (($s['status'] ?? '') === 'active'): ?>
-              <a href="../survey.php?id=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm" target="_blank" title="打开填写页">✍️ 填写</a>
+              <a href="/survey.php?id=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm" target="_blank" title="打开填写页">✍️ 填写</a>
               <?php endif; ?>
-              <a href="survey-stats.php?survey=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm">📊 统计</a>
-              <a href="survey.php?edit=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
-              <a href="survey.php?delete=<?=urlencode($s['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该问卷及全部回收数据?">删除</a>
+              <a href="/survey-stats?survey=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm">📊 统计</a>
+              <a href="/manage-survey?edit=<?=urlencode($s['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+              <a href="/manage-survey?delete=<?=urlencode($s['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该问卷及全部回收数据?">删除</a>
             </td>
           </tr>
           <?php endforeach; ?>

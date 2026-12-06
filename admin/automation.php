@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
     }
     automation_save($flows);
     flash('success', '自动化流程已保存');
-    header('Location: /xmp/automation');
+    header('Location: /automation');
     exit;
 }
 
@@ -71,14 +71,14 @@ if (isset($_GET['delete'])) {
     $flows = array_values(array_filter($flows, fn($f) => $f['id'] !== $_GET['delete']));
     automation_save($flows);
     flash('success', '流程已删除');
-    header('Location: /xmp/automation');
+    header('Location: /automation');
     exit;
 }
 if (isset($_GET['toggle'])) {
     foreach ($flows as &$f) if ($f['id'] === $_GET['toggle']) $f['enabled'] = !($f['enabled'] ?? false);
     unset($f);
     automation_save($flows);
-    header('Location: /xmp/automation');
+    header('Location: /automation');
     exit;
 }
 
@@ -113,7 +113,7 @@ $FLOW_PRESETS = [
         ]]],
     'nps_save' => ['icon' => '🚨', 'name' => 'NPS 贬损挽回', 'desc' => 'NPS ≤6 分 → 立即通知你 → 自动发安抚邮件',
         'flow' => ['name' => 'NPS 贬损挽回', 'trigger' => 'nps_submit', 'nps_threshold' => 6, 'steps' => [
-            ['action' => 'notify', 'title' => 'NPS 低分预警', 'content' => '有用户打出贬损分，请尽快人工跟进。', 'link' => '/xmp/crm'],
+            ['action' => 'notify', 'title' => 'NPS 低分预警', 'content' => '有用户打出贬损分，请尽快人工跟进。', 'link' => '/crm'],
             ['action' => 'send_email', 'subject' => '抱歉让你失望了', 'content' => "你好 {name}，\n\n看到你的反馈，很抱歉体验没达到预期。\n\n我是主理人，想亲自了解一下哪里出了问题——直接回复这封邮件即可，我会认真看并跟进。"],
         ]]],
     'download_nurture' => ['icon' => '📥', 'name' => '资料下载培育', 'desc' => '下载资料 → 打标签 → 2 天后推送相关内容 → 加分',
@@ -133,7 +133,7 @@ if (isset($_GET['preset']) && isset($FLOW_PRESETS[$_GET['preset']])) {
     $flows[] = $p;
     automation_save($flows);
     flash('success', '已从模板创建「' . $p['name'] . '」，默认停用——确认内容后手动启用');
-    header('Location: /xmp/automation?edit=' . urlencode($p['id']));
+    header('Location: /automation?edit=' . urlencode($p['id']));
     exit;
 }
 
@@ -217,7 +217,7 @@ admin_header('营销自动化');
 
     <div class="flex items-center gap-4 mb-4">
       <h2 style="margin-bottom:0">自动化流程</h2>
-      <a href="automation.php?edit=new" class="btn btn-primary btn-sm ml-auto">新建流程</a>
+      <a href="/automation?edit=new" class="btn btn-primary btn-sm ml-auto">新建流程</a>
     </div>
 
     <?php if ($edit): ?>
@@ -277,7 +277,7 @@ admin_header('营销自动化');
         <script>var AU_STEPS = <?=json_encode(array_values($edit['steps'] ?? []), JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP)?>;</script>
         <button type="button" class="btn btn-ghost btn-sm" onclick="addStep()">+ 添加步骤</button>
         <div style="margin-top:12px"><button type="submit" name="save" class="btn btn-primary">保存流程</button>
-        <a href="automation.php" class="btn btn-ghost">取消</a></div>
+        <a href="/automation" class="btn btn-ghost">取消</a></div>
       </div>
     </form>
 
@@ -304,7 +304,7 @@ admin_header('营销自动化');
       <table>
         <thead><tr><th>流程</th><th>触发器</th><th>步骤</th><th>状态</th><th class="actions">操作</th></tr></thead>
         <tbody>
-          <?php if (empty($flows)): ?><tr><td colspan="5"><div class="of-empty" style="border:0;margin:0">还没有自动化流程。<a href="automation.php?edit=new">新建第一条</a>：比如「表单提交 → 发欢迎邮件 → 3 天后再发一封」</div></td></tr><?php endif; ?>
+          <?php if (empty($flows)): ?><tr><td colspan="5"><div class="of-empty" style="border:0;margin:0">还没有自动化流程。<a href="/automation?edit=new">新建第一条</a>：比如「表单提交 → 发欢迎邮件 → 3 天后再发一封」</div></td></tr><?php endif; ?>
           <?php foreach ($flows as $f): ?>
           <tr>
             <td><strong><?=htmlspecialchars($f['name'])?></strong></td>
@@ -313,7 +313,7 @@ admin_header('营销自动化');
             <td><span class="badge <?=($f['enabled']??false)?'badge-green':'badge-gray'?>"><?=($f['enabled']??false)?'运行中':'已停用'?></span></td>
             <td style="white-space:nowrap">
               <a href="?toggle=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm"><?=($f['enabled']??false)?'停用':'启用'?></a>
-              <a href="automation.php?edit=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+              <a href="/automation?edit=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
               <a href="?delete=<?=urlencode($f['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a>
             </td>
           </tr>

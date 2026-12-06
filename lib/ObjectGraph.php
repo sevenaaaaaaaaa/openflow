@@ -205,7 +205,7 @@ function og_timeline(array $person, int $limit = 80): array {
             $push((string)($o['paid_at'] ?? $o['created_at'] ?? ''), '交易', '💰',
                 ($paid ? '支付成功' : '下单') . '：' . (string)($o['course_title'] ?? $o['goods_title'] ?? '订单'),
                 '¥' . number_format((float)($o['amount'] ?? 0), 2) . ' · ' . (string)($o['id'] ?? ''),
-                '/xmp/orders');
+                '/orders');
         }
     } catch (\Throwable $e) {}
 
@@ -216,9 +216,9 @@ function og_timeline(array $person, int $limit = 80): array {
             $le = mb_strtolower((string)($l['email'] ?? ''));
             $lm = (string)($l['member_id'] ?? '');
             if (!(($le !== '' && in_array($le, $person['emails'], true)) || ($lm !== '' && in_array($lm, $person['member_ids'], true)))) continue;
-            $push((string)($l['created_at'] ?? ''), '线索', '🎯', '进入线索池', '阶段：' . (string)($l['stage'] ?? 'new'), '/xmp/crm');
+            $push((string)($l['created_at'] ?? ''), '线索', '🎯', '进入线索池', '阶段：' . (string)($l['stage'] ?? 'new'), '/crm');
             foreach ((array)($l['follow_ups'] ?? []) as $f) {
-                $push((string)($f['time'] ?? ''), '跟进', '📞', '跟进记录', (string)($f['content'] ?? ''), '/xmp/crm?tab=pipeline');
+                $push((string)($f['time'] ?? ''), '跟进', '📞', '跟进记录', (string)($f['content'] ?? ''), '/crm?tab=pipeline');
             }
         }
     } catch (\Throwable $e) {}
@@ -233,7 +233,7 @@ function og_timeline(array $person, int $limit = 80): array {
             foreach ((array)($all[$mid] ?? []) as $courseId => $lessons) {
                 $done = 0; $total = 0; $lastAt = '';
                 foreach ((array)$lessons as $st) { $total++; if (!empty($st['done'])) $done++; if (($st['last_at'] ?? '') > $lastAt) $lastAt = (string)($st['last_at'] ?? ''); }
-                $push($lastAt, '学习', '📚', '学习《' . ($cname[$courseId] ?? $courseId) . '》', "{$done}/{$total} 节完成", '/xmp/courses');
+                $push($lastAt, '学习', '📚', '学习《' . ($cname[$courseId] ?? $courseId) . '》', "{$done}/{$total} 节完成", '/manage-courses');
             }
         }
     } catch (\Throwable $e) {}

@@ -124,7 +124,7 @@ $totalMembers = array_sum(array_column($segments, 'member_count'));
               <div class="sg-meta"><span><?=$seg['auto_update'] ? '自动更新' : '手动评估'?></span><span><?=$seg['last_evaluated'] ? '上次评估 '.h(substr($seg['last_evaluated'],0,16)) : '未评估'?></span></div>
               <div class="sg-acts">
                 <?php if (has_perm('crm')): ?><button type="button" onclick="openToCrm('<?=h($seg['id'])?>', '<?=h(addslashes($seg['name']))?>', <?=(int)$seg['member_count']?>)" class="btn btn-ghost btn-sm">导入 CRM</button><?php endif; ?>
-                <a href="automation.php?edit=new" class="btn btn-ghost btn-sm" title="以「进入分群」为触发器新建自动化">建自动化</a>
+                <a href="/automation?edit=new" class="btn btn-ghost btn-sm" title="以「进入分群」为触发器新建自动化">建自动化</a>
                 <button type="button" onclick="deleteSegment('<?=h($seg['id'])?>')" class="btn btn-ghost btn-sm" style="margin-left:auto;color:var(--danger)">删除</button>
               </div>
             </div>

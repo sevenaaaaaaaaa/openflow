@@ -30,4 +30,4 @@ foreach ($targets as $name => $data) {
     echo "✓ 写入 {$name}.json（" . (is_array($data) ? count($data) : 0) . " 条）\n";
 }
 
-echo "\n完成。可在 管理后台 /xmp/cdp?tab=segments 查看预设分群，/xmp/cdp?tab=insights 看分析。\n";
+echo "\n完成。可在 管理后台 /cdp?tab=segments 查看预设分群，/cdp?tab=insights 看分析。\n";

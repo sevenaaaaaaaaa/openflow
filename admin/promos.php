@@ -174,7 +174,7 @@ admin_header('站内营销投放');
 
       <div style="display:flex;gap:8px">
         <button class="btn btn-primary"><?= $e ? '保存' : '创建' ?></button>
-        <?php if ($e): ?><a href="/xmp/promos" class="btn btn-ghost">取消</a><?php endif; ?>
+        <?php if ($e): ?><a href="/promos" class="btn btn-ghost">取消</a><?php endif; ?>
       </div>
     </form>
   </div>

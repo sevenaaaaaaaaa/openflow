@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 if (isset($_GET['clear'])) {
     try { Database::execute("DELETE FROM events"); } catch (Exception $e) {}
     flash('success', '事件已清空');
-    header('Location: /xmp/tracking');
+    header('Location: /tracking');
     exit;
 }
 
@@ -75,7 +75,7 @@ fcTrack('form_submit', { form: 'appointment' });</pre>
         <?php foreach ($eventCounts as $ev => $cnt): ?>
         <a href="?event=<?=urlencode($ev)?>" class="btn btn-sm <?=$eventFilter===$ev?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars($ev)?> (<?=$cnt?>)</a>
         <?php endforeach; ?>
-        <?php if ($eventFilter): ?><a href="tracking.php" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
+        <?php if ($eventFilter): ?><a href="/tracking" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
         <a href="?clear=1" class="btn btn-danger btn-sm" style="margin-left:auto" data-confirm="清空全部事件?">清空</a>
       </div>
       <?php endif; ?>

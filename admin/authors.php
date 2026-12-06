@@ -161,7 +161,7 @@ admin_header('作者管理');
 
       <div style="display:flex;gap:8px">
         <button class="btn btn-primary"><?= $editing ? '保存' : '创建' ?></button>
-        <?php if ($editing): ?><a href="/xmp/authors" class="btn btn-ghost">取消</a><?php endif; ?>
+        <?php if ($editing): ?><a href="/manage-authors" class="btn btn-ghost">取消</a><?php endif; ?>
       </div>
     </form>
   </div>

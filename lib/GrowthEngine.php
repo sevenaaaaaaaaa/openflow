@@ -202,7 +202,7 @@ class GrowthEngine {
                 'id' => 'cdp_thin',
                 'when' => ['type' => 'cdp_count_above', 'event' => 'page_view', 'days' => 30, 'threshold' => 0],
                 'what' => '过去 30 天有访客但无 CDP 事件（埋点可能未生效）',
-                'how' => '建议：检查前端埋点脚本是否正常加载（看 /xmp/cdp 有无事件）',
+                'how' => '建议：检查前端埋点脚本是否正常加载（看 /cdp 有无事件）',
                 'priority' => 'medium',
             ],
             // 营销自动化未启用

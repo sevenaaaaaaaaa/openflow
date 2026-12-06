@@ -38,16 +38,16 @@ if (!function_exists('has_perm')) { function has_perm(string $p): bool { return 
 require_once "$root/includes/admin-nav.php";
 $ids = [];
 $checkHref = function (string $href, string $label) use ($root) {
-    $page = preg_replace('/\?.*$/', '', substr($href, strlen('/xmp/')));
-    ok(is_file("$root/admin/$page.php"), "导航条目「{$label}」指向不存在的页面 admin/$page.php");
+    $page = admin_slug_from_route($href);
+    ok(is_file("$root/admin/$page.php"), "导航条目「{$label}」指向不存在的页面 admin/$page.php (href={$href})");
 };
 foreach (admin_nav_tree() as $area) foreach ($area['groups'] as $g) foreach ($g['items'] as $it) {
     $ids[$it['id']] = true;
     // 聚合入口：簇内每个兄弟页都要真实存在（子 tab 条会直接链过去）
-    $subs = $it['subs'] ?: [['id' => $it['id'], 'href' => $it['href'] ?? ('/xmp/' . $it['id']), 'label' => $it['label']]];
+    $subs = $it['subs'] ?: [['id' => $it['id'], 'href' => $it['href'] ?? admin_route_for((string)$it['id']), 'label' => $it['label']]];
     foreach ($subs as $sb) {
         $ids[$sb['id']] = true;
-        $checkHref($sb['href'] ?? ('/xmp/' . $sb['id']), $it['label'] . ' › ' . ($sb['label'] ?? $sb['id']));
+        $checkHref($sb['href'] ?? admin_route_for((string)$sb['id']), $it['label'] . ' › ' . ($sb['label'] ?? $sb['id']));
     }
 }
 foreach (admin_nav_pinned() as $p) { $ids[$p['id']] = true; $checkHref($p['href'], '置顶 ' . $p['label']); }

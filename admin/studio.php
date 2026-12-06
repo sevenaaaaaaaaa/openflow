@@ -34,7 +34,7 @@ admin_header('OpenFlow Studio');
   <div class="v-head">
     <div><h1>OpenFlow Studio <span class="st st-ok">增长操作系统</span></h1>
       <p class="v-sub">TIPS 视角的编排与洞察聚合台 · 画布/Flow/Loop/自动化/模块工厂 单一入口 · 全端复用（web / mac / win / linux / CLI）</p></div>
-    <div class="v-actions"><button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button><a class="btn btn-primary btn-sm" href="/xmp/canvas">打开画布</a></div>
+    <div class="v-actions"><button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button><a class="btn btn-primary btn-sm" href="/canvas">打开画布</a></div>
   </div>
 
   <!-- KPI 概览 -->
@@ -47,51 +47,51 @@ admin_header('OpenFlow Studio');
 
   <!-- Studio 能力入口 -->
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0">
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/canvas">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/canvas">
       <div style="font-size:22px">🔄</div><div style="font-weight:800;margin-top:8px">画布编排</div>
       <div class="text-sm text-muted" style="margin-top:4px">真流程图 · A/B 分流 · 灰度 · 条件分支 · 延时续流</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/flow-workspace">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/flow-workspace">
       <div style="font-size:22px">🌊</div><div style="font-weight:800;margin-top:8px">Flow 工作台</div>
       <div class="text-sm text-muted" style="margin-top:4px">确定性流程 · 定义/运行/结果 · 版本对比</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/loop-workspace">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/loop-workspace">
       <div style="font-size:22px">🔁</div><div style="font-weight:800;margin-top:8px">Loop 工作台</div>
       <div class="text-sm text-muted" style="margin-top:4px">TIPS Agent · 沙盘 · 受控运行时 · 固化 Flow</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/modules">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/modules">
       <div style="font-size:22px">🧩</div><div style="font-weight:800;margin-top:8px">模块工厂</div>
       <div class="text-sm text-muted" style="margin-top:4px">可视化定义新模块 · 字段/样式/代码模式</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/automation">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/automation">
       <div style="font-size:22px">⚙️</div><div style="font-weight:800;margin-top:8px">营销自动化</div>
       <div class="text-sm text-muted" style="margin-top:4px">触发器 → 多渠道动作（邮件/企微/公众号/券）</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/ma-platforms">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ma-platforms">
       <div style="font-size:22px">📤</div><div style="font-weight:800;margin-top:8px">广告平台对接</div>
       <div class="text-sm text-muted" style="margin-top:4px">Meta CAPI · Google Ads · 巨量 转化回传</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/action-approvals">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/action-approvals">
       <div style="font-size:22px">✅</div><div style="font-weight:800;margin-top:8px">行动审批中心</div>
       <div class="text-sm text-muted" style="margin-top:4px">ActionProposal→Approval→Execution→Evaluation</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/decision-trace">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/decision-trace">
       <div style="font-size:22px">🧠</div><div style="font-weight:800;margin-top:8px">决策轨道</div>
       <div class="text-sm text-muted" style="margin-top:4px">Agent 决策可解释 · 理由/证据/结果</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/brain">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/brain">
       <div style="font-size:22px">🧬</div><div style="font-weight:800;margin-top:8px">增长大脑</div>
       <div class="text-sm text-muted" style="margin-top:4px">NBA 提议器 · 目标加权 · 一键采纳</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/ai-config">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ai-config">
       <div style="font-size:22px">🤖</div><div style="font-weight:800;margin-top:8px">AI 配置</div>
       <div class="text-sm text-muted" style="margin-top:4px">模型供应商 · 额度闸门 · 分档超时</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/ai-usage">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ai-usage">
       <div style="font-size:22px">📊</div><div style="font-weight:800;margin-top:8px">AI 用量</div>
       <div class="text-sm text-muted" style="margin-top:4px">用量记账 · 成本电表 · 调用明细</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/xmp/knowledge">
+    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/knowledge">
       <div style="font-size:22px">📚</div><div style="font-weight:800;margin-top:8px">知识库</div>
       <div class="text-sm text-muted" style="margin-top:4px">内部知识回流 · 文章→站内知识</div>
       <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
@@ -101,7 +101,7 @@ admin_header('OpenFlow Studio');
   <div class="panel" style="margin-bottom:16px">
     <div class="p-head"><h3>画布流程</h3><span class="p-sub mono">NODES + EDGES · A/B · 条件</span></div>
     <div class="p-body">
-      <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/xmp/canvas">新建第一条</a></div>
+      <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/canvas">新建第一条</a></div>
       <?php else: foreach (array_slice($canvasFlows,0,8) as $f): $eds = is_array($f['nodes'] ?? null) ? count($f['nodes']) : 0; ?>
       <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线 · 更新于 <?=htmlspecialchars($f['updated_at'] ?? '')?></span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
       <?php endforeach; endif; ?>

@@ -62,7 +62,7 @@ PluginSystem::register_api_route('example-plugin', 'GET', 'stats', function () {
     ]);
 }, ['auth' => 'none']);
 
-// 6. 注册后台菜单 + 设置页：/xmp/plugin/example-plugin
+// 6. 注册后台菜单 + 设置页：/plugin-admin/example-plugin
 PluginSystem::register_admin_menu(['id' => 'example-plugin', 'label' => '示例插件', 'order' => 50]);
 PluginSystem::register_admin_page('example-plugin', function ($pluginId) {
     echo '<div class="card"><h2>示例插件设置</h2>'

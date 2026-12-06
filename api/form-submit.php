@@ -194,7 +194,7 @@ if (!empty($form['webhook_url'])) {
 }
 
 // Create notification
-notify($form['type'], "新{$form['title']}提交", ($formData['name'] ?? '匿名') . ' · ' . ($formData['company'] ?? '') . ' · ' . ($formData['email'] ?? $formData['contact'] ?? $formData['phone'] ?? ''), '/xmp/submissions?form_id=' . $form['id']);
+notify($form['type'], "新{$form['title']}提交", ($formData['name'] ?? '匿名') . ' · ' . ($formData['company'] ?? '') . ' · ' . ($formData['email'] ?? $formData['contact'] ?? $formData['phone'] ?? ''), '/submissions?form_id=' . $form['id']);
 
 // 邮件通知运营（多渠道：SMTP / BillionMail / Ghost / 自定义 webhook）
 try {

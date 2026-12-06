@@ -38,7 +38,7 @@ $tab = $_GET['tab'] ?? array_key_first($allowed);
 if (!isset($allowed[$tab])) $tab = array_key_first($allowed);
 
 // Google OAuth 回调必须在 admin_header() 输出前处理（内部要做 header 跳转）。
-// 回调地址登记的是 /xmp/seo-center?tab=console&google_callback=1，会先进到这里。
+// 回调地址登记的是 /seo-center?tab=console&google_callback=1，会先进到这里。
 if ($tab === 'console' && (isset($_GET['google_callback']) || isset($_GET['google_disconnect']))) {
     require_once __DIR__ . '/../lib/SeoConsole.php';
     require_perm('settings');

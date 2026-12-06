@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         notify('review', '⛔ 你的内容被驳回：' . $titleShort, $typeLabel . '未通过审核' . $reviewNote, 'admin/reviews.php?status=rejected', ['user:' . $reviewedBy]);
     }
     flash('success', $action === 'approve' ? '已通过，内容已发布' : '已驳回，已通知提交人');
-    header('Location: /xmp/reviews');
+    header('Location: /manage-reviews');
     exit;
 }
 
@@ -87,12 +87,12 @@ admin_header('内容审核');
 
     <div class="toolbar">
       <div class="ftabs">
-        <a class="ftab <?=$statusFilter==='pending'?'on':''?>" href="reviews.php?status=pending">待审核 <span class="n"><?=review_pending_count()?></span></a>
-        <a class="ftab <?=$statusFilter==='approved'?'on':''?>" href="reviews.php?status=approved">已通过</a>
-        <a class="ftab <?=$statusFilter==='rejected'?'on':''?>" href="reviews.php?status=rejected">已驳回</a>
-        <a class="ftab <?=$typeFilter==='article'?'on':''?>" href="reviews.php?type=article&status=<?=$statusFilter?>">文章</a>
-        <a class="ftab <?=$typeFilter==='page'?'on':''?>" href="reviews.php?type=page&status=<?=$statusFilter?>">页面</a>
-        <a class="ftab <?=$typeFilter==='email'?'on':''?>" href="reviews.php?type=email&status=<?=$statusFilter?>">邮件</a>
+        <a class="ftab <?=$statusFilter==='pending'?'on':''?>" href="/manage-reviews?status=pending">待审核 <span class="n"><?=review_pending_count()?></span></a>
+        <a class="ftab <?=$statusFilter==='approved'?'on':''?>" href="/manage-reviews?status=approved">已通过</a>
+        <a class="ftab <?=$statusFilter==='rejected'?'on':''?>" href="/manage-reviews?status=rejected">已驳回</a>
+        <a class="ftab <?=$typeFilter==='article'?'on':''?>" href="/manage-reviews?type=article&status=<?=$statusFilter?>">文章</a>
+        <a class="ftab <?=$typeFilter==='page'?'on':''?>" href="/manage-reviews?type=page&status=<?=$statusFilter?>">页面</a>
+        <a class="ftab <?=$typeFilter==='email'?'on':''?>" href="/manage-reviews?type=email&status=<?=$statusFilter?>">邮件</a>
         <?php if ($typeFilter || $statusFilter !== 'pending'): ?><a class="ftab" href="reviews">清除筛选</a><?php endif; ?>
       </div>
       <span class="tbar-meta"><?=count($display)?> 条记录</span>
@@ -103,7 +103,7 @@ admin_header('内容审核');
         <thead><tr><th>类型</th><th>标题</th><th>命中问题</th><th>提交人</th><th>时间</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
           <?php if (empty($display)): ?>
-          <tr><td colspan="7"><div class="empty"><?=empty_state('暂无记录','点评来自前台用户；有内容与访问后会自动收集。','去看文章','/xmp/content-hub?tab=articles')?></div></td></tr>
+          <tr><td colspan="7"><div class="empty"><?=empty_state('暂无记录','点评来自前台用户；有内容与访问后会自动收集。','去看文章','/content-hub?tab=articles')?></div></td></tr>
           <?php endif; ?>
           <?php foreach ($display as $r):
             $typeLabel = ['article' => '📝 文章', 'page' => '📄 页面', 'email' => '📧 邮件'][$r['type']] ?? $r['type'];
@@ -111,7 +111,7 @@ admin_header('内容审核');
           <tr>
             <td><span class="tag"><?=$typeLabel?></span></td>
             <td style="max-width:220px"><div class="t-main"><?=htmlspecialchars($r['title'] ?? $r['target_id'])?></div>
-              <?php if ($r['type'] === 'article'): ?><div class="t-sub"><a href="article-edit.php?id=<?=urlencode($r['target_id'])?>">编辑 →</a></div><?php endif; ?>
+              <?php if ($r['type'] === 'article'): ?><div class="t-sub"><a href="/article-edit?id=<?=urlencode($r['target_id'])?>">编辑 →</a></div><?php endif; ?>
             </td>
             <td>
               <?php foreach ($r['issues'] ?? [] as $issue): ?>

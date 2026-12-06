@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'base_url' => $_POST['base_url'] ?? '', 'auth' => $auth, 'headers' => $headers,
             'allow_private' => isset($_POST['allow_private']), 'enabled' => isset($_POST['enabled']),
         ]);
-        if ($r['ok']) { header('Location: /xmp/connections?edit=' . urlencode($r['conn']['id']) . '&msg=' . urlencode('连接已保存')); exit; }
+        if ($r['ok']) { header('Location: /connections?edit=' . urlencode($r['conn']['id']) . '&msg=' . urlencode('连接已保存')); exit; }
         $error = $r['error'];
     } elseif ($act === 'delete_conn') {
         foreach (action_for_conn((string)$_POST['id']) as $a) action_delete($a['id']);
@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'enabled' => isset($_POST['aenabled']), 'note' => $_POST['anote'] ?? '',
         ]);
         $r['ok'] ? $message = '动作已保存' : $error = $r['error'];
-        if ($r['ok']) { header('Location: /xmp/connections?edit=' . urlencode((string)$_POST['conn_id']) . '&msg=' . urlencode('动作已保存')); exit; }
+        if ($r['ok']) { header('Location: /connections?edit=' . urlencode((string)$_POST['conn_id']) . '&msg=' . urlencode('动作已保存')); exit; }
     } elseif ($act === 'delete_action') {
         action_delete((string)$_POST['aid']) ? $message = '动作已删除' : $error = '动作不存在';
     } elseif ($act === 'run_action') {
@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_array($tpl)) $error = '没有可导入的模板';
         else {
             $r = conn_template_import($tpl);
-            if ($r['ok']) { header('Location: /xmp/connections?edit=' . urlencode($r['conn']['id']) . '&msg=' . urlencode('已导入为停用状态，请填好秘钥、核对地址后再启用')); exit; }
+            if ($r['ok']) { header('Location: /connections?edit=' . urlencode($r['conn']['id']) . '&msg=' . urlencode('已导入为停用状态，请填好秘钥、核对地址后再启用')); exit; }
             $error = $r['error'];
         }
     } elseif ($act === 'export_template') {
@@ -125,10 +125,10 @@ admin_header('连接');
       <div>
         <div class="card" style="padding:10px">
           <div class="sb-panel-h" style="padding:6px 10px 8px;display:flex;justify-content:space-between;align-items:center">
-            <span>连接</span><a class="btn btn-primary btn-sm" href="/xmp/connections?edit=new">+ 新建</a>
+            <span>连接</span><a class="btn btn-primary btn-sm" href="/connections?edit=new">+ 新建</a>
           </div>
           <?php foreach ($conns as $c): $st = oauth2_status($c); ?>
-          <a class="cx-item <?=$editId === $c['id'] ? 'on' : ''?>" href="/xmp/connections?edit=<?=urlencode($c['id'])?>">
+          <a class="cx-item <?=$editId === $c['id'] ? 'on' : ''?>" href="/connections?edit=<?=urlencode($c['id'])?>">
             <b><?=htmlspecialchars($c['name'])?></b>
             <?php if (empty($c['enabled'])): ?><span class="badge badge-gray">停用</span><?php endif; ?>
             <small><?=htmlspecialchars(conn_auth_types()[$c['auth']['type'] ?? 'none'] ?? '')?>

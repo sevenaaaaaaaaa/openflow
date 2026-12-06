@@ -92,7 +92,7 @@ admin_header('业务链路总览');
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=number_format($totalEvents)?></div><div class="lbl">行为事件</div><div class="act"><?=count($eventMap)?> 种类型</div></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$cdpCustomers?></div><div class="lbl">CDP 客户</div><div class="act"><?=$cdpKnown?> 已识别</div></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=count($tagCount)?></div><div class="lbl">画像标签</div><div class="act">自动打标</div></div>
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$leadCount?></div><div class="lbl">线索</div><div class="act">表单/下载自动生成</div><a class="link" href="crm.php">去管理 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$leadCount?></div><div class="lbl">线索</div><div class="act">表单/下载自动生成</div><a class="link" href="/crm">去管理 →</a></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$identifyCount?></div><div class="lbl">已识别事件</div><div class="act">登录/注册合并</div></div>
     </div>
     <?php if ($tagCount): ?>
@@ -107,21 +107,21 @@ admin_header('业务链路总览');
     <div class="flow-title"><h2>📝 内容流</h2><span class="tag" style="background:var(--accent-soft)">创作 → 发布 → 分发 → 互动</span></div>
     <p class="flow-hint">知识库 → 文章/课程 → 多渠道分发 → 评论点评回收洞察</p>
     <div class="flow-line" style="flex-wrap:wrap;gap:10px">
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$pubCount?></div><div class="lbl">已发布文章</div><div class="act"><?=$draftCount?> 篇草稿</div><a class="link" href="articles.php">去管理 →</a></div>
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$courseCount?></div><div class="lbl">课程</div><div class="act">含专栏/系列课</div><a class="link" href="courses.php">去管理 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$pubCount?></div><div class="lbl">已发布文章</div><div class="act"><?=$draftCount?> 篇草稿</div><a class="link" href="/content-hub?tab=articles">去管理 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$courseCount?></div><div class="lbl">课程</div><div class="act">含专栏/系列课</div><a class="link" href="/manage-courses">去管理 →</a></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$downloadCount?></div><div class="lbl">资料</div><div class="act">门禁表单收线索</div></div>
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$campaignCount?></div><div class="lbl">Campaign</div><div class="act">分发触达</div><a class="link" href="campaigns.php">去管理 →</a></div>
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$commentCount?></div><div class="lbl">评论/点评</div><div class="act">互动率 <?=$commentRate?>%</div><a class="link" href="comments.php">去审核 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$campaignCount?></div><div class="lbl">Campaign</div><div class="act">分发触达</div><a class="link" href="/campaigns">去管理 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$commentCount?></div><div class="lbl">评论/点评</div><div class="act">互动率 <?=$commentRate?>%</div><a class="link" href="/comments">去审核 →</a></div>
     </div>
 
     <!-- ═══ C. 价值流 ═══ -->
     <div class="flow-title"><h2>💰 价值流</h2><span class="tag" style="background:var(--accent-soft)">免费 → 培育 → 付费 → 会员 → 复购</span></div>
     <p class="flow-hint">自动化/画布培育 → 课程/咨询/订阅转化 → 会员权益 → 推荐</p>
     <div class="flow-line" style="flex-wrap:wrap;gap:10px">
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$automationCount + $canvasCount?></div><div class="lbl">自动化流程</div><div class="act"><?=$automationCount?> 自动化 · <?=$canvasCount?> 画布</div><a class="link" href="automation.php">去配置 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$automationCount + $canvasCount?></div><div class="lbl">自动化流程</div><div class="act"><?=$automationCount?> 自动化 · <?=$canvasCount?> 画布</div><a class="link" href="/automation">去配置 →</a></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=count($paidOrders)?></div><div class="lbl">付费订单</div><div class="act">转化率 <?=$conversionRate?>%</div></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num" style="color:var(--ok)">¥<?=number_format($revenue, 0)?></div><div class="lbl">累计收入</div><div class="act">课程+订阅</div></div>
-      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$subActive?></div><div class="lbl">活跃订阅</div><div class="act">会员体系</div><a class="link" href="membership.php">去管理 →</a></div>
+      <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$subActive?></div><div class="lbl">活跃订阅</div><div class="act">会员体系</div><a class="link" href="/membership">去管理 →</a></div>
       <div class="flow-step" style="flex:1 1 150px"><div class="num"><?=$conPaid?></div><div class="lbl">1v1 咨询</div><div class="act">付费预约</div><a class="link" href="consultation">去管理 →</a></div>
     </div>
 

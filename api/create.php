@@ -133,7 +133,7 @@ try {
             'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
         ];
         json_write(ARTICLES_DIR . '/index.json', $articles);
-        echo json_encode(['ok' => true, 'id' => $id, 'title' => $title, 'edit_url' => '/xmp/article-edit?id=' . urlencode($id)], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'id' => $id, 'title' => $title, 'edit_url' => '/article-edit?id=' . urlencode($id)], JSON_UNESCAPED_UNICODE);
         break;
     }
 

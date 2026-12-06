@@ -143,12 +143,12 @@ function report_drill(array $spec, string $value, int $limit = 50): array {
     foreach ($rows as $row) {
         if (report_dim_value($row, $source, $dimension) !== $value) continue;
         if ($source === 'orders') {
-            $out[] = ['id' => (string)($row['id'] ?? ''), 'title' => (string)($row['course_title'] ?? $row['goods_title'] ?? ''), 'extra' => '¥' . number_format((float)($row['amount'] ?? 0), 2), 'url' => '/xmp/orders'];
+            $out[] = ['id' => (string)($row['id'] ?? ''), 'title' => (string)($row['course_title'] ?? $row['goods_title'] ?? ''), 'extra' => '¥' . number_format((float)($row['amount'] ?? 0), 2), 'url' => '/orders'];
         } elseif ($source === 'leads') {
-            $em = (string)($row['email'] ?? ''); $out[] = ['id' => $em, 'title' => (string)($row['name'] ?? $em), 'extra' => (string)($row['stage'] ?? ''), 'url' => '/xmp/crm-lead-detail?email=' . urlencode($em)];
+            $em = (string)($row['email'] ?? ''); $out[] = ['id' => $em, 'title' => (string)($row['name'] ?? $em), 'extra' => (string)($row['stage'] ?? ''), 'url' => '/crm-lead-detail?email=' . urlencode($em)];
         } else {
             $uid = (string)($row['uid'] ?? $row['visitor_id'] ?? '');
-            $out[] = ['id' => $uid, 'title' => (string)($row['event'] ?? ''), 'extra' => (string)($row['page'] ?? ''), 'url' => $uid !== '' ? '/xmp/person?id=' . urlencode($uid) : ''];
+            $out[] = ['id' => $uid, 'title' => (string)($row['event'] ?? ''), 'extra' => (string)($row['page'] ?? ''), 'url' => $uid !== '' ? '/person?id=' . urlencode($uid) : ''];
         }
         if (count($out) >= $limit) break;
     }

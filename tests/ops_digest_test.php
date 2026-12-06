@@ -72,7 +72,7 @@ $html = ops_digest_build_html($d, 'm');
 foreach (['一、执行基本情况', '二、流量情况', '三、转化情况', '四、当日任务执行', '五、Token 消耗'] as $sec) {
     check("简报含「{$sec}」", str_contains($html, $sec));
 }
-check('简报含后台详情链接', str_contains($html, '/xmp/ops-stats'));
+check('简报含后台详情链接', str_contains($html, '/ops-stats'));
 check('收件人回落到管理员邮箱', ops_digest_settings()['recipients'] === ['admin@example.com']);
 
 // 幂等：窗口内第一次发送成功并落标记；第二次跳过

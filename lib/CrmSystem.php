@@ -561,7 +561,7 @@ function crm_send_followup_reminders(int $days = 7): array {
             notify_channels_send(
                 "有 {$count} 条线索超过 {$days} 天没跟进",
                 implode("\n", $lines),
-                '/xmp/crm'
+                '/crm'
             );
         } catch (\Throwable $e) {}
     }

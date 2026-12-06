@@ -495,7 +495,7 @@ class PluginSystem {
      *     'id'    => 'my-plugin',            // 必填
      *     'label' => '我的插件',              // 必填
      *     'icon'  => 'bolt',                 // 选填，图标名（见 includes/nav-icons.php），默认 puzzle
-     *     'href'  => '/xmp/plugin/my-plugin',// 选填；不填则自动指向插件设置页
+     *     'href'  => '/plugin-admin/my-plugin',// 选填；不填则自动指向插件设置页
      *     'sort'  => 50,                     // 选填，数字小的排前
      *   ]);
      */
@@ -503,7 +503,7 @@ class PluginSystem {
         if (empty($item['id']) || empty($item['label'])) return;
         $item['icon'] = $item['icon'] ?? 'puzzle';
         $item['sort'] = (int)($item['sort'] ?? 50);
-        $item['href'] = $item['href'] ?? ('/xmp/plugin/' . $item['id']);
+        $item['href'] = $item['href'] ?? ('/plugin/' . $item['id']);
         self::$adminMenus[$item['id']] = $item;
     }
 
@@ -514,11 +514,11 @@ class PluginSystem {
         return $items;
     }
 
-    // ─── C2b. 插件设置页：/xmp/plugin/{id} ───
+    // ─── C2b. 插件设置页：/plugin/{id} ───
     private static array $adminPages = [];  // pluginId => callable
 
     /**
-     * 注册插件后台设置页（在 /xmp/plugin/{id} 渲染，已带后台外壳与登录保护）。
+     * 注册插件后台设置页（在 /plugin/{id} 渲染，已带后台外壳与登录保护）。
      *   PluginSystem::register_admin_page('my-plugin', function () {
      *       echo '<div class="card">…设置表单…</div>';
      *   });

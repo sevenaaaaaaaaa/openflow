@@ -207,7 +207,7 @@ function ops_digest_build_html(array $d, string $slot = ''): string {
     $h .= '<h2 style="font-size:18px;margin:0 0 4px">🤖 OpenFlow 运行简报 · ' . htmlspecialchars($period) . '</h2>';
     $base = defined('SITE_URL') ? rtrim(SITE_URL, '/') : '';
     if ($base === '' && function_exists('site_config_get')) $base = rtrim(site_config_get('site_url'), '/');
-    $h .= '<p style="font-size:12px;color:#9ca3af;margin:0 0 16px">' . htmlspecialchars($d['at']) . ' 自动推送 · <a href="' . htmlspecialchars($base . '/xmp/ops-stats') . '">在后台查看详情</a></p>';
+    $h .= '<p style="font-size:12px;color:#9ca3af;margin:0 0 16px">' . htmlspecialchars($d['at']) . ' 自动推送 · <a href="' . htmlspecialchars($base . '/ops-stats') . '">在后台查看详情</a></p>';
 
     // ① 执行基本情况
     $h .= '<h3 style="font-size:14px;margin:18px 0 8px">一、执行基本情况</h3>';

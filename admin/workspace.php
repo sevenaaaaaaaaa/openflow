@@ -66,10 +66,10 @@ admin_header('工作台');
     <div class="v-head">
       <div><h1>工作台</h1><p class="v-sub">运营脉搏 · 待办 · 增长引擎。数据实时读取自 openflow.db（快照 <?=htmlspecialchars(date('Y-m-d', time()))?>）。</p></div>
       <div class="v-actions">
-        <a href="create.php" class="btn btn-p btn-sm">🎨 创作台</a>
-        <a href="live.php" class="btn btn-s btn-sm">📺 直播</a>
-        <a href="dashboard.php" class="btn btn-s btn-sm">经营驾驶舱</a>
-        <a href="article-edit.php" class="btn btn-s btn-sm">新建内容</a>
+        <a href="/create" class="btn btn-p btn-sm">🎨 创作台</a>
+        <a href="/manage-live" class="btn btn-s btn-sm">📺 直播</a>
+        <a href="/dashboard" class="btn btn-s btn-sm">经营驾驶舱</a>
+        <a href="/article-edit" class="btn btn-s btn-sm">新建内容</a>
       </div>
     </div>
 
@@ -82,9 +82,9 @@ admin_header('工作台');
           <p style="font-size:13px;color:var(--muted);margin-top:5px;line-height:1.6">配置 AI、接好支付与邮件、发布第一篇内容，再按业务需要启用规则流程。</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a href="ai-config.php" class="btn btn-s btn-sm">① 配置 AI</a>
-          <a href="payment-settings.php" class="btn btn-s btn-sm">② 支付 / 邮件</a>
-          <a href="article-edit.php" class="btn btn-p btn-sm">③ 发第一篇内容</a>
+          <a href="/ai-config" class="btn btn-s btn-sm">① 配置 AI</a>
+          <a href="/payment-settings" class="btn btn-s btn-sm">② 支付 / 邮件</a>
+          <a href="/article-edit" class="btn btn-p btn-sm">③ 发第一篇内容</a>
         </div>
       </div>
     </div>
@@ -96,7 +96,7 @@ admin_header('工作台');
       <div class="p-body" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <span style="font-size:18px">📬</span>
         <div style="flex:1;min-width:200px;font-size:13.5px"><b><?=$aiDrafts?> 篇 AI 产出</b>在草稿箱等你审核——Loop 发现、日历补天、创作台的成果都在这。</div>
-        <a href="/xmp/product-scout" class="ai-chip">去审稿 →</a>
+        <a href="/product-scout" class="ai-chip">去审稿 →</a>
       </div>
     </div>
     <?php endif; ?>
@@ -138,14 +138,14 @@ admin_header('工作台');
             <div class="param"><div class="p-v mono"><?=$comStats['sales'] ?? 0?></div><div class="p-l">转化资产</div></div>
           </div>
           <div class="m-actions" style="margin-top:16px;display:flex;gap:10px">
-            <a href="driver.php" class="btn btn-s btn-sm">查看日志</a>
-            <a href="driver.php" class="btn btn-p btn-sm">立即运行</a>
+            <a href="/driver" class="btn btn-s btn-sm">查看日志</a>
+            <a href="/driver" class="btn btn-p btn-sm">立即运行</a>
           </div>
           <div class="m-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <a href="flow.php" class="btn btn-ghost btn-sm" title="Flow/Loop/自动化/事件 全链路总览">业务链路总览</a>
-            <a href="evolution.php" class="btn btn-ghost btn-sm" title="系统演进路线与规模档位">演进路线</a>
-            <a href="safefix.php" class="btn btn-ghost btn-sm" title="安全修复与自愈">安全自愈</a>
-            <a href="demo-growth.php" class="btn btn-ghost btn-sm" title="隔离演示增长工作区">演示沙盘</a>
+            <a href="/flow" class="btn btn-ghost btn-sm" title="Flow/Loop/自动化/事件 全链路总览">业务链路总览</a>
+            <a href="/evolution" class="btn btn-ghost btn-sm" title="系统演进路线与规模档位">演进路线</a>
+            <a href="/safefix" class="btn btn-ghost btn-sm" title="安全修复与自愈">安全自愈</a>
+            <a href="/demo-growth" class="btn btn-ghost btn-sm" title="隔离演示增长工作区">演示沙盘</a>
           </div>
         </div>
       </div>
@@ -153,9 +153,9 @@ admin_header('工作台');
       <div class="panel">
         <div class="p-head"><h3>待办队列</h3><span class="p-sub mono">一键跳转处理</span></div>
         <div class="p-body">
-          <a class="todo-row" href="reviews.php"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></span><span class="t-b"><span class="t-t">内容审核</span><span class="t-d"><?=$reviewPending?> 篇草稿待审核发布</span></span><span class="st <?=$reviewPending>0?'st-warn':'st-ok'?>"><?=$reviewPending>0?'待处理':'已清空'?></span></a>
-          <a class="todo-row" href="commerce.php"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg></span><span class="t-b"><span class="t-t">订单发货</span><span class="t-d"><?=$shipPending?> 笔已支付订单待发货</span></span><span class="st <?=$shipPending>0?'st-warn':'st-ok'?>"><?=$shipPending>0?'待处理':'已清空'?></span></a>
-          <a class="todo-row" href="moderation.php"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="t-b"><span class="t-t">社区审核</span><span class="t-d">评论 / 帖子风控队列</span></span><span class="st st-faint">待检查</span></a>
+          <a class="todo-row" href="/manage-reviews"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></span><span class="t-b"><span class="t-t">内容审核</span><span class="t-d"><?=$reviewPending?> 篇草稿待审核发布</span></span><span class="st <?=$reviewPending>0?'st-warn':'st-ok'?>"><?=$reviewPending>0?'待处理':'已清空'?></span></a>
+          <a class="todo-row" href="/commerce"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg></span><span class="t-b"><span class="t-t">订单发货</span><span class="t-d"><?=$shipPending?> 笔已支付订单待发货</span></span><span class="st <?=$shipPending>0?'st-warn':'st-ok'?>"><?=$shipPending>0?'待处理':'已清空'?></span></a>
+          <a class="todo-row" href="/moderation"><span class="t-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="t-b"><span class="t-t">社区审核</span><span class="t-d">评论 / 帖子风控队列</span></span><span class="st st-faint">待检查</span></a>
         </div>
       </div>
     </div>
@@ -191,7 +191,7 @@ admin_header('工作台');
 (function () {
   var panel = document.getElementById('wsBriefPanel');
   if (!panel) return;
-  var ACTION_LINKS = { '内容': '/xmp/create', '文章': '/xmp/create', '直播': '/xmp/live', '分发': '/xmp/publish', '邮件': '/xmp/newsletter', '活动': '/xmp/events', '导航': '/xmp/navigation', '社区': '/xmp/community', '会员': '/xmp/members', '订单': '/xmp/orders', '自动化': '/xmp/automation', 'AI': '/xmp/studio' };
+  var ACTION_LINKS = { '内容': '/create', '文章': '/create', '直播': '/manage-live', '分发': '/publish', '邮件': '/newsletter', '活动': '/manage-events', '导航': '/manage-navigation', '社区': '/community', '会员': '/members', '订单': '/orders', '自动化': '/automation', 'AI': '/studio' };
   fetch('/api/cdp-insight.php?action=insights&days=7', { credentials: 'include' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -202,7 +202,7 @@ admin_header('工作台');
       var acts = (d.actions || []).slice(0, 3);
       var box = document.getElementById('wsBriefActions');
       acts.forEach(function (a) {
-        var link = '/xmp/workspace';
+        var link = '/workspace';
         Object.keys(ACTION_LINKS).some(function (k) { if ((a.title || '').indexOf(k) >= 0 || (a.detail || '').indexOf(k) >= 0) { link = ACTION_LINKS[k]; return true; } return false; });
         var el = document.createElement('a');
         el.className = 'ai-chip';

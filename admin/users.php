@@ -67,7 +67,7 @@ admin_header('权限管理');
   <?php admin_sidebar('users'); ?>
   <div class="main">
     <h1>后台用户</h1>
-    <p class="sub">谁能登录后台、用哪个角色。每个角色能看哪些模块在 <a href="/xmp/roles" style="color:var(--accent)">角色与权限</a> 里定义。</p>
+    <p class="sub">谁能登录后台、用哪个角色。每个角色能看哪些模块在 <a href="/roles" style="color:var(--accent)">角色与权限</a> 里定义。</p>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 

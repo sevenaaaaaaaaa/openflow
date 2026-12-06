@@ -5,6 +5,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); exit('Meth
 $mode = req_str('mode', '', true);
 $result = workspace_mode_set($mode);
 if (!$result['ok']) { http_response_code(422); exit('无效的工作台模式'); }
-$next = req_str('next', $mode === 'loop' ? '/xmp/loop-workspace' : '/xmp/workspace', true);
-if (!str_starts_with($next, '/xmp/') || str_contains($next, '//')) $next = '/xmp/workspace';
+$next = req_str('next', $mode === 'loop' ? '/loop-workspace' : '/workspace', true);
+if (!str_starts_with($next, '/console') || str_contains($next, '//')) $next = '/workspace';
 header('Location: ' . $next); exit;

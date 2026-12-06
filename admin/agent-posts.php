@@ -82,7 +82,7 @@ admin_header('AI 岗位');
         </details>
         <?php endif; ?>
         <?php if (!empty($last['article_id'])): ?>
-          <div style="margin-top:8px"><a class="btn btn-s btn-sm" href="/xmp/article-edit?id=<?=htmlspecialchars((string)$last['article_id'])?>">查看草稿 →</a></div>
+          <div style="margin-top:8px"><a class="btn btn-s btn-sm" href="/article-edit?id=<?=htmlspecialchars((string)$last['article_id'])?>">查看草稿 →</a></div>
         <?php endif; ?>
       </div>
       <?php else: ?>

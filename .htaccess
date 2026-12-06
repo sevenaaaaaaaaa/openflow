@@ -66,38 +66,45 @@ RewriteRule ^growth/(.*)$ $1 [L,QSA]
   </FilesMatch>
 </IfModule>
 
-# 后台管理 · 美化 URL
+# 后台管理 · 无前缀美化 URL（移除冗余 /xmp/ 层级；与前台/目录同名的 16 页统一映射为 /manage-*，确保前后端 URL 零重合）
 RewriteRule ^login/?$ admin/login.php [L]
-# ── 浅 CRUD 归并：旧页 301 到父页对应子 tab（B3）──
-RewriteRule ^xmp/page-categories/?$  /xmp/content-hub?tab=pages&sub=cats [R=301,L,NE]
-RewriteRule ^xmp/tags/?$             /xmp/content-hub?tab=pages&sub=tags [R=301,L,NE]
-RewriteRule ^xmp/payment-settings/?$ /xmp/shop-settings?sub=pay          [R=301,L,NE]
-RewriteRule ^xmp/mail-settings/?$    /xmp/email?sub=smtp                 [R=301,L,NE]
-RewriteRule ^xmp/footer-links/?$     /xmp/site-builder?sub=foot          [R=301,L,NE]
-RewriteRule ^xmp/storage/?$          /xmp/health-check?sub=stor          [R=301,L,NE]
-RewriteRule ^xmp/activity/?$         /xmp/audit-log?sub=act              [R=301,L,NE]
+RewriteRule ^console/?$ admin/index.php [L,QSA]
+# 插件后台设置页：/plugin-admin/{插件ID}（避开前台生态资产 /plugin/{id}）
+RewriteRule ^plugin-admin/([a-z0-9-]+)/?$ admin/plugin-page.php?plugin=$1 [L,QSA]
+# 与前台/目录同名的 16 个后台管理页
+RewriteRule ^manage-(authors|consultation|courses|developers|events|live|marketplace|messages|navigation|nps|plugins|qr|reviews|scripts|survey|topics)/?$ admin/$1.php [L,QSA]
 
-# ── 内容中心：旧的 4 个独立页 301 到统一入口对应 tab（B2）──
-RewriteRule ^xmp/articles/?$   /xmp/content-hub?tab=articles  [R=301,L,NE]
-RewriteRule ^xmp/pages-list/?$ /xmp/content-hub?tab=pages      [R=301,L,NE]
-RewriteRule ^xmp/downloads/?$  /xmp/content-hub?tab=downloads  [R=301,L,NE]
-RewriteRule ^xmp/podcasts/?$   /xmp/content-hub?tab=podcasts   [R=301,L,NE]
+# ── 浅 CRUD 归并：旧页 301 到父页对应子 tab（B3，兼容有/无 /xmp/）──
+RewriteRule ^(?:xmp/)?page-categories/?$  /content-hub?tab=pages&sub=cats [R=301,L,NE]
+RewriteRule ^(?:xmp/)?tags/?$             /content-hub?tab=pages&sub=tags [R=301,L,NE]
+RewriteRule ^(?:xmp/)?payment-settings/?$ /shop-settings?sub=pay          [R=301,L,NE]
+RewriteRule ^(?:xmp/)?mail-settings/?$    /email?sub=smtp                 [R=301,L,NE]
+RewriteRule ^(?:xmp/)?footer-links/?$     /site-builder?sub=foot          [R=301,L,NE]
+RewriteRule ^(?:xmp/)?storage/?$          /health-check?sub=stor          [R=301,L,NE]
+RewriteRule ^(?:xmp/)?activity/?$         /audit-log?sub=act              [R=301,L,NE]
 
-# ── SEO 中心：旧的 7 个独立页 301 到统一入口对应 tab（B1）──
-RewriteRule ^xmp/seo/?$            /xmp/seo-center?tab=pages      [R=301,L,NE]
-RewriteRule ^xmp/seo-tools/?$      /xmp/seo-center?tab=tools      [R=301,L,NE]
-RewriteRule ^xmp/seo-batch/?$      /xmp/seo-center?tab=batch      [R=301,L,NE]
-RewriteRule ^xmp/seo-console/?$    /xmp/seo-center?tab=console    [R=301,L,NE]
-RewriteRule ^xmp/bot-insights/?$   /xmp/seo-center?tab=bots       [R=301,L,NE]
-RewriteRule ^xmp/structured-data/?$ /xmp/seo-center?tab=structured [R=301,L,NE]
-RewriteRule ^xmp/image-seo/?$      /xmp/seo-center?tab=images     [R=301,L,NE]
-RewriteRule ^xmp/redirects/?$      /xmp/seo-center?tab=redirects  [R=301,L,NE]
+# ── 内容中心：旧的 4 个独立页 301 到统一入口对应 tab（B2；articles/downloads/podcasts 仅拦截旧 /xmp/ 前缀，避免影响同名主站前台页）──
+RewriteRule ^xmp/articles/?$         /content-hub?tab=articles  [R=301,L,NE]
+RewriteRule ^(?:xmp/)?pages-list/?$  /content-hub?tab=pages     [R=301,L,NE]
+RewriteRule ^xmp/downloads/?$        /content-hub?tab=downloads [R=301,L,NE]
+RewriteRule ^xmp/podcasts/?$         /content-hub?tab=podcasts  [R=301,L,NE]
 
-RewriteRule ^xmp/?$ admin/index.php [L]
-# 插件设置页：/xmp/plugin/{插件ID} → admin/plugin-page.php（必须在通用 xmp 规则之前）
-RewriteRule ^xmp/plugin/([a-z0-9-]+)/?$ admin/plugin-page.php?plugin=$1 [L,QSA]
-RewriteRule ^xmp/([a-z0-9-]+)/?$ admin/$1.php [L,QSA]
-RewriteRule ^xmp/(.+)$ admin/$1 [L,QSA]
+# ── SEO 中心：旧的 8 个独立页 301 到统一入口对应 tab（B1，兼容有/无 /xmp/）──
+RewriteRule ^(?:xmp/)?seo/?$             /seo-center?tab=pages      [R=301,L,NE]
+RewriteRule ^(?:xmp/)?seo-tools/?$       /seo-center?tab=tools      [R=301,L,NE]
+RewriteRule ^(?:xmp/)?seo-batch/?$       /seo-center?tab=batch      [R=301,L,NE]
+RewriteRule ^(?:xmp/)?seo-console/?$     /seo-center?tab=console    [R=301,L,NE]
+RewriteRule ^(?:xmp/)?bot-insights/?$    /seo-center?tab=bots       [R=301,L,NE]
+RewriteRule ^(?:xmp/)?structured-data/?$ /seo-center?tab=structured [R=301,L,NE]
+RewriteRule ^(?:xmp/)?image-seo/?$       /seo-center?tab=images     [R=301,L,NE]
+RewriteRule ^(?:xmp/)?redirects/?$       /seo-center?tab=redirects  [R=301,L,NE]
+
+# ── 兼容旧 /xmp/* 书签与外链：全部 301 永久跳转到无前缀新路径 ──
+RewriteRule ^xmp/?$ /console [R=301,L,NE]
+RewriteRule ^xmp/login(?:\.php)?/?$ /login [R=301,L,NE]
+RewriteRule ^xmp/plugin/([a-z0-9-]+)/?$ /plugin-admin/$1 [R=301,L,NE]
+RewriteRule ^xmp/(authors|consultation|courses|developers|events|live|marketplace|messages|navigation|nps|plugins|qr|reviews|scripts|survey|topics)(?:\.php)?/?$ /manage-$1 [R=301,L,NE]
+RewriteRule ^xmp/([a-z0-9-]+)(?:\.php)?/?$ /$1 [R=301,L,NE]
 
 # 主站页面（伪静态 · 去掉 .php 后缀）
 # 放在「已存在文件/目录放行」之前，避免 docs 目录冲突
@@ -244,6 +251,11 @@ RewriteRule ^pay/?$ pay.php [L,QSA]
 # 自定义内容类型（CPT）前台：归档 /c/{type}，单条 /c/{type}/{slug}
 RewriteRule ^c/([a-z0-9-]+)/(.+)$ cpt-view.php?type=$1&slug=$2 [L,QSA,B]
 RewriteRule ^c/([a-z0-9-]+)/?$ cpt-archive.php?type=$1 [L,QSA]
+
+# 后台无前缀通用页（放在全部前台规则与真实文件/目录放行之后、Landing 兜底之前，确保前后端零重合）
+RewriteCond $1 !^(config|index|login|articles|authors|consultation|courses|developers|downloads|events|live|marketplace|messages|navigation|nps|plugins|podcasts|qr|reviews|scripts|survey|topics)$
+RewriteCond %{DOCUMENT_ROOT}/admin/$1.php -f
+RewriteRule ^([a-z0-9][a-z0-9-]*)/?$ admin/$1.php [L,QSA]
 
 # Landing 聚合页（单段 slug）
 RewriteRule ^([a-z0-9][a-z0-9-]*)/?$ landing.php?slug=$1 [L,QSA]

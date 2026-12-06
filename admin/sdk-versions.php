@@ -39,7 +39,7 @@ admin_header('SDK 版本管理');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> SDK 版本管理</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="../api/sdk.php" target="_blank" class="btn btn-ghost btn-sm">查看当前 SDK</a>
+        <a href="/api/sdk.php" target="_blank" class="btn btn-ghost btn-sm">查看当前 SDK</a>
       </div>
     </div>
     <p class="sub">埋点 SDK 版本化 · 灰度发布 · 秒级回滚 · 版本对比</p>
@@ -79,9 +79,9 @@ admin_header('SDK 版本管理');
       <h2 style="margin-bottom:10px">🧪 版本测试</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <?php foreach ($versions as $v): ?>
-        <a href="../api/sdk.php?version=<?=$v['version']?>" target="_blank" class="btn btn-ghost btn-sm">查看 v<?=$v['version']?></a>
+        <a href="/api/sdk.php?version=<?=$v['version']?>" target="_blank" class="btn btn-ghost btn-sm">查看 v<?=$v['version']?></a>
         <?php endforeach; ?>
-        <a href="../api/sdk.php" target="_blank" class="btn btn-primary btn-sm">当前默认（灰度分流）</a>
+        <a href="/api/sdk.php" target="_blank" class="btn btn-primary btn-sm">当前默认（灰度分流）</a>
       </div>
     </div>
   </div>

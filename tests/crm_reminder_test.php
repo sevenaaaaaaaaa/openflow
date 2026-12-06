@@ -75,7 +75,7 @@ check('按 2 个负责人分组', $r['owners'] === 2, (string)$r['owners']);
 check('发了一条汇总通知', count($GLOBALS['SENT']) === 1);
 check('标题含条数', strpos($GLOBALS['SENT'][0][0] ?? '', '2 条') !== false, $GLOBALS['SENT'][0][0] ?? '');
 check('正文按负责人分组', strpos($GLOBALS['SENT'][0][1] ?? '', '张三') !== false && strpos($GLOBALS['SENT'][0][1] ?? '', '李四') !== false);
-check('通知带 CRM 链接', ($GLOBALS['SENT'][0][2] ?? '') === '/xmp/crm');
+check('通知带 CRM 链接', ($GLOBALS['SENT'][0][2] ?? '') === '/crm');
 
 echo "\n── 4. 冷却：同一天不重复轰炸 ──\n";
 $GLOBALS['SENT'] = [];

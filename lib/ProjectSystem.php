@@ -1329,7 +1329,7 @@ function ps_comment_notify(string $projectId, array $task, array $comment): arra
     $by = (string) ($comment['by'] ?? '');
     $title = '@' . ps_user_display($by) . ' 在任务里提到了你';
     $body = mb_substr((string) ($comment['text'] ?? ''), 0, 200);
-    $link = '/xmp/today?view=team&project=' . urlencode($projectId);
+    $link = '/today?view=team&project=' . urlencode($projectId);
     foreach ($mentions as $u) {
         $u = (string) $u;
         if ($u === '' || $u === $by) continue;

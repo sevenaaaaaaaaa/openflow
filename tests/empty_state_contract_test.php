@@ -29,12 +29,12 @@ function ok(bool $c, string $n, string $d = ''): void
 echo "空态契约\n";
 
 /* 1. 组件行为 */
-$html = empty_state('还没有订单', '付款后会出现在这里', '去上架商品', '/xmp/commerce');
+$html = empty_state('还没有订单', '付款后会出现在这里', '去上架商品', '/commerce');
 ok(str_contains($html, 'class="empty empty-next"'), '组件带 empty-next 标记');
 ok(str_contains($html, '还没有订单') && str_contains($html, '付款后会出现在这里'), '组件渲染标题与说明');
-ok(str_contains($html, 'href="/xmp/commerce"') && str_contains($html, '去上架商品'), '组件渲染 CTA 链接与文案');
+ok(str_contains($html, 'href="/commerce"') && str_contains($html, '去上架商品'), '组件渲染 CTA 链接与文案');
 
-$xss = empty_state('<script>alert(1)</script>', 'a & b', 'x', '/xmp/x');
+$xss = empty_state('<script>alert(1)</script>', 'a & b', 'x', '/x');
 ok(!str_contains($xss, '<script>'), '标题被转义（防 XSS）');
 ok(str_contains($xss, '&amp;'), '说明被转义（& → &amp;）');
 
@@ -64,9 +64,9 @@ foreach ($pages as $page) {
         if ($argc !== 2 && $argc !== 4 && $argc !== 1) $badArity[] = "{$page}({$argc} 个参数)";
         if ($argc !== 4) continue;
         $withCta++;
-        if (!preg_match("/'((?:\/xmp\/|#)[^']*)'/", $args, $u)) { $badHref[] = "{$page}(无有效地址)"; continue; }
+        if (!preg_match("/'((?:\/|#)[^']*)'/", $args, $u)) { $badHref[] = "{$page}(无有效地址)"; continue; }
         $href = $u[1];
-        if (!str_starts_with($href, '/xmp/') && !str_starts_with($href, '#')) $badHref[] = "{$page}({$href})";
+        if (!str_starts_with($href, '/') && !str_starts_with($href, '#')) $badHref[] = "{$page}({$href})";
         if ($href === '#add' && !str_contains($src, 'id="add"')) $badAnchor[] = $page;
     }
 }
@@ -78,9 +78,9 @@ ok($withCta >= 40, '带 CTA 的空态 ≥40 处', (string) $withCta);
 
 /* 2.5 抽查语义：三个关键页面的 CTA 必须指向真实下一步 */
 foreach ([
-    'orders' => '/xmp/commerce',
-    'knowledge' => '/xmp/ingest',
-    'agent' => '/xmp/ai-config',
+    'orders' => '/commerce',
+    'knowledge' => '/ingest',
+    'agent' => '/ai-config',
 ] as $page => $want) {
     $src = (string) @file_get_contents(dirname(__DIR__) . '/admin/' . $page . '.php');
     ok(str_contains($src, "'" . $want . "'"), "{$page} 的 CTA 指向 {$want}", '');

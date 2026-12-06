@@ -28,11 +28,11 @@ if ($act === 'set_goal') {
         'target'      => $_POST['target'] ?? 0,
         'window_days' => $_POST['window_days'] ?? 0,
     ]);
-    header('Location: /xmp/brain?goal=set'); exit;
+    header('Location: /brain?goal=set'); exit;
 }
 if ($act === 'clear_goal') {
     csrf_verify(); growth_goal_clear();
-    header('Location: /xmp/brain?goal=cleared'); exit;
+    header('Location: /brain?goal=cleared'); exit;
 }
 if ($act === 'adopt') {
     csrf_verify();
@@ -47,17 +47,17 @@ if ($act === 'adopt') {
         'goal_metric'   => $_POST['goal_metric'] ?? '',
         'insight_id'    => $_POST['insight_id'] ?? '',
     ]);
-    header('Location: /xmp/brain?adopted=1#inbox'); exit;
+    header('Location: /brain?adopted=1#inbox'); exit;
 }
 if ($act === 'save_autonomy') {
     csrf_verify();
     require_once __DIR__ . '/../lib/AutonomyGuard.php';
     autonomy_save($_POST);
     audit('更新自治级别 ' . ($_POST['level'] ?? ''), 'settings');
-    header('Location: /xmp/brain?autonomy=1'); exit;
+    header('Location: /brain?autonomy=1'); exit;
 }
-if ($act === 'complete_action') { csrf_verify(); growth_action_complete((string)($_POST['id'] ?? '')); header('Location: /xmp/brain?done=1#inbox'); exit; }
-if ($act === 'dismiss_action')  { csrf_verify(); growth_action_dismiss((string)($_POST['id'] ?? '')); header('Location: /xmp/brain#inbox'); exit; }
+if ($act === 'complete_action') { csrf_verify(); growth_action_complete((string)($_POST['id'] ?? '')); header('Location: /brain?done=1#inbox'); exit; }
+if ($act === 'dismiss_action')  { csrf_verify(); growth_action_dismiss((string)($_POST['id'] ?? '')); header('Location: /brain#inbox'); exit; }
 
 // ── 取数（只读、有界）──
 $rows = [];
@@ -84,10 +84,10 @@ $stats   = growth_action_stats();
 // 动作 → 对应模块入口（只读建议：仅快捷跳转，不代执行）
 function brain_cta_link(array $best): string {
     $a = $best['action'] ?? ''; $m = $best['module'] ?? '';
-    if (strpos($a, '报价') !== false || strpos($a, '推成交') !== false) return '/xmp/quotes';
-    if ($m === 'MA')      return '/xmp/canvas';
-    if ($m === 'Content') return '/xmp/promos';
-    return '/xmp/crm';
+    if (strpos($a, '报价') !== false || strpos($a, '推成交') !== false) return '/quotes';
+    if ($m === 'MA')      return '/canvas';
+    if ($m === 'Content') return '/promos';
+    return '/crm';
 }
 function brain_badge(string $m): string {
     $map = ['Sales'=>'#2563eb','MA'=>'#7c3aed','Content'=>'#059669'];

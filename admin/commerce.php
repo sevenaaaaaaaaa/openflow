@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
     csrf_verify();
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['stock' => (int)($_POST['stock'] ?? -1)]);
-    header('Location: /xmp/commerce');
+    header('Location: /commerce');
     exit;
 }
 
@@ -55,13 +55,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_promo'])) {
     if (!empty($_POST['promo_start'])) $promo['start'] = $_POST['promo_start'];
     if (!empty($_POST['promo_end'])) $promo['end'] = $_POST['promo_end'];
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['promo' => $promo]);
-    header('Location: /xmp/commerce');
+    header('Location: /commerce');
     exit;
 }
 // 清除限时折扣
 if (isset($_GET['clear_promo'])) {
     CommerceSystem::updateProduct($_GET['clear_promo'], ['promo' => null]);
-    header('Location: /xmp/commerce');
+    header('Location: /commerce');
     exit;
 }
 
@@ -125,7 +125,7 @@ admin_header('商业中心');
       <table>
         <thead><tr><th>商品</th><th>类型</th><th>定价</th><th>库存</th><th>作者</th><th>分成</th><th>销量</th><th>状态</th><th>促销</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($products)): ?><tr><td colspan="8"><?=empty_state('还没有上架任何东西', '可以发布自己的 Skill / API 套餐，也可以先从生态市场拿一个现成的再改。', '从生态市场挑一个', '/xmp/marketplace')?></td></tr><?php endif; ?>
+          <?php if (empty($products)): ?><tr><td colspan="8"><?=empty_state('还没有上架任何东西', '可以发布自己的 Skill / API 套餐，也可以先从生态市场拿一个现成的再改。', '从生态市场挑一个', '/manage-marketplace')?></td></tr><?php endif; ?>
           <?php foreach ($products as $p): ?>
           <tr>
             <td>

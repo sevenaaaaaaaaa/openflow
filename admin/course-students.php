@@ -54,14 +54,14 @@ admin_header('课程学员');
   <div class="main">
     <div class="v-head">
       <div><h1>课程学员与数据</h1><p class="v-sub">看谁在学、学到哪、有没有学完——课程维度的完课率与课时流失。</p></div>
-      <div class="v-actions"><a class="btn btn-s btn-sm" href="/xmp/courses">← 课程管理</a></div>
+      <div class="v-actions"><a class="btn btn-s btn-sm" href="/manage-courses">← 课程管理</a></div>
     </div>
 
     <form method="get" style="margin-bottom:14px;display:flex;gap:8px">
       <select name="course" onchange="this.form.submit()" style="min-width:260px">
         <?php foreach ($courses as $c): ?><option value="<?=htmlspecialchars($c['id'])?>" <?=$c['id'] === $courseId ? 'selected' : ''?>><?=htmlspecialchars($c['title'])?></option><?php endforeach; ?>
       </select>
-      <?php if ($course): ?><a class="btn btn-ghost btn-sm" href="/xmp/course-edit?id=<?=urlencode($courseId)?>">编辑课程</a><?php endif; ?>
+      <?php if ($course): ?><a class="btn btn-ghost btn-sm" href="/course-edit?id=<?=urlencode($courseId)?>">编辑课程</a><?php endif; ?>
     </form>
 
     <?php if (!$course): ?>

@@ -86,7 +86,7 @@ switch ($action) {
             'tags' => (string) ($_POST['tags'] ?? ''),
         ]);
         if (!$r['ok']) pets_json(['ok' => false, 'error' => $r['error'] ?? '提交失败'], 422);
-        try { notify('developer', '新桌宠待审核', ($member['name'] ?? '') . ' 提交了 ' . $r['pack_id'], '/xmp/pets'); } catch (Throwable $e) {}
+        try { notify('developer', '新桌宠待审核', ($member['name'] ?? '') . ' 提交了 ' . $r['pack_id'], '/pets'); } catch (Throwable $e) {}
         pets_json(['ok' => true, 'sub_id' => $r['sub_id'], 'message' => '已提交，审核通过后会出现在生态市场和松萝的官方形象源里']);
     }
 

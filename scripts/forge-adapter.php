@@ -72,7 +72,7 @@ echo "结论：{$r['status']}（徽章 {$r['badge']}）";
 echo (string) $r['dir'] !== '' ? " → 报告见 {$r['dir']}/verification-report.json\n" : "\n";
 
 if ((string) $r['status'] === 'passed') {
-    echo "   可进入人审上架：后台 /xmp/ecosystem 或 php scripts/review-adapters.php\n";
+    echo "   可进入人审上架：后台 /ecosystem 或 php scripts/review-adapters.php\n";
     exit(0);
 }
 if ((string) $r['error'] !== '') echo "   {$r['error']}\n";

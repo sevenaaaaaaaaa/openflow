@@ -26,7 +26,7 @@ if (isset($_GET['uninstall'])) {
     if (PluginSystem::uninstall_plugin($_GET['uninstall'])) {
         $message = '插件已卸载';
     }
-    header('Location: /xmp/plugins');
+    header('Location: /manage-plugins');
     exit;
 }
 
@@ -43,7 +43,7 @@ if (isset($_GET['toggle'])) {
     $enabled = !($registry['enabled'][$_GET['toggle']] ?? false);
     PluginSystem::toggle_plugin($_GET['toggle'], $enabled);
     $message = $enabled ? '插件已启用' : '插件已禁用';
-    header('Location: /xmp/plugins');
+    header('Location: /manage-plugins');
     exit;
 }
 

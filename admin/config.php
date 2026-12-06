@@ -134,9 +134,23 @@ define('ARTICLES_DIR', DATA_DIR . '/articles');
 define('LEADS_CSV', DATA_DIR . '/leads.csv');
 define('SITE_URL', '//' . ($_SERVER['HTTP_HOST'] ?? 'localhost'));
 
+// ─── 后台/API 脚本识别（不再依赖 URL 前缀 /xmp） ───
+function of_is_admin_script(): bool {
+    $sf = (string)($_SERVER['SCRIPT_FILENAME'] ?? '');
+    return $sf !== '' && basename(dirname($sf)) === 'admin';
+}
+function of_is_api_script(): bool {
+    $sf = (string)($_SERVER['SCRIPT_FILENAME'] ?? '');
+    return $sf !== '' && basename(dirname($sf)) === 'api';
+}
+if (PHP_SAPI !== 'cli' && of_is_admin_script() && !headers_sent()) {
+    header('Cache-Control: private, no-store, max-age=0');
+    header('X-Robots-Tag: noindex, nofollow');
+}
+
 // ─── A1 可用化：redirects.json 301 拦截（死配置变生效） ───
-// 请求期命中 redirects.json 的 from → 301 到 to。仅 Web GET、非后台、精确匹配 path。
-if (PHP_SAPI !== 'cli' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+// 请求期命中 redirects.json 的 from → 301 到 to。仅 Web GET、非后台/API、精确匹配 path。
+if (PHP_SAPI !== 'cli' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !of_is_admin_script() && !of_is_api_script()) {
     $__reqPath = parse_url(($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/';
     $__redirects = @json_decode((string)@file_get_contents(DATA_DIR . '/redirects.json'), true);
     if (is_array($__redirects) && $__redirects) {
@@ -173,6 +187,7 @@ foreach ([DATA_DIR, PAGES_DIR, ARTICLES_DIR, UPLOAD_DIR] as $dir) {
 // ─── 提前页面缓存检查（命中时直接输出并 exit，不加载任何 lib） ───
 // 大幅优化有 PageCache 页面的命中速度：此处只做最小操作（无需加载 lib 类）
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+    && !of_is_admin_script() && !of_is_api_script()
     && empty($_SESSION['admin_login']) && empty($_SESSION['member_id'])
     && !isset($_GET['nocache'])) {
     $__uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -411,8 +426,12 @@ function is_logged_in(): bool {
 }
 
 function require_login(): void {
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        header('Cache-Control: private, no-store, max-age=0');
+        header('X-Robots-Tag: noindex, nofollow');
+    }
     if (!is_logged_in()) {
-        header('Location: /xmp/login');
+        header('Location: /login');
         exit;
     }
     // 结构性 CSRF 收口：每个后台页都在顶部调用 require_login()，把校验放这里，
@@ -633,16 +652,16 @@ function user_login_url(string $username): string {
     if (function_exists('site_config_get')) {
         $base = site_config_get('site_url');
         if ($base && !str_contains($base, 'localhost')) {
-            return rtrim($base, '/') . '/xmp/login';
+            return rtrim($base, '/') . '/login';
         }
     }
     $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
     $host = $_SERVER['HTTP_HOST'] ?? '';
     if ($host) {
         $base = $protocol . '://' . $host;
-        return $base . '/xmp/login';
+        return $base . '/login';
     }
-    return '/xmp/login';
+    return '/login';
 }
 
 function user_reset_password(string $username, string $newPassword): array {
@@ -665,7 +684,7 @@ function user_send_reset_email(string $username): array {
     $users[$username]['reset_token_expires'] = time() + 3600;
     save_users($users);
 
-    $url = site_config_get('site_url') . '/xmp/reset-password?token=' . $token;
+    $url = site_config_get('site_url') . '/reset-password?token=' . $token;
     $subject = 'OpenFlow 密码重置';
     $body = "你好 {$u['name']}，\n\n点击以下链接重置密码（1小时内有效）：\n{$url}\n\n如非本人操作请忽略。";
 
@@ -1390,7 +1409,7 @@ $roleLabel = $roleLabels[$role] ?? $role;
         $__curArea = (string)($_GET['area'] ?? '');
         foreach ($__tabs as [$tid, $tlabel]): $tlabel = __a($tlabel);
         ?>
-        <a href="/xmp/dashboard?area=<?=htmlspecialchars($tid)?>" class="main-tab<?=$__curArea === $tid ? ' on' : ''?>" data-area-tab="<?=htmlspecialchars($tid)?>" onclick="return fcGotoArea('<?=htmlspecialchars($tid)?>')" title="<?=htmlspecialchars($tlabel)?>"><?=htmlspecialchars($tlabel)?></a>
+        <a href="/dashboard?area=<?=htmlspecialchars($tid)?>" class="main-tab<?=$__curArea === $tid ? ' on' : ''?>" data-area-tab="<?=htmlspecialchars($tid)?>" onclick="return fcGotoArea('<?=htmlspecialchars($tid)?>')" title="<?=htmlspecialchars($tlabel)?>"><?=htmlspecialchars($tlabel)?></a>
         <?php endforeach; ?>
       </nav>
     </div>
@@ -1399,7 +1418,7 @@ $roleLabel = $roleLabels[$role] ?? $role;
     </div>
     <div class="bar-end">
       <?php if (has_perm('tasks')): ?>
-      <a href="/xmp/teams" class="cbtn teams-entry" aria-label="Teams+" title="Teams+ · 团队协作（项目 / 任务 / 多维表格）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Teams+</span></a>
+      <a href="/teams" class="cbtn teams-entry" aria-label="Teams+" title="Teams+ · 团队协作（项目 / 任务 / 多维表格）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Teams+</span></a>
       <?php endif; ?>
       <select onchange="document.cookie='of_lang_admin='+encodeURIComponent(this.value)+';path=/;max-age=31536000';location.reload()" aria-label="界面语言" title="界面语言" style="padding:6px 9px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12.5px;cursor:pointer">
         <?php foreach ([['zh-CN','简体'],['zh-TW','繁體'],['en','EN'],['ja','日本語']] as $__al): ?>
@@ -1410,11 +1429,11 @@ $roleLabel = $roleLabels[$role] ?? $role;
         <button class="cbtn" onclick="fcQuickCreate(event)" aria-label="快速新建" title="快速新建" style="font-size:17px;font-weight:700">＋</button>
         <div id="fcQuickMenu" style="display:none;position:absolute;right:0;top:calc(100% + 8px);min-width:200px;background:var(--surface-strong);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:9980">
           <div style="padding:8px 12px 4px;font-size:var(--fs-xs);color:var(--faint);font-weight:600">快速新建</div>
-          <a href="/xmp/article-edit" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">✍️ 写文章</a>
-          <a href="/xmp/create?tab=slides" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📊 生成 PPT</a>
-          <a href="/xmp/create?tab=script" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎬 视频脚本</a>
-          <a href="/xmp/live" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📡 开播</a>
-          <a href="/xmp/landing-pages" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎯 落地页</a>
+          <a href="/article-edit" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">✍️ 写文章</a>
+          <a href="/create?tab=slides" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📊 生成 PPT</a>
+          <a href="/create?tab=script" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎬 视频脚本</a>
+          <a href="/manage-live" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📡 开播</a>
+          <a href="/landing-pages" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎯 落地页</a>
         </div>
       </div>
       <button class="cbtn" onclick="fcToggleTheme()" aria-label="切换明暗主题" title="切换明暗主题">🌙</button>
@@ -1431,7 +1450,7 @@ $roleLabel = $roleLabels[$role] ?? $role;
         <?php if ($unreadCount === 0): ?><div class="notif-item"><div class="msg" style="text-align:center;padding:12px">暂无新通知</div></div><?php endif; ?>
       </div>
       <div class="gear-wrap">
-        <a href="/xmp/settings" class="cbtn" aria-label="系统设置" title="系统设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.35.14.74.01 1.09"/></svg></a>
+        <a href="/settings" class="cbtn" aria-label="系统设置" title="系统设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.35.14.74.01 1.09"/></svg></a>
         <div class="gear-menu" role="menu" aria-label="系统与设置">
           <?php
           // 系统区内容在悬停面板里展开(侧栏不再有系统区);需要 admin-nav
@@ -1442,14 +1461,14 @@ $roleLabel = $roleLabels[$role] ?? $role;
           <div class="g-h"><?=htmlspecialchars($__gg['label'] ?? '')?></div>
           <div class="g-grid">
             <?php foreach ($__gg['items'] as $__gi): ?>
-            <a href="<?=htmlspecialchars($__gi['href'] ?? ('/xmp/' . $__gi['id']))?>" role="menuitem"><?=htmlspecialchars($__gi['label'])?></a>
+            <a href="<?=htmlspecialchars($__gi['href'] ?? (function_exists('admin_route_for') ? admin_route_for((string)$__gi['id']) : '/' . $__gi['id']))?>" role="menuitem"><?=htmlspecialchars($__gi['label'])?></a>
             <?php endforeach; ?>
           </div>
           <?php endforeach; ?>
         </div>
       </div>
       <span class="who" title="<?=htmlspecialchars($name)?> · <?=htmlspecialchars($roleLabel)?>"><span class="ava"><?=htmlspecialchars(mb_substr($name,0,1))?></span></span>
-      <a href="/xmp/logout" class="cbtn" aria-label="退出登录" title="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="m10 8-4 4 4 4M6 12h11"/></svg></a>
+      <a href="/logout" class="cbtn" aria-label="退出登录" title="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="m10 8-4 4 4 4M6 12h11"/></svg></a>
     </div>
   </div>
 </header>
@@ -1979,7 +1998,7 @@ var FC_HELPER = {
   copilotLabel: '🧭 Copilot 模式'
 };
 function fcHelperCurrentPage() {
-  var path = location.pathname.replace('/xmp/','').replace('.php','').split('?')[0];
+  var path = location.pathname.replace(/^\/(xmp|admin)\//,'').replace(/^\/+/,'').replace(/^manage-/,'').replace(/\.php$/,'').split('?')[0];
   if (path.indexOf('article-edit') > -1) return 'article-edit';
   if (path.indexOf('crm-lead-detail') > -1) return 'crm';
   if (path.indexOf('customer-detail') > -1) return 'crm';
@@ -2370,7 +2389,8 @@ function selected(string $value, string $current): string {
  */
 function notify(string $type, string $title, string $message, string $link = '', $audience = 'all'): void {
     if (preg_match('#^/?admin/([a-z0-9-]+)\.php(.*)$#i', $link, $m)) {
-        $link = '/xmp/' . $m[1] . $m[2];
+        if (!function_exists('admin_route_for')) require_once __DIR__ . '/../lib/AdminInventory.php';
+        $link = admin_route_for($m[1]) . $m[2];
     }
     $n = json_read(DATA_DIR . '/notifications.json');
     $n['unread'][] = [
@@ -2470,10 +2490,10 @@ if (PHP_SAPI !== 'cli') {
 // ─── 前台 SEO 兜底：从请求最开始捕获整页 HTML，只补缺失的 canonical/description/og ───
 // 以前在 of_head_assets() 里才 ob_start，页面先 echo 的 <title>/<meta> 收不到，
 // 导致重复 description 与错误的 og:title 兜底。移到这里（全站第一个公共包含点）即可完整捕获。
-// 后台（/xmp、/admin）与 /api 不介入；CLI（测试/脚本）不介入。
+// 后台（admin/ 目录脚本）与 /api 不介入；CLI（测试/脚本）不介入。
 if (PHP_SAPI !== 'cli') {
     $__ofSeoUri = (string)($_SERVER['REQUEST_URI'] ?? '/');
-    if (!preg_match('#^/(xmp|admin|api)(/|$|\?)#', $__ofSeoUri)) {
+    if (!of_is_admin_script() && !of_is_api_script() && !preg_match('#^/(xmp|admin|api)(/|$|\?)#', $__ofSeoUri)) {
         require_once __DIR__ . '/../includes/site-head.php';
         of_seo_bootstrap();
     }

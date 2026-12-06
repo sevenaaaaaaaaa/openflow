@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['scan'])) {
             EvolutionLedger::record_measure($rid, (string) $_POST['measure_metric'], (int) ($_POST['measure_days'] ?? 7));
         }
         $message = '已标记为已解决，进入迭代历史。';
-        header('Location: /xmp/evolution');
+        header('Location: /evolution');
         exit;
     }
     if (isset($_POST['evo_measure']) && isset($_POST['id'])) {
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['scan'])) {
             }
         }
         $message = '已忽略该建议，同类建议会降低优先级。';
-        header('Location: /xmp/evolution');
+        header('Location: /evolution');
         exit;
     }
     if (isset($_POST['to_task']) && isset($_POST['id'])) {
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['scan'])) {
         } else {
             $error = '转任务失败：' . ($res['error'] ?? '未知');
         }
-        header('Location: /xmp/evolution');
+        header('Location: /evolution');
         exit;
     }
     if (isset($_POST['publish_template'])) {
@@ -83,19 +83,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['scan'])) {
         ThemeSystem::saveCustom($tpl['theme_id'], $theme);
         try { GrowthEngine::timeline('publish', '脱敏打包上架：' . $tpl['name']); } catch (\Throwable $e) {}
         $message = '✅ 已脱敏打包并上架生态商城主题区（未含任何用户/内容数据）。';
-        header('Location: /xmp/evolution');
+        header('Location: /evolution');
         exit;
     }
     if (isset($_GET['scan'])) {
         $result = SelfEvolve::runScan();
         $message = "扫描完成：新增 {$result['new']} 条建议，共 {$result['total']} 条待处理。";
-        header('Location: /xmp/evolution?done=1');
+        header('Location: /evolution?done=1');
         exit;
     }
     if (isset($_POST['archive'])) {
         $removed = SelfEvolve::archiveResolved();
         $message = "已归档 {$removed} 条已解决建议。";
-        header('Location: /xmp/evolution');
+        header('Location: /evolution');
         exit;
     }
 }
@@ -209,7 +209,7 @@ admin_header('系统体检与改进建议');
       <div>
         <h2 style="font-size:16px;font-weight:800;margin-bottom:12px">💡 迭代建议清单</h2>
         <?php if (empty($suggestions)): ?>
-        <div class="evo-card"><?=empty_state('暂无待处理建议', '这轮体检没发现需要处理的问题。体检会扫描后端报错、前端报错、404 与空数据模块。', '立即体检一次', '/xmp/evolution?scan=1')?></div>
+        <div class="evo-card"><?=empty_state('暂无待处理建议', '这轮体检没发现需要处理的问题。体检会扫描后端报错、前端报错、404 与空数据模块。', '立即体检一次', '/evolution?scan=1')?></div>
         <?php else: ?>
         <?php foreach ($suggestions as $s): $isOpen = ($s['status'] ?? 'open') === 'open'; $pw = $s['personal_weight'] ?? 0; ?>
         <div class="evo-card" style="<?=!$isOpen?'opacity:.5':''?>">

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * 多维表格视图 —— /xmp/table-views?type=&view=grid|board|calendar|gantt
+ * 多维表格视图 —— /table-views?type=&view=grid|board|calendar|gantt
  *
  * 同一批记录四种看法：表格看全貌、看板看进度、日历看排期、甘特看跨度。
  * 布局计算在 lib/TableView.php（可单测），这里只负责展示。
@@ -26,7 +26,7 @@ $parentKey = preg_replace('/[^a-z0-9_]/', '', (string) ($_GET['p'] ?? ''));
 if ($parentKey === '' || !in_array($parentKey, $hierFields, true)) $parentKey = (string) ($hierFields[0] ?? '');
 
 $rows = $type !== null ? tv_rows($curType) : [];
-$q = static fn(array $extra = []): string => '/xmp/table-views?' . http_build_query(array_merge(['type' => $curType, 'view' => $view], $extra));
+$q = static fn(array $extra = []): string => '/table-views?' . http_build_query(array_merge(['type' => $curType, 'view' => $view], $extra));
 
 admin_header('多维表格视图');
 ?>
@@ -35,17 +35,17 @@ admin_header('多维表格视图');
   <p class="sub">同一批记录，四种看法：表格看全貌、看板看进度、日历看排期、甘特看时间跨度。</p>
 
   <?php if ($types === []): ?>
-    <div class="empty">还没有自定义内容类型。先到 <a href="/xmp/cpt">自定义内容类型</a> 建一个。</div>
+    <div class="empty">还没有自定义内容类型。先到 <a href="/cpt">自定义内容类型</a> 建一个。</div>
   <?php else: ?>
   <div class="tv-bar">
     <?php foreach ($types as $t): $slug = (string) ($t['slug'] ?? ''); $n = count(cpt_entries($slug)); ?>
-    <a href="/xmp/table-views?type=<?=urlencode($slug)?>&view=<?=$view?>" class="btn btn-s btn-sm<?=$slug === $curType ? ' btn-p' : ''?>"><?=htmlspecialchars((string) ($t['icon'] ?? '📄'))?> <?=htmlspecialchars((string) ($t['name'] ?? $slug))?> <span class="note"><?=$n?></span></a>
+    <a href="/table-views?type=<?=urlencode($slug)?>&view=<?=$view?>" class="btn btn-s btn-sm<?=$slug === $curType ? ' btn-p' : ''?>"><?=htmlspecialchars((string) ($t['icon'] ?? '📄'))?> <?=htmlspecialchars((string) ($t['name'] ?? $slug))?> <span class="note"><?=$n?></span></a>
     <?php endforeach; ?>
     <span class="note" style="margin-left:auto">共 <b><?=count($rows)?></b> 条</span>
   </div>
   <div class="tv-bar">
     <?php foreach (tv_views() as $vk => $vl): ?>
-    <a href="/xmp/table-views?type=<?=urlencode($curType)?>&view=<?=$vk?>" class="btn btn-s btn-sm<?=$vk === $view ? ' btn-p' : ''?>"><?=htmlspecialchars($vl)?></a>
+    <a href="/table-views?type=<?=urlencode($curType)?>&view=<?=$vk?>" class="btn btn-s btn-sm<?=$vk === $view ? ' btn-p' : ''?>"><?=htmlspecialchars($vl)?></a>
     <?php endforeach; ?>
     <?php if ($view === 'calendar'): ?>
     <a href="<?=htmlspecialchars($q(['m' => tv_month_shift($ym, -1)]))?>" class="btn btn-s btn-sm">← 上月</a>
@@ -53,7 +53,7 @@ admin_header('多维表格视图');
     <a href="<?=htmlspecialchars($q(['m' => tv_month_shift($ym, 1)]))?>" class="btn btn-s btn-sm">下月 →</a>
     <a href="<?=htmlspecialchars($q(['m' => date('Y-m')]))?>" class="btn btn-s btn-sm">回到本月</a>
     <?php endif; ?>
-    <a href="/xmp/cpt?type=<?=urlencode($curType)?>" class="btn btn-s btn-sm" style="margin-left:auto">编辑字段与条目 →</a>
+    <a href="/cpt?type=<?=urlencode($curType)?>" class="btn btn-s btn-sm" style="margin-left:auto">编辑字段与条目 →</a>
   </div>
 
   <?php if ($type === null || $rows === []): ?>
@@ -68,7 +68,7 @@ admin_header('多维表格视图');
       <tbody>
         <?php foreach ($rows as $r): ?>
         <tr>
-          <td><a href="/xmp/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a></td>
+          <td><a href="/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a></td>
           <?php foreach ((array) ($type['fields'] ?? []) as $f): $k = (string) ($f['key'] ?? ''); ?>
           <td><?=htmlspecialchars((string) ($r['cells'][$k] ?? ''))?></td>
           <?php endforeach; ?>
@@ -116,7 +116,7 @@ admin_header('多维表格视图');
       <div class="tv-cal-cell<?=$c['date'] === date('Y-m-d') ? ' today' : ''?>">
         <div class="tv-cal-day"><?=$c['day']?></div>
         <?php foreach ($c['rows'] as $r): ?>
-        <a class="tv-cal-ev" style="display:block;text-decoration:none;color:inherit" href="/xmp/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a>
+        <a class="tv-cal-ev" style="display:block;text-decoration:none;color:inherit" href="/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a>
         <?php endforeach; ?>
       </div>
       <?php endforeach; ?>
@@ -124,7 +124,7 @@ admin_header('多维表格视图');
     <?php if ($cal['undated']): ?>
     <div style="margin-top:14px"><b style="font-size:13px">未排期（<?=count($cal['undated'])?>）</b>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        <?php foreach ($cal['undated'] as $r): ?><a class="tv-cal-ev" style="text-decoration:none;color:inherit" href="/xmp/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a><?php endforeach; ?>
+        <?php foreach ($cal['undated'] as $r): ?><a class="tv-cal-ev" style="text-decoration:none;color:inherit" href="/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($r['id'])?>"><?=htmlspecialchars($r['title'])?></a><?php endforeach; ?>
       </div>
     </div>
     <?php endif; ?>
@@ -133,7 +133,7 @@ admin_header('多维表格视图');
     <?php if ($hierFields === []): ?>
       <div class="empty">
         这个类型还没有层级。层级不用新建字段类型——<b>加一个「关联记录」字段指向本类型、选「单选」</b>就有树了：
-        <div style="margin-top:8px"><a href="/xmp/cpt?type=<?=urlencode($curType)?>" class="btn btn-s btn-sm">去加字段 →</a></div>
+        <div style="margin-top:8px"><a href="/cpt?type=<?=urlencode($curType)?>" class="btn btn-s btn-sm">去加字段 →</a></div>
       </div>
     <?php else: $tflat = cpt_tree_flat($curType, $parentKey); ?>
       <div class="tv-bar">
@@ -158,8 +158,8 @@ admin_header('多维表格视图');
           <span class="pill" style="<?=($e['status'] ?? '') === 'published' ? '' : 'opacity:.6'?>"><?=($e['status'] ?? '') === 'published' ? '已发布' : '草稿'?></span>
           <?php if ($desc > 0): ?><span class="note">子记录 <?=$kids?> · 后代 <?=$desc?></span><?php endif; ?>
           <span class="tw-acts">
-            <a class="tw-a" href="/xmp/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($eid)?>">编辑</a>
-            <form method="post" action="/xmp/cpt?type=<?=urlencode($curType)?>" class="tw-inline" data-confirm="删除「<?=htmlspecialchars(mb_substr((string) ($e['title'] ?? ''), 0, 20))?>」？<?=$kids > 0 ? '它的 ' . $kids . ' 条子记录会升为顶层（不会被删）。' : ''?>">
+            <a class="tw-a" href="/cpt?type=<?=urlencode($curType)?>&edit=<?=urlencode($eid)?>">编辑</a>
+            <form method="post" action="/cpt?type=<?=urlencode($curType)?>" class="tw-inline" data-confirm="删除「<?=htmlspecialchars(mb_substr((string) ($e['title'] ?? ''), 0, 20))?>」？<?=$kids > 0 ? '它的 ' . $kids . ' 条子记录会升为顶层（不会被删）。' : ''?>">
               <input type="hidden" name="_csrf_token" value="<?=htmlspecialchars(csrf_token())?>">
               <input type="hidden" name="action" value="delete_entry">
               <input type="hidden" name="id" value="<?=htmlspecialchars($eid)?>">

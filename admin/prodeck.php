@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string)($_POST['template'] ?? 'default')
             );
             if ($r['ok']) {
-                header('Location: /xmp/prodeck?slug=' . rawurlencode($postSlug) . '&msg=created');
+                header('Location: /prodeck?slug=' . rawurlencode($postSlug) . '&msg=created');
                 exit;
             }
             $err = (string)($r['error'] ?? '创建失败');
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $err = '生成失败';
         } elseif ($act === 'delete') {
             if (rh_delete_project($postSlug)) {
-                header('Location: /xmp/prodeck?msg=deleted');
+                header('Location: /prodeck?msg=deleted');
                 exit;
             }
             $err = '删除失败';
@@ -161,7 +161,7 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <?php if ($detail): ?>
       <a class="btn btn-primary btn-sm" href="<?= htmlspecialchars(rtrim(SITE_URL, '/')) ?>/p/<?= htmlspecialchars((string)$detail['slug']) ?>" target="_blank" rel="noopener">打开协作空间 ↗</a>
-      <a class="btn btn-sm" href="/xmp/prodeck">← 返回全部项目</a>
+      <a class="btn btn-sm" href="/prodeck">← 返回全部项目</a>
     <?php endif; ?>
   </div>
 </div>
@@ -388,9 +388,7 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
 </div>
 
 <?php if (!$projects): ?>
-<div class="card" style="padding:36px;text-align:center;color:var(--muted)">
-  还没有项目。在上方创建一个协作动态项目，或上传静态 HTML / ZIP 包。
-</div>
+<?= empty_state('还没有 ProDeck 项目', '创建一个协作动态项目，或上传静态 HTML / ZIP 包。', '立即创建', '#pdCreate') ?>
 <?php else: ?>
 <div class="pdx-grid" id="pdGrid">
   <?php foreach ($projects as $p):
@@ -417,7 +415,7 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
     <div class="text-sm text-muted"><?= htmlspecialchars((string)$p['description']) ?></div>
     <?php endif; ?>
     <div style="margin-top:auto;padding-top:8px;display:flex;gap:8px;border-top:1px solid var(--border)">
-      <a class="btn btn-sm btn-primary" href="/xmp/prodeck?slug=<?= rawurlencode($slug) ?>">管理 / 预览</a>
+      <a class="btn btn-sm btn-primary" href="/prodeck?slug=<?= rawurlencode($slug) ?>">管理 / 预览</a>
       <a class="btn btn-sm" href="<?= htmlspecialchars(rtrim(SITE_URL, '/')) ?>/p/<?= htmlspecialchars($slug) ?>" target="_blank" rel="noopener">打开协作空间 ↗</a>
     </div>
   </div>

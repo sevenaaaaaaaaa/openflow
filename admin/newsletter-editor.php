@@ -108,7 +108,7 @@ admin_header('Newsletter 编辑器');
 <div class="admin-layout"><?php admin_sidebar('email'); ?><div class="main">
   <div class="v-head"><div><h1>📮 Newsletter 编辑器 <span class="st st-ok">Revue 式</span></h1>
     <p class="v-sub">选一篇文章 → 自动排版 → 可视化编辑 → 实时预览 → 发给订阅者/测试。含模板变量名、退订链接、打开/点击统计。</p></div>
-    <div class="v-actions"><a href="/xmp/email" class="btn btn-s btn-sm">返回邮件中心</a></div></div>
+    <div class="v-actions"><a href="/email" class="btn btn-s btn-sm">返回邮件中心</a></div></div>
   <?php if ($message): ?><div class="card" style="padding:10px 14px;margin-bottom:12px;border-left:3px solid #16a34a"><?=htmlspecialchars($message)?></div><?php endif; ?>
   <?php if ($error): ?><div class="card" style="padding:10px 14px;margin-bottom:12px;color:#dc2626;border-left:3px solid #dc2626"><?=htmlspecialchars($error)?></div><?php endif; ?>
 

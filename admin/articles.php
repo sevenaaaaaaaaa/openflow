@@ -27,7 +27,7 @@ if (isset($_GET['copy'])) {
         save_article($orig['id'], $orig);
         flash('success', '文章已复制');
     }
-    header('Location: /xmp/content-hub?tab=articles');
+    header('Location: /content-hub?tab=articles');
     exit;
 }
 
@@ -68,7 +68,7 @@ if (isset($_GET['delete'])) {
         delete_article($_GET['delete']);
         flash('success', '文章已移至回收站');
     }
-    header('Location: /xmp/content-hub?tab=articles');
+    header('Location: /content-hub?tab=articles');
     exit;
 }
 
@@ -85,7 +85,7 @@ if (isset($_GET['restore'])) {
         save_article($found['id'], $found);
         flash('success', '文章已从回收站恢复');
     }
-    header('Location: /xmp/content-hub?tab=articles&trash=1');
+    header('Location: /content-hub?tab=articles&trash=1');
     exit;
 }
 
@@ -95,7 +95,7 @@ if (isset($_GET['permanent_delete'])) {
     $trash = array_values(array_filter($trash, fn($t) => $t['id'] !== $_GET['permanent_delete']));
     json_write(DATA_DIR . '/trash.json', $trash);
     flash('success', '文章已永久删除');
-    header('Location: /xmp/content-hub?tab=articles&trash=1');
+    header('Location: /content-hub?tab=articles&trash=1');
     exit;
 }
 
@@ -119,7 +119,7 @@ if (isset($_POST['batch_action']) && isset($_POST['selected'])) {
         elseif ($action === 'category' && !empty($_POST['batch_category'])) { $a['category'] = $_POST['batch_category']; save_article($id, $a); $count++; }
     }
     flash('success', "批量操作完成：{$count} 篇文章已处理");
-    header('Location: /xmp/content-hub?tab=articles');
+    header('Location: /content-hub?tab=articles');
     exit;
 }
 
@@ -182,9 +182,9 @@ if (!defined('OF_EMBED')) admin_header('文章管理');
       <h1 style="margin-bottom:0">文章管理</h1>
       <div class="flex gap-2 ml-auto lst-actions">
         <?php if ($showTrash): ?><a href="<?=of_hub_url()?>" class="btn btn-ghost">← 返回文章列表</a><?php endif; ?>
-        <a href="api-batch.php" class="btn btn-ghost">批量导入</a>
+        <a href="/api-batch" class="btn btn-ghost">批量导入</a>
         <a href="<?=of_hub_url(['trash'=>1])?>" class="btn btn-ghost <?=$showTrash?'on':''?>">回收站</a>
-        <a href="article-edit.php" class="btn btn-primary">写新文章</a>
+        <a href="/article-edit" class="btn btn-primary">写新文章</a>
       </div>
     </div>
 
@@ -309,16 +309,16 @@ if (!defined('OF_EMBED')) admin_header('文章管理');
               <a href="<?=of_hub_url(['trash'=>1,'permanent_delete'=>$a['id']])?>" class="btn btn-danger btn-sm" data-confirm="永久删除「<?=htmlspecialchars($a['title']??'')?>」？无法恢复。">永久删除</a>
               <?php else: ?>
               <div class="lst-acts">
-                <a href="article-edit.php?id=<?=urlencode($a['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
-                <a href="../content-preview.php?type=article&id=<?=urlencode($a['id'])?>" class="ib" target="_blank" title="预览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a>
+                <a href="/article-edit?id=<?=urlencode($a['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+                <a href="/content-preview.php?type=article&id=<?=urlencode($a['id'])?>" class="ib" target="_blank" title="预览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a>
                 <label class="ib" title="<?=($a['is_pinned']??false)?'取消置顶':'置顶'?>"><input type="checkbox" class="pin-toggle" data-id="<?=htmlspecialchars($a['id'])?>" data-field="is_pinned" onchange="quickUpdate(this);this.closest('tr').querySelector('.lst-title').classList.toggle('pinned',this.checked)" <?=($a['is_pinned']??false)?'checked':''?>><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 7 4 3H6l4-3-1-7Z"/></svg></label>
                 <details class="of-menu">
                   <summary class="ib" title="更多"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
                   <div class="of-menu-list">
                     <button type="button" onclick="openExport('<?=urlencode($a['id'])?>','<?=htmlspecialchars($a['title'], ENT_QUOTES)?>')">导出 / 分享</button>
-                    <a href="articles.php?copy=<?=urlencode($a['id'])?>">复制一份</a>
-                    <a href="article-edit.php?id=<?=urlencode($a['id'])?>#seo">SEO 设置</a>
-                    <a href="articles.php?delete=<?=urlencode($a['id'])?>" class="danger" data-confirm="把「<?=htmlspecialchars($a['title']??'', ENT_QUOTES)?>」移至回收站？">移至回收站</a>
+                    <a href="/content-hub?tab=articles&copy=<?=urlencode($a['id'])?>">复制一份</a>
+                    <a href="/article-edit?id=<?=urlencode($a['id'])?>#seo">SEO 设置</a>
+                    <a href="/content-hub?tab=articles&delete=<?=urlencode($a['id'])?>" class="danger" data-confirm="把「<?=htmlspecialchars($a['title']??'', ENT_QUOTES)?>」移至回收站？">移至回收站</a>
                   </div>
                 </details>
               </div>

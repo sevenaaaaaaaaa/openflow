@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = blockschema_save($mod);
         if ($r['ok']) {
             audit('保存模块 ' . $mod['key'], 'module');
-            header('Location: /xmp/modules?key=' . urlencode($r['schema']['key']) . '&ok=1');
+            header('Location: /modules?key=' . urlencode($r['schema']['key']) . '&ok=1');
             exit;
         }
         $err = implode('；', $r['errors']);
@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $clone = $src; $clone['key'] = $newKey; $clone['name'] = ($src['name'] ?? $newKey) . ' 副本'; $clone['id'] = '';
             blockschema_save($clone);
             audit('克隆模块 ' . $srcKey . ' → ' . $newKey, 'module');
-            header('Location: /xmp/modules?key=' . urlencode($newKey) . '&ok=1');
+            header('Location: /modules?key=' . urlencode($newKey) . '&ok=1');
             exit;
         }
         $err = '克隆失败：模块不存在';
@@ -93,13 +93,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data = json_decode($raw, true);
         if (is_array($data) && isset($data['key'])) {
             $r = blockschema_save($data);
-            if ($r['ok']) { header('Location: /xmp/modules?key=' . urlencode($r['schema']['key']) . '&ok=1'); exit; }
+            if ($r['ok']) { header('Location: /modules?key=' . urlencode($r['schema']['key']) . '&ok=1'); exit; }
             $err = implode('；', $r['errors']);
         } else { $err = '导入失败：需要单个模块 schema 的 JSON（含 key）'; }
     } elseif ($act === 'delete') {
         blockschema_delete((string)($_POST['key'] ?? ''));
         audit('删除模块 ' . ($_POST['key'] ?? ''), 'module');
-        header('Location: /xmp/modules?deleted=1');
+        header('Location: /modules?deleted=1');
         exit;
     }
 }
@@ -121,12 +121,12 @@ admin_header('模块工厂');
       <div style="font-weight:700;margin-bottom:8px">模块（<?=count($mods)?>）</div>
       <?php if (!$mods): ?><div class="v-sub" style="font-size:13px;margin-bottom:8px">还没有。右侧新建一个。</div><?php endif; ?>
       <?php foreach ($mods as $m): $active = ($m['key'] === $curKey); ?>
-      <a href="/xmp/modules?key=<?=urlencode($m['key'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin-bottom:6px;<?=$active?'border-left:3px solid var(--accent,#4f46e5)':''?>">
+      <a href="/modules?key=<?=urlencode($m['key'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin-bottom:6px;<?=$active?'border-left:3px solid var(--accent,#4f46e5)':''?>">
         <span><b><?=htmlspecialchars($m['name'])?></b><span class="text-sm text-muted" style="margin-left:8px"><?=htmlspecialchars($m['key'])?> · <?=count($m['fields'])?> 字段</span></span>
         <?php if ($m['custom_html']): ?><span class="st st-faint" title="代码模式">code</span><?php endif; ?>
       </a>
       <?php endforeach; ?>
-      <a href="/xmp/modules?key=new" class="btn btn-primary btn-sm" style="margin-top:8px">+ 新建模块</a>
+      <a href="/modules?key=new" class="btn btn-primary btn-sm" style="margin-top:8px">+ 新建模块</a>
       <form method="post" style="margin-top:10px" data-no-guard>
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="import">
@@ -222,7 +222,7 @@ admin_header('模块工厂');
           <input type="hidden" name="key" value="<?=htmlspecialchars($m['key'])?>">
           <button type="submit" class="btn btn-ghost btn-sm">克隆模块</button>
         </form>
-        <a class="btn btn-ghost btn-sm" href="/xmp/modules?key=<?=urlencode($m['key'])?>&export=1">导出 JSON</a>
+        <a class="btn btn-ghost btn-sm" href="/modules?key=<?=urlencode($m['key'])?>&export=1">导出 JSON</a>
       </div>
       <form method="post" style="margin-top:10px" data-confirm="删除模块「<?=htmlspecialchars($m['name']??'',ENT_QUOTES)?>」？">
         <?= csrf_field() ?>

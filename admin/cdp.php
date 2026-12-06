@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $seg['id'] = 'seg_' . bin2hex(random_bytes(6));
         $seg['created_at'] = $seg['updated_at'] = date('Y-m-d H:i:s');
         CdpSystem::createSegment($seg);
-        header('Location: /xmp/cdp?tab=segments');
+        header('Location: /cdp?tab=segments');
         exit;
     }
     // P2：把当前画像筛选一键存为分群 / 批量打标签
@@ -47,16 +47,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($tag !== '') $rules[] = ['type'=>'tag', 'field'=>$tag, 'operator'=>'eq', 'value'=>$tag];
         if ($seg !== '') $rules[] = ['type'=>'segment', 'value'=>$seg, 'operator'=>'eq'];
         if ($life !== '') $rules[] = ['type'=>'lifecycle', 'value'=>$life, 'operator'=>'eq'];
-        if (!$rules) { flash('error','请先设置筛选条件'); header('Location: /xmp/cdp?tab=profiles'); exit; }
+        if (!$rules) { flash('error','请先设置筛选条件'); header('Location: /cdp?tab=profiles'); exit; }
         $segName = trim((string)($_POST['seg_name'] ?? ''));
         if ($segName === '') $segName = '筛选：' . ($q !== '' ? $q : ($tag !== '' ? $tag : ($life !== '' ? $life : '组合')));
         CdpSystem::createSegment(['name'=>$segName, 'description'=>'由画像筛选一键生成', 'rules'=>$rules, 'operator'=>'and']);
         flash('success', "已存为分群：{$segName}");
-        header('Location: /xmp/cdp?tab=segments'); exit;
+        header('Location: /cdp?tab=segments'); exit;
     }
     if ($action === 'save_filter_tag') {
         $tagName = trim((string)($_POST['tag_name'] ?? ''));
-        if ($tagName === '') { flash('error','请输入标签名'); header('Location: /xmp/cdp?tab=profiles'); exit; }
+        if ($tagName === '') { flash('error','请输入标签名'); header('Location: /cdp?tab=profiles'); exit; }
         $filter = ['q'=>$_POST['q']??'', 'tag'=>$_POST['tag']??'', 'segment'=>$_POST['segment']??'', 'lifecycle'=>$_POST['lifecycle']??''];
         $profiles = CdpSystem::allProfiles();
         $count = 0;
@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($p);
         CdpSystem::saveProfiles($profiles);
         flash('success', "已给 {$count} 人打标签：{$tagName}");
-        header('Location: /xmp/cdp?tab=profiles'); exit;
+        header('Location: /cdp?tab=profiles'); exit;
     }
 }
 
@@ -148,17 +148,17 @@ admin_header('CDP 客户数据中台');
     <p class="sub">行为追踪 · 用户画像 · 留存分析 · RFM分层 · 路径分析 · 营收分析</p>
 
     <div class="cdp-tabs">
-      <a href="cdp.php?tab=overview" class="<?=$tab==='overview'?'active':''?>">数据概览</a>
-      <a href="cdp.php?tab=behavior" class="<?=$tab==='behavior'?'active':''?>">行为分析</a>
-      <a href="cdp.php?tab=profiles" class="<?=$tab==='profiles'?'active':''?>">用户画像</a>
-      <a href="cdp.php?tab=retention" class="<?=$tab==='retention'?'active':''?>">留存分析</a>
-      <a href="cdp.php?tab=rfm" class="<?=$tab==='rfm'?'active':''?>">RFM分析</a>
-      <a href="cdp.php?tab=path" class="<?=$tab==='path'?'active':''?>">路径分析</a>
-      <a href="cdp.php?tab=revenue" class="<?=$tab==='revenue'?'active':''?>">营收分析</a>
-      <a href="cdp.php?tab=segments" class="<?=$tab==='segments'?'active':''?>">分群管理</a>
-      <a href="cdp.php?tab=events" class="<?=$tab==='events'?'active':''?>">事件流</a>
-      <a href="cdp.php?tab=funnel" class="<?=$tab==='funnel'?'active':''?>">漏斗分析</a>
-      <a href="cdp.php?tab=dimension" class="<?=$tab==='dimension'?'active':''?>">维度分析</a>
+      <a href="/cdp?tab=overview" class="<?=$tab==='overview'?'active':''?>">数据概览</a>
+      <a href="/cdp?tab=behavior" class="<?=$tab==='behavior'?'active':''?>">行为分析</a>
+      <a href="/cdp?tab=profiles" class="<?=$tab==='profiles'?'active':''?>">用户画像</a>
+      <a href="/cdp?tab=retention" class="<?=$tab==='retention'?'active':''?>">留存分析</a>
+      <a href="/cdp?tab=rfm" class="<?=$tab==='rfm'?'active':''?>">RFM分析</a>
+      <a href="/cdp?tab=path" class="<?=$tab==='path'?'active':''?>">路径分析</a>
+      <a href="/cdp?tab=revenue" class="<?=$tab==='revenue'?'active':''?>">营收分析</a>
+      <a href="/cdp?tab=segments" class="<?=$tab==='segments'?'active':''?>">分群管理</a>
+      <a href="/cdp?tab=events" class="<?=$tab==='events'?'active':''?>">事件流</a>
+      <a href="/cdp?tab=funnel" class="<?=$tab==='funnel'?'active':''?>">漏斗分析</a>
+      <a href="/cdp?tab=dimension" class="<?=$tab==='dimension'?'active':''?>">维度分析</a>
     </div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px">
@@ -392,7 +392,7 @@ admin_header('CDP 客户数据中台');
             <?php foreach (['new'=>'新客','active'=>'活跃','dormant'=>'沉睡','at_risk'=>'流失风险','churned'=>'流失'] as $lv=>$ll): ?><option value="<?=$lv?>" <?=$flife===$lv?'selected':''?>><?=$ll?></option><?php endforeach; ?>
           </select>
           <button class="btn btn-ghost btn-sm" type="submit">筛选</button>
-          <?php if ($fq||$ftag||$fseg||$flife): ?><a class="btn btn-ghost btn-sm" href="cdp.php?tab=profiles">清空</a><?php endif; ?>
+          <?php if ($fq||$ftag||$fseg||$flife): ?><a class="btn btn-ghost btn-sm" href="/cdp?tab=profiles">清空</a><?php endif; ?>
           <button type="button" class="btn btn-s btn-sm" onclick="openSaveSeg()">存为分群</button>
           <button type="button" class="btn btn-s btn-sm" onclick="openSaveTag()">存为标签</button>
         </form>
@@ -406,13 +406,13 @@ admin_header('CDP 客户数据中台');
             $tagLabels = []; foreach (($p['tags'] ?? []) as $tk => $tv) { $tl = is_int($tk) ? $tv : $tk; if (is_string($tl)) $tagLabels[] = $tl; }
         ?>
           <tr>
-            <td class="c-title"><div class="lst-item"><span class="cdp-av"><?= strtoupper(substr($vid, -2)) ?></span><div class="lst-body"><div class="lst-title"><a href="profile-detail.php?v=<?=urlencode($vid)?>" style="color:inherit;text-decoration:none"><?=htmlspecialchars($p['properties']['name'] ?? $vid)?></a></div><div class="lst-sub"><span class="lst-slug"><?=htmlspecialchars($p['properties']['email'] ?? $vid)?></span></div></div></div></td>
+            <td class="c-title"><div class="lst-item"><span class="cdp-av"><?= strtoupper(substr($vid, -2)) ?></span><div class="lst-body"><div class="lst-title"><a href="/profile-detail?v=<?=urlencode($vid)?>" style="color:inherit;text-decoration:none"><?=htmlspecialchars($p['properties']['name'] ?? $vid)?></a></div><div class="lst-sub"><span class="lst-slug"><?=htmlspecialchars($p['properties']['email'] ?? $vid)?></span></div></div></div></td>
             <td><?php foreach (array_slice($tagLabels, 0, 3) as $tl): ?><span class="inline-tag"><?=htmlspecialchars($tl)?></span> <?php endforeach; if (count($tagLabels) > 3): ?><span class="inline-tag more">+<?=count($tagLabels)-3?></span><?php endif; if (!$tagLabels): ?><span class="text-muted">—</span><?php endif; ?></td>
             <td><span class="cdp-health <?=$hc?>"><?=$health?></span></td>
             <td class="text-sm text-muted"><?=$p['events_count']?></td>
             <td class="lst-when"><?=date('m/d', strtotime($p['first_seen']))?></td>
             <td class="lst-when"><?=date('m/d', strtotime($p['last_seen'] ?? $p['first_seen']))?></td>
-            <td class="c-act"><a href="profile-detail.php?v=<?=urlencode($vid)?>" class="btn btn-ghost btn-sm">详情</a></td>
+            <td class="c-act"><a href="/profile-detail?v=<?=urlencode($vid)?>" class="btn btn-ghost btn-sm">详情</a></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -702,7 +702,7 @@ admin_header('CDP 客户数据中台');
         <div style="font-size:12px;color:var(--muted);margin-bottom:8px"><?=htmlspecialchars($seg['description'] ?? '')?></div>
         <div style="font-size:12px"><span style="font-weight:700;color:var(--accent)"><?=CdpSystem::countSegment($seg['rules'] ?? [])?></span> 用户匹配</div>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
-          <a href="cdp.php?tab=segments&export_segment=<?=urlencode($seg['id'])?>" class="btn btn-ghost btn-sm">⬇ 导出</a>
+          <a href="/cdp?tab=segments&export_segment=<?=urlencode($seg['id'])?>" class="btn btn-ghost btn-sm">⬇ 导出</a>
           <button class="btn btn-ghost btn-sm" onclick="var d=this.nextElementSibling;d.style.display=d.style.display==='none'?'':'none'">成员</button>
           <div style="display:none;flex:1;min-width:0;font-size:11px;color:var(--muted)"><?=count($memberList)?> 人：<?=htmlspecialchars(implode('、', array_slice(array_map(function($m){ $lab = ($m['email'] ?? '') ?: ($m['visitor_id'] ?? ''); return is_string($lab) ? $lab : ''; }, $memberList), 0, 20)))?><?=count($memberList) > 20 ? ' …' : ''?></div>
         </div>
@@ -754,7 +754,7 @@ admin_header('CDP 客户数据中台');
         <input type="text" name="ev_uid" value="<?=htmlspecialchars($evUid)?>" placeholder="按用户ID筛选" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:12.5px;width:180px">
         <select name="ev_days" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:12.5px"><?php foreach ([1,7,14,30] as $dd): ?><option value="<?=$dd?>" <?=$evDays===$dd?'selected':''?>>近<?=$dd?>天</option><?php endforeach; ?></select>
         <button class="btn btn-s btn-sm">筛选</button>
-        <a href="cdp.php?tab=events&export_events=1&ev=<?=urlencode($evFilter)?>&ev_uid=<?=urlencode($evUid)?>&ev_days=<?=$evDays?>" class="btn btn-ghost btn-sm">⬇ 导出</a>
+        <a href="/cdp?tab=events&export_events=1&ev=<?=urlencode($evFilter)?>&ev_uid=<?=urlencode($evUid)?>&ev_days=<?=$evDays?>" class="btn btn-ghost btn-sm">⬇ 导出</a>
       </form>
       <div style="max-height:600px;overflow-y:auto">
         <?php if (empty($filteredEvents)): ?><p class="text-sm text-muted">无匹配事件</p><?php endif; ?>
@@ -827,7 +827,7 @@ admin_header('CDP 客户数据中台');
             <div style="height:100%;width:<?=round($v / max(1, array_sum($channelDist)) * 100)?>%;background:var(--accent);border-radius:4px"></div>
           </div>
           <span style="font-size:12px;color:var(--muted);min-width:40px;text-align:right"><?=$v?></span>
-          <a href="cdp.php?tab=profiles&q=<?=urlencode($k)?>" title="查看该渠道的人" style="font-size:11px;color:var(--accent);text-decoration:none">人👥</a>
+          <a href="/cdp?tab=profiles&q=<?=urlencode($k)?>" title="查看该渠道的人" style="font-size:11px;color:var(--accent);text-decoration:none">人👥</a>
         </div>
         <?php endforeach; ?>
         <?php if (empty($channelDist)): ?><p class="text-sm text-muted" style="padding:20px;text-align:center">暂无渠道数据</p><?php endif; ?>
@@ -841,7 +841,7 @@ admin_header('CDP 客户数据中台');
             <div style="height:100%;width:<?=round($v / max(1, array_sum($deviceDist)) * 100)?>%;background:var(--ok);border-radius:4px"></div>
           </div>
           <span style="font-size:12px;color:var(--muted);min-width:40px;text-align:right"><?=$v?></span>
-          <a href="cdp.php?tab=profiles&q=<?=urlencode($k)?>" title="查看该设备的人" style="font-size:11px;color:var(--accent);text-decoration:none">人👥</a>
+          <a href="/cdp?tab=profiles&q=<?=urlencode($k)?>" title="查看该设备的人" style="font-size:11px;color:var(--accent);text-decoration:none">人👥</a>
         </div>
         <?php endforeach; ?>
         <?php if (empty($deviceDist)): ?><p class="text-sm text-muted" style="padding:20px;text-align:center">暂无设备数据</p><?php endif; ?>

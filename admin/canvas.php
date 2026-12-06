@@ -117,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
     }
     canvas_save($flows);
     flash('success', '画布流程已保存');
-    header('Location: /xmp/canvas');
+    header('Location: /canvas');
     exit;
 }
 
@@ -125,14 +125,14 @@ if (isset($_GET['delete'])) {
     $flows = array_values(array_filter($flows, fn($f) => $f['id'] !== $_GET['delete']));
     canvas_save($flows);
     flash('success', '流程已删除');
-    header('Location: /xmp/canvas');
+    header('Location: /canvas');
     exit;
 }
 if (isset($_GET['toggle'])) {
     foreach ($flows as &$f) if ($f['id'] === $_GET['toggle']) $f['enabled'] = !($f['enabled'] ?? false);
     unset($f);
     canvas_save($flows);
-    header('Location: /xmp/canvas');
+    header('Location: /canvas');
     exit;
 }
 
@@ -175,7 +175,7 @@ admin_header('画布编辑器');
 
     <div class="flex items-center gap-4 mb-4">
       <h2 style="margin-bottom:0">画布流程</h2>
-      <a href="canvas.php?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 新建画布</a>
+      <a href="/canvas?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 新建画布</a>
     </div>
 
     <?php if ($edit): ?>
@@ -221,7 +221,7 @@ admin_header('画布编辑器');
           <?php endforeach; ?>
         </div>
         <div style="margin-top:16px"><button type="submit" name="save" class="btn btn-primary">保存画布</button>
-        <a href="canvas.php" class="btn btn-ghost">取消</a></div>
+        <a href="/canvas" class="btn btn-ghost">取消</a></div>
       </div>
     </form>
 
@@ -239,7 +239,7 @@ admin_header('画布编辑器');
             <td><span class="badge <?=($f['enabled']??false)?'badge-green':'badge-gray'?>"><?=($f['enabled']??false)?'🟢 运行中':'⏸ 已停'?></span></td>
             <td style="white-space:nowrap">
               <a href="?toggle=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm"><?=($f['enabled']??false)?'停用':'启用'?></a>
-              <a href="canvas.php?edit=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+              <a href="/canvas?edit=<?=urlencode($f['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
               <a href="?delete=<?=urlencode($f['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a>
             </td>
           </tr>

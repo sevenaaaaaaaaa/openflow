@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_msg'])) {
         json_write($agentFile, $agent);
     }
     // 重定向避免重复提交
-    header('Location: /xmp/survey-agent');
+    header('Location: /survey-agent');
     exit;
 }
 
@@ -67,9 +67,9 @@ admin_header('官方 Agent 咨询');
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
       <a href="survey" class="btn btn-ghost">📋 问卷管理</a>
-      <a href="survey-stats.php" class="btn btn-ghost">📊 统计查看</a>
-      <a href="survey-org.php" class="btn btn-ghost">🏢 组织架构</a>
-      <a href="survey-agent.php" class="btn btn-primary" style="margin-left:auto">🤖 官方 Agent</a>
+      <a href="/survey-stats" class="btn btn-ghost">📊 统计查看</a>
+      <a href="/survey-org" class="btn btn-ghost">🏢 组织架构</a>
+      <a href="/survey-agent" class="btn btn-primary" style="margin-left:auto">🤖 官方 Agent</a>
     </div>
 
     <?php if (!$isPaid): ?>

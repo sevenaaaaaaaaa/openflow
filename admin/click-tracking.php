@@ -16,10 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'id' => $_POST['id'] ?? '', 'name' => $_POST['name'] ?? '', 'selector' => $_POST['selector'] ?? '',
             'event' => $_POST['event'] ?? '', 'page' => $_POST['page'] ?? '', 'enabled' => isset($_POST['enabled']),
         ]);
-        if ($r['ok']) { audit('保存圈选埋点 ' . $r['track']['event'], 'tracking'); header('Location: /xmp/click-tracking?ok=1'); exit; }
+        if ($r['ok']) { audit('保存圈选埋点 ' . $r['track']['event'], 'tracking'); header('Location: /click-tracking?ok=1'); exit; }
         $err = $r['error'];
-    } elseif ($act === 'delete') { clicktrack_delete($_POST['id'] ?? ''); header('Location: /xmp/click-tracking'); exit; }
-    elseif ($act === 'toggle')   { clicktrack_toggle($_POST['id'] ?? ''); header('Location: /xmp/click-tracking'); exit; }
+    } elseif ($act === 'delete') { clicktrack_delete($_POST['id'] ?? ''); header('Location: /click-tracking'); exit; }
+    elseif ($act === 'toggle')   { clicktrack_toggle($_POST['id'] ?? ''); header('Location: /click-tracking'); exit; }
 }
 
 $tracks = clicktrack_all();
@@ -44,7 +44,7 @@ admin_header('圈选埋点');
             <span style="font-size:12px;color:var(--faint)">· <?=(int)($t['hits'] ?? 0)?> 次</span>
           </div>
           <div style="display:flex;gap:6px">
-            <a href="/xmp/click-tracking?edit=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+            <a href="/click-tracking?edit=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
             <form method="post" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=htmlspecialchars($t['id'])?>"><button class="btn btn-ghost btn-sm"><?=!empty($t['enabled'])?'停用':'启用'?></button></form>
             <form method="post" data-confirm="删除?" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=htmlspecialchars($t['id'])?>"><button class="btn btn-ghost btn-sm" style="color:#dc2626">×</button></form>
           </div>
@@ -71,7 +71,7 @@ admin_header('圈选埋点');
           </div>
           <label style="font-size:13px;display:block;margin-bottom:10px"><input type="checkbox" name="enabled" <?=(!empty($edit['enabled'])||!$edit)?'checked':''?>> 启用采集</label>
           <button class="btn btn-primary btn-sm"><?=$edit?'更新':'创建'?></button>
-          <?php if ($edit): ?><a href="/xmp/click-tracking" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
+          <?php if ($edit): ?><a href="/click-tracking" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
         </form>
       </div>
       <div class="card" style="padding:14px 16px;margin-top:12px">

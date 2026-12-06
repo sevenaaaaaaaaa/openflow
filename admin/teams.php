@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * Teams+ —— 团队协作入口（/xmp/teams）
+ * Teams+ —— 团队协作入口（/teams）
  *
  * 【为什么单开一个入口】项目 / 任务 / 多维表格 / 成员权限散在「今日主线」和「内容结构」两处，
  * 用的人记不住路径。这里把它们收成一个入口，放在顶栏右侧图标区（Teams+），
@@ -52,11 +52,11 @@ admin_header('Teams+');
       <p class="sub" style="margin:0">团队协作与多维表格：项目、任务、看板 / 表格 / 日历 / 甘特 / 树，成员权限，到期提醒。</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a href="/xmp/today" class="btn btn-s btn-sm">我的主线</a>
-      <a href="/xmp/today?view=team&project=all" class="btn btn-s btn-sm">跨项目汇总</a>
-      <a href="/xmp/table-views" class="btn btn-s btn-sm">多维表格视图</a>
-      <a href="/xmp/cpt" class="btn btn-s btn-sm">自定义内容类型</a>
-      <a href="/xmp/today?view=team" class="btn btn-p btn-sm">进入团队视角</a>
+      <a href="/today" class="btn btn-s btn-sm">我的主线</a>
+      <a href="/today?view=team&project=all" class="btn btn-s btn-sm">跨项目汇总</a>
+      <a href="/table-views" class="btn btn-s btn-sm">多维表格视图</a>
+      <a href="/cpt" class="btn btn-s btn-sm">自定义内容类型</a>
+      <a href="/today?view=team" class="btn btn-p btn-sm">进入团队视角</a>
     </div>
   </div>
 
@@ -71,7 +71,7 @@ admin_header('Teams+');
           <b><?=htmlspecialchars((string) ($t['title'] ?? ''))?></b>
           <span class="text-muted">· <?=htmlspecialchars((string) $d['project_name'])?></span>
           <?php if ((string) ($t['assignee'] ?? '') !== ''): ?><span class="text-muted">· @<?=htmlspecialchars((string) $t['assignee'])?></span><?php endif; ?>
-          <a href="/xmp/today?view=team&project=<?=urlencode((string) $d['project'])?>" style="margin-left:auto">去处理 →</a>
+          <a href="/today?view=team&project=<?=urlencode((string) $d['project'])?>" style="margin-left:auto">去处理 →</a>
         </div>
         <?php endforeach; ?>
       </div>
@@ -84,7 +84,7 @@ admin_header('Teams+');
 
   <h2 style="font-size:14px;margin:22px 0 10px">项目 <span class="text-muted" style="font-weight:400">（我可见的 <?=count($rows)?> 个）</span></h2>
   <?php if ($rows === []): ?>
-    <div class="empty">你还没有可见的项目。到 <a href="/xmp/today?view=team">团队视角</a> 新建一个，你就是它的负责人。</div>
+    <div class="empty">你还没有可见的项目。到 <a href="/today?view=team">团队视角</a> 新建一个，你就是它的负责人。</div>
   <?php else: ?>
   <div class="teams-grid">
     <?php foreach ($rows as $r): ?>
@@ -110,9 +110,9 @@ admin_header('Teams+');
       </div>
       <div class="teams-acts">
         <?php foreach (tv_views() as $vk => $vl): ?>
-        <a href="/xmp/today?view=team&project=<?=urlencode($r['id'])?>&vt=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a>
+        <a href="/today?view=team&project=<?=urlencode($r['id'])?>&vt=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a>
         <?php endforeach; ?>
-        <?php if ($r['can_manage']): ?><a href="/xmp/today?view=team&project=<?=urlencode($r['id'])?>" class="btn btn-s btn-sm">成员与设置</a><?php endif; ?>
+        <?php if ($r['can_manage']): ?><a href="/today?view=team&project=<?=urlencode($r['id'])?>" class="btn btn-s btn-sm">成员与设置</a><?php endif; ?>
       </div>
     </div>
     <?php endforeach; ?>
@@ -126,7 +126,7 @@ admin_header('Teams+');
       <p class="teams-desc">同一批记录五种看法：表格看全貌、看板看进度、日历看排期、甘特看时间跨度、树看层级。</p>
       <div class="teams-acts">
         <?php foreach (tv_views() as $vk => $vl): ?>
-        <a href="/xmp/table-views?view=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a>
+        <a href="/table-views?view=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a>
         <?php endforeach; ?>
       </div>
     </div>
@@ -134,8 +134,8 @@ admin_header('Teams+');
       <div class="teams-card-h"><b>内容类型</b><span class="pill"><?=count($cptTypes)?> 个</span></div>
       <p class="teams-desc">自定义类型 + 关联 / 汇总 / 查值字段 + 层级（自关联即层级）。这是多维表格的底座。</p>
       <div class="teams-acts">
-        <a href="/xmp/cpt" class="btn btn-s btn-sm">管理类型与记录</a>
-        <?php if ($cptTypes !== []): ?><a href="/xmp/table-views" class="btn btn-s btn-sm">看记录</a><?php endif; ?>
+        <a href="/cpt" class="btn btn-s btn-sm">管理类型与记录</a>
+        <?php if ($cptTypes !== []): ?><a href="/table-views" class="btn btn-s btn-sm">看记录</a><?php endif; ?>
       </div>
     </div>
   </div>

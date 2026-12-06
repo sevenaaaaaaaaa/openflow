@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action'])) {
     }
     json_write($coursesFile, $courses);
     flash('success', "已批量处理 {$n} 门课程");
-    header('Location: /xmp/courses');
+    header('Location: /manage-courses');
     exit;
 }
 
@@ -31,7 +31,7 @@ if (isset($_GET['delete'])) {
     $courses = array_values(array_filter($courses, fn($c) => $c['id'] !== $_GET['delete']));
     json_write($coursesFile, $courses);
     flash('success', '课程已删除');
-    header('Location: /xmp/courses');
+    header('Location: /manage-courses');
     exit;
 }
 
@@ -47,7 +47,7 @@ if (isset($_GET['approve']) || isset($_GET['reject'])) {
     }
     unset($c);
     json_write($coursesFile, $courses);
-    header('Location: /xmp/courses');
+    header('Location: /manage-courses');
     exit;
 }
 
@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['import_csv'])) {
     } else {
         flash('error', '请上传 CSV 文件');
     }
-    header('Location: /xmp/courses');
+    header('Location: /manage-courses');
     exit;
 }
 
@@ -121,7 +121,7 @@ admin_header('课程管理');
           <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin-bottom:0">📥 导入 CSV<input type="file" name="import_csv" accept=".csv" style="display:none" onchange="this.form.submit()"></label>
         </form>
         <a href="?export=1" class="btn btn-ghost btn-sm">📤 导出 CSV</a>
-        <a href="course-edit.php" class="btn btn-primary btn-sm">创建课程</a>
+        <a href="/course-edit" class="btn btn-primary btn-sm">创建课程</a>
       </div>
     </div>
     <p class="sub">管理课程、课时、章节与专栏打包 · <?=count($courses)?> 门课程</p>
@@ -151,7 +151,7 @@ admin_header('课程管理');
 
     <!-- 筛选 -->
     <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
-      <a href="courses.php" class="btn btn-sm <?=!$typeFilter&&!$statusFilter?'btn-primary':'btn-ghost'?>">全部</a>
+      <a href="/manage-courses" class="btn btn-sm <?=!$typeFilter&&!$statusFilter?'btn-primary':'btn-ghost'?>">全部</a>
       <?php foreach (array_keys(course_types()) as $t): ?>
       <a href="?type=<?=urlencode($t)?><?=$statusFilter?'&status='.$statusFilter:''?>" class="btn btn-sm <?=$typeFilter===$t?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars(course_type_label($t))?></a>
       <?php endforeach; ?>
@@ -172,7 +172,7 @@ admin_header('课程管理');
       <div class="empty">
         <div style="font-size:48px;margin-bottom:12px">📚</div>
         <p>暂无课程</p>
-        <a href="course-edit.php" class="btn btn-primary" style="margin-top:12px">创建第一门课程</a>
+        <a href="/course-edit" class="btn btn-primary" style="margin-top:12px">创建第一门课程</a>
       </div>
       <?php else: ?>
       <form method="post" id="bulkForm" data-confirm="确认对选中的课程执行批量操作？">
@@ -201,10 +201,10 @@ admin_header('课程管理');
             <td><span class="badge <?=($c['status']??'draft')==='published'?'badge-green':(($c['status']??'')==='pending'?'badge-yellow':(($c['status']??'')==='rejected'?'badge-red':'badge-gray'))?>"><?=['published'=>'已发布','pending'=>'待审核','rejected'=>'已拒绝','draft'=>'草稿'][$c['status']??'draft']?></span></td>
             <td style="white-space:nowrap">
               <?php if (($c['status'] ?? '') === 'pending'): ?>
-              <a href="courses.php?approve=<?=urlencode($c['id'])?>" class="btn btn-success btn-sm">通过上架</a>
-              <a href="courses.php?reject=<?=urlencode($c['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认拒绝该课程?">拒绝</a>
+              <a href="/manage-courses?approve=<?=urlencode($c['id'])?>" class="btn btn-success btn-sm">通过上架</a>
+              <a href="/manage-courses?reject=<?=urlencode($c['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认拒绝该课程?">拒绝</a>
               <?php endif; ?>
-              <a href="course-edit.php?id=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="../content-preview.php?type=course&id=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a><a href="course-students.php?course=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm">学员</a><a href="courses.php?delete=<?=urlencode($c['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a>
+              <a href="/course-edit?id=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="/content-preview.php?type=course&id=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a><a href="/course-students?course=<?=urlencode($c['id'])?>" class="btn btn-ghost btn-sm">学员</a><a href="/manage-courses?delete=<?=urlencode($c['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a>
             </td>
           </tr>
           <?php endforeach; ?>

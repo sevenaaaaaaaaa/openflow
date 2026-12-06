@@ -345,7 +345,7 @@ if ($__sub === 'self'):
           <?= csrf_field() ?>
           <div style="padding:12px;background:var(--ok-soft);border:1px solid var(--ok);border-radius:10px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <span style="font-size:13px;font-weight:600;color:var(--ok)">💡 推荐使用可视化 Newsletter 编辑器</span>
-            <a href="/xmp/newsletter-editor" class="btn btn-primary btn-sm">🎨 打开可视化编辑器（排版+预览+定时）</a>
+            <a href="/newsletter-editor" class="btn btn-primary btn-sm">🎨 打开可视化编辑器（排版+预览+定时）</a>
             <span style="font-size:11px;color:var(--muted)">下方为简化版发送（裸模板），建议优先用编辑器。</span>
           </div>
           <div class="field"><label>选择文章</label>
@@ -395,12 +395,12 @@ if ($__sub === 'self'):
           $tpls[] = ['id' => 'tpl_' . date('YmdHis'), 'name' => trim($_POST['tpl_name'] ?? ''), 'html' => $_POST['tpl_html'] ?? '', 'created_at' => date('Y-m-d H:i:s')];
           mailc_save_templates($tpls);
           flash('success', '邮件模板已保存');
-          header('Location: /xmp/email');
+          header('Location: /email');
           exit;
       }
       if (isset($_GET['del_tpl'])) {
           mailc_save_templates(array_values(array_filter(mailc_templates(), fn($t) => ($t['id'] ?? '') !== $_GET['del_tpl'])));
-          header('Location: /xmp/email');
+          header('Location: /email');
           exit;
       }
       $templates = mailc_templates();

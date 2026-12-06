@@ -115,7 +115,7 @@ try {
             if ($imReady || $mailReady) {
                 $sent = ps_notify_due_reminders(static function (array $r) use ($imReady, $mailReady): bool {
                     $m = ps_reminder_text($r);
-                    $link = rtrim(SITE_URL, '/') . '/xmp/today?view=team&project=' . urlencode((string) ($r['project'] ?? ''));
+                    $link = rtrim(SITE_URL, '/') . '/today?view=team&project=' . urlencode((string) ($r['project'] ?? ''));
                     $delivered = false;
                     if ($imReady) {
                         try { notify_channels_send($m['title'], $m['body'], $link); $delivered = true; } catch (\Throwable $e) {}
@@ -177,7 +177,7 @@ try {
         $report = funnel_guard_scan();
         if (($report['alerts'] ?? 0) > 0) {
             require_once __DIR__ . '/../lib/MessageSystem.php';
-            try { notify('funnel', '🚨 转化漏斗告警', $report['alerts'] . ' 个页面/渠道转化率骤降，点击查看详情', '/xmp/funnel-guard'); } catch (Throwable $e) {}
+            try { notify('funnel', '🚨 转化漏斗告警', $report['alerts'] . ' 个页面/渠道转化率骤降，点击查看详情', '/funnel-guard'); } catch (Throwable $e) {}
         }
     }
 } catch (Exception $e) {}
@@ -461,7 +461,7 @@ try {
         }
         if ($bad) {
             require_once __DIR__ . '/../lib/NotifyChannels.php';
-            notify_channels_send('站点巡检异常 ' . date('m-d H:i'), implode("\n", $bad), rtrim(SITE_URL, '/') . '/xmp/site-health');
+            notify_channels_send('站点巡检异常 ' . date('m-d H:i'), implode("\n", $bad), rtrim(SITE_URL, '/') . '/site-health');
         }
         $healthRun = ['status' => $bad ? 'alerted' : 'ok', 'bad' => $bad];
         json_write($hfile, ['date' => date('Y-m-d'), 'result' => $healthRun, 'ts' => date('Y-m-d H:i:s')]);

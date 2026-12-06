@@ -18,10 +18,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'segment_id' => $_POST['segment_id'] ?? '', 'url' => $_POST['url'] ?? '', 'token' => $_POST['token'] ?? '',
             'trigger' => $_POST['trigger'] ?? 'realtime', 'enabled' => isset($_POST['enabled']), 'field_map' => $_POST['field_map'] ?? '',
         ]);
-        if ($r['ok']) { audit('保存人群目的地 ' . $r['dest']['id'], 'cdp'); header('Location: /xmp/destinations?ok=1'); exit; }
+        if ($r['ok']) { audit('保存人群目的地 ' . $r['dest']['id'], 'cdp'); header('Location: /destinations?ok=1'); exit; }
         $err = $r['error'];
     } elseif ($act === 'delete') {
-        dest_delete($_POST['id'] ?? ''); header('Location: /xmp/destinations'); exit;
+        dest_delete($_POST['id'] ?? ''); header('Location: /destinations'); exit;
     } elseif ($act === 'sync') {
         $r = dest_sync_full($_POST['id'] ?? '');
         $msg = $r['ok'] ? "全量同步完成：成功 {$r['synced']}、失败 {$r['failed']}。" : ($r['error'] ?? '同步失败');
@@ -54,7 +54,7 @@ admin_header('人群激活');
             <span style="font-size:12px;color:var(--faint)"><?=htmlspecialchars(dest_types()[$d['type']] ?? $d['type'])?> · <?=($d['trigger']??'')==='realtime'?'实时':'手动'?></span>
           </div>
           <div style="display:flex;gap:6px">
-            <a href="/xmp/destinations?edit=<?=urlencode($d['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+            <a href="/destinations?edit=<?=urlencode($d['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
             <form method="post" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="sync"><input type="hidden" name="id" value="<?=htmlspecialchars($d['id'])?>"><button class="btn btn-ghost btn-sm">全量同步</button></form>
           </div>
         </div>
@@ -85,7 +85,7 @@ admin_header('人群激活');
           <label style="font-size:13px;display:block;margin-bottom:10px"><input type="checkbox" name="enabled" <?=!empty($edit['enabled'])||!$edit?'checked':''?>> 启用</label>
           <button class="btn btn-primary btn-sm"><?=$edit?'更新':'创建'?></button>
           <?php if ($edit): ?>
-          <a href="/xmp/destinations" class="btn btn-ghost btn-sm">取消</a>
+          <a href="/destinations" class="btn btn-ghost btn-sm">取消</a>
           <form method="post" data-confirm="删除?" style="display:inline;margin-left:8px"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=htmlspecialchars($edit['id'])?>"><button class="btn btn-ghost btn-sm" style="color:#dc2626">删除</button></form>
           <?php endif; ?>
         </form>

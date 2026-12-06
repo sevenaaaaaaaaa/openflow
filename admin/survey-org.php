@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 json_write($tokensFile, $tokens);
             }
             flash('success', '员工查询链接已生成/更新');
-            header('Location: /xmp/survey-org?token_user=' . urlencode($memberUsername));
+            header('Location: /survey-org?token_user=' . urlencode($memberUsername));
             exit;
         }
     }
@@ -106,8 +106,8 @@ admin_header('调研组织架构');
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
       <a href="survey" class="btn btn-ghost">📋 问卷管理</a>
-      <a href="survey-stats.php" class="btn btn-ghost">📊 统计查看</a>
-      <a href="survey-org.php" class="btn btn-primary">🏢 组织架构</a>
+      <a href="/survey-stats" class="btn btn-ghost">📊 统计查看</a>
+      <a href="/survey-org" class="btn btn-primary">🏢 组织架构</a>
     </div>
 
     <!-- 角色说明 -->

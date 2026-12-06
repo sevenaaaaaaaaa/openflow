@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['review_teacher'])) {
     unset($m);
     json_write(member_file(), $members);
     flash('success', $approve ? '讲师申请已通过' : '讲师申请已驳回');
-    header('Location: /xmp/approvals?type=teacher');
+    header('Location: /approvals?type=teacher');
     exit;
 }
 
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['review_article'])) {
     json_write(DATA_DIR . '/member-submissions.json', $submissions);
     inbox_notify_event('submission_reviewed', ['member_id' => $subMemberId, 'title' => $subTitle, 'result' => $approve ? '通过并发布' : '驳回']);
     flash('success', $approve ? '投稿已通过并发布' : '投稿已驳回');
-    header('Location: /xmp/approvals?type=article');
+    header('Location: /approvals?type=article');
     exit;
 }
 
@@ -89,8 +89,8 @@ admin_header('审核中心');
     <p class="sub">审核讲师申请与用户投稿</p>
 
     <div class="flex gap-2 mb-4">
-      <a href="approvals.php?type=teacher" class="btn btn-sm <?=$type==='teacher'?'btn-primary':'btn-ghost'?>">👨‍🏫 讲师申请 <?php if($pendingTeachers): ?><span class="badge badge-red"><?=count($pendingTeachers)?></span><?php endif; ?></a>
-      <a href="approvals.php?type=article" class="btn btn-sm <?=$type==='article'?'btn-primary':'btn-ghost'?>">✍️ 文章投稿 <?php if($pendingSubs): ?><span class="badge badge-red"><?=count($pendingSubs)?></span><?php endif; ?></a>
+      <a href="/approvals?type=teacher" class="btn btn-sm <?=$type==='teacher'?'btn-primary':'btn-ghost'?>">👨‍🏫 讲师申请 <?php if($pendingTeachers): ?><span class="badge badge-red"><?=count($pendingTeachers)?></span><?php endif; ?></a>
+      <a href="/approvals?type=article" class="btn btn-sm <?=$type==='article'?'btn-primary':'btn-ghost'?>">✍️ 文章投稿 <?php if($pendingSubs): ?><span class="badge badge-red"><?=count($pendingSubs)?></span><?php endif; ?></a>
     </div>
 
     <?php if ($type === 'teacher'): ?>
@@ -98,7 +98,7 @@ admin_header('审核中心');
       <table>
         <thead><tr><th>申请人</th><th>邮箱</th><th>擅长方向</th><th>简介</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pendingTeachers)): ?><tr><td colspan="5" class="empty"><?=empty_state('暂无待审核讲师申请', '讲师在前台提交申请后进入审核队列。', '看已上架讲师', '/xmp/authors')?></td></tr><?php endif; ?>
+          <?php if (empty($pendingTeachers)): ?><tr><td colspan="5" class="empty"><?=empty_state('暂无待审核讲师申请', '讲师在前台提交申请后进入审核队列。', '看已上架讲师', '/manage-authors')?></td></tr><?php endif; ?>
           <?php foreach ($pendingTeachers as $t): ?>
           <tr>
             <td><strong><?=htmlspecialchars($t['name'])?></strong></td>
@@ -127,7 +127,7 @@ admin_header('审核中心');
       <table>
         <thead><tr><th>作者</th><th>标题</th><th>分类</th><th>摘要</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pendingSubs)): ?><tr><td colspan="5" class="empty"><?=empty_state('暂无待审核投稿', '用户投稿进入审核队列后会出现在这里。', '看文章列表', '/xmp/content-hub?tab=articles')?></td></tr><?php endif; ?>
+          <?php if (empty($pendingSubs)): ?><tr><td colspan="5" class="empty"><?=empty_state('暂无待审核投稿', '用户投稿进入审核队列后会出现在这里。', '看文章列表', '/content-hub?tab=articles')?></td></tr><?php endif; ?>
           <?php foreach ($pendingSubs as $s): ?>
           <tr>
             <td><strong><?=htmlspecialchars($s['author'])?></strong></td>

@@ -69,11 +69,12 @@ foreach ($HUBS as $label => [$hubFile, $tabFn, $slug]) {
         // 301
         $oldSlug = basename($file, '.php');
         check("[{$key}] 旧 URL /xmp/{$oldSlug} 有 301",
-              (bool)preg_match('#\^xmp/' . preg_quote($oldSlug, '#') . '/\?\\$.*tab=' . preg_quote($key, '#') . '#', $ht));
+              (bool)preg_match('#\^(?:\(\?:xmp/\)\?|xmp/)' . preg_quote($oldSlug, '#') . '/\?\\$.*tab=' . preg_quote($key, '#') . '#', $ht));
 
         // 侧栏不再有独立入口
-        check("[{$key}] 侧栏已无 /xmp/{$oldSlug} 直链",
-              strpos($cfg, 'href="/xmp/' . $oldSlug . '"') === false
+        check("[{$key}] 侧栏已无 /{$oldSlug} 直链",
+              strpos($cfg, 'href="/' . $oldSlug . '"') === false
+              && strpos($cfg, 'href="/xmp/' . $oldSlug . '"') === false
               && !preg_match("/'id'\s*=>\s*'" . preg_quote($oldSlug, '/') . "'/", $nav));
 
         // 语法

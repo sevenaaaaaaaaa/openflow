@@ -194,7 +194,7 @@ admin_header('角色与权限');
 
       <div style="display:flex;gap:8px;margin-top:8px">
         <button class="btn btn-primary"><?= $editing ? '保存修改' : '创建角色' ?></button>
-        <?php if ($editing): ?><a href="/xmp/roles" class="btn btn-ghost">取消</a><?php endif; ?>
+        <?php if ($editing): ?><a href="/roles" class="btn btn-ghost">取消</a><?php endif; ?>
       </div>
     </form>
     <?php endif; ?>

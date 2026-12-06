@@ -1,6 +1,6 @@
 <?php
 /**
- * 今日主线 — /xmp/today
+ * 今日主线 — /today
  *
  * 加法层：不替换、不合并现有 index.php / workspace.php，仅新增一条「行动脊柱」。
  * 把全站可行动信号编排成 立即 / 今日 / 本周 三泳道，给出「今天先做这件事」，
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ml_action'])) {
             }
         } catch (\Throwable $e) {}
     }
-    header('Location: /xmp/today');
+    header('Location: /today');
     exit;
 }
 
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ps_action'])) {
     require_perm('tasks');
     $act = (string) $_POST['ps_action'];
     $pid = ps_safe_id((string) ($_POST['project'] ?? ''));
-    $back = '/xmp/today?view=team' . ($pid !== '' ? '&project=' . urlencode($pid) : '');
+    $back = '/today?view=team' . ($pid !== '' ? '&project=' . urlencode($pid) : '');
     $siteAdmin = ps_is_site_admin();
     // 项目级授权：改任务要 edit，管成员/改项目要 manage。没权限就退回（不静默改数据）
     $need = in_array($act, ['task_save', 'task_move', 'task_reparent', 'task_delete'], true) ? 'edit'
@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ps_action'])) {
     } elseif ($act === 'project_save' && $pid === '') {
         // 新建项目：创建者自动成为 owner
         $r = ps_project_save(['name' => (string) ($_POST['name'] ?? ''), 'desc' => (string) ($_POST['desc'] ?? '')]);
-        if ($r['ok'] ?? false) $back = '/xmp/today?view=team&project=' . urlencode((string) $r['id']);
+        if ($r['ok'] ?? false) $back = '/today?view=team&project=' . urlencode((string) $r['id']);
     } elseif ($act === 'comment_policy' && $pid !== '') {
         ps_comment_policy_set($pid, (string) ($_POST['policy'] ?? 'members'), $siteAdmin || ps_can($pid, 'manage', ps_current_user(), false));
     } elseif ($act === 'comment_add' && $pid !== '') {
@@ -230,7 +230,7 @@ foreach ($curTasks as $ct) {
     $subCounts[$cid] = count(ps_task_subtree_ids($taskProj($ct), $cid)) - 1;
     $cardRoll[$cid] = ps_task_rollup($taskProj($ct), $cid);
 }
-$tvQ = static fn(array $extra = []): string => '/xmp/today?' . http_build_query(array_merge(['view' => 'team', 'project' => $curId, 'vt' => $teamView], $extra));
+$tvQ = static fn(array $extra = []): string => '/today?' . http_build_query(array_merge(['view' => 'team', 'project' => $curId, 'vt' => $teamView], $extra));
 
 // 目标进度（若有）
 $goal = null; $goalProg = null;
@@ -293,10 +293,10 @@ admin_header('今日主线');
         <p class="v-sub">把全站可行动信号收成一条行动脊柱：先处理钱与时效，再推进今日目标，最后看本周策略。完成会回流，主线会越来越懂你。</p>
       </div>
       <div class="v-actions">
-        <a href="/xmp/today" class="btn btn-s btn-sm<?=$viewMode === 'mine' ? ' btn-p' : ''?>">我的主线</a>
-        <a href="/xmp/today?view=team" class="btn btn-s btn-sm<?=$viewMode === 'team' ? ' btn-p' : ''?>">团队视角</a>
-        <a href="/xmp/today<?=$viewMode === 'team' ? '?view=team' : ''?>" class="btn btn-s btn-sm">↻ 刷新</a>
-        <a href="/xmp/workspace" class="btn btn-s btn-sm">看旧工作台对比</a>
+        <a href="/today" class="btn btn-s btn-sm<?=$viewMode === 'mine' ? ' btn-p' : ''?>">我的主线</a>
+        <a href="/today?view=team" class="btn btn-s btn-sm<?=$viewMode === 'team' ? ' btn-p' : ''?>">团队视角</a>
+        <a href="/today<?=$viewMode === 'team' ? '?view=team' : ''?>" class="btn btn-s btn-sm">↻ 刷新</a>
+        <a href="/workspace" class="btn btn-s btn-sm">看旧工作台对比</a>
       </div>
     </div>
 
@@ -306,12 +306,12 @@ admin_header('今日主线');
       <div class="p-body" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <b style="font-size:13px">项目</b>
         <?php foreach ($projects as $pj): $pjId = ps_safe_id((string) ($pj['id'] ?? '')); $st = ps_stats($pjId); ?>
-        <a href="/xmp/today?view=team&project=<?=urlencode($pjId)?>" class="btn btn-s btn-sm<?=$pjId === $curId ? ' btn-p' : ''?>">
+        <a href="/today?view=team&project=<?=urlencode($pjId)?>" class="btn btn-s btn-sm<?=$pjId === $curId ? ' btn-p' : ''?>">
           <?=htmlspecialchars((string) ($pj['name'] ?? $pjId))?> <span class="note">· <?=$st['total']?><?=$st['overdue'] > 0 ? ' ⚠' . $st['overdue'] : ''?></span>
         </a>
         <?php endforeach; ?>
         <?php if (count($projects) > 1): ?>
-        <a href="/xmp/today?view=team&project=all" class="btn btn-s btn-sm<?=$scopeAll ? ' btn-p' : ''?>" title="把可见项目的任务并到一起看">所有项目 <span class="note">· <?=array_sum(array_map(static fn(array $x): int => (int) (ps_stats((string) $x['id'])['total'] ?? 0), $projects))?></span></a>
+        <a href="/today?view=team&project=all" class="btn btn-s btn-sm<?=$scopeAll ? ' btn-p' : ''?>" title="把可见项目的任务并到一起看">所有项目 <span class="note">· <?=array_sum(array_map(static fn(array $x): int => (int) (ps_stats((string) $x['id'])['total'] ?? 0), $projects))?></span></a>
         <?php endif; ?>
         <form method="post" style="margin-left:auto;display:flex;gap:6px">
           <input type="hidden" name="_csrf_token" value="<?=htmlspecialchars(csrf_token())?>">
@@ -836,12 +836,12 @@ admin_header('今日主线');
             <span class="text-muted">· <?=htmlspecialchars((string) $d['project_name'])?></span>
             <?php if ((string) ($dt['assignee'] ?? '') !== ''): ?><span class="text-muted">· @<?=htmlspecialchars((string) $dt['assignee'])?></span><?php endif; ?>
             <?php if ((string) ($dt['due'] ?? '') !== ''): ?><span class="text-muted">· <?=htmlspecialchars(substr((string) $dt['due'], 0, 16))?></span><?php endif; ?>
-            <a href="/xmp/today?view=team&project=<?=urlencode((string) $d['project'])?>" style="margin-left:auto">去处理 →</a>
+            <a href="/today?view=team&project=<?=urlencode((string) $d['project'])?>" style="margin-left:auto">去处理 →</a>
           </div>
           <?php endforeach; ?>
         </div>
         <?php if (count($dueBuckets['overdue']) + count($dueBuckets['today']) > count($dueTop)): ?>
-        <p class="text-xs text-muted" style="margin:8px 0 0">还有更多，去 <a href="/xmp/today?view=team">团队视角</a> 看全部。</p>
+        <p class="text-xs text-muted" style="margin:8px 0 0">还有更多，去 <a href="/today?view=team">团队视角</a> 看全部。</p>
         <?php endif; ?>
       </div>
     </div>
@@ -899,7 +899,7 @@ admin_header('今日主线');
         <span style="font-size:18px"><?=htmlspecialchars($top['icon'])?></span>
         <div style="flex:1;min-width:220px"><b><?=htmlspecialchars($top['title'])?></b><span class="text-muted" style="font-size:12.5px;display:block;margin-top:2px">规则判断（配置 AI 后可获得推理式判断）：<?=htmlspecialchars($top['why'])?></span></div>
         <?php if (!empty($top['action_url'])): ?><a class="btn btn-s btn-sm" href="<?=htmlspecialchars($top['action_url'])?>"><?=htmlspecialchars($top['action_label'])?></a><?php endif; ?>
-        <a href="/xmp/ai-config" class="btn btn-s btn-sm">配置 AI</a>
+        <a href="/ai-config" class="btn btn-s btn-sm">配置 AI</a>
       </div>
     </div>
     <?php elseif (!$top): ?>
@@ -907,7 +907,7 @@ admin_header('今日主线');
       <div class="p-body" style="display:flex;gap:12px;align-items:center">
         <span style="font-size:22px">✅</span>
         <div><b>行动队列已清空。</b><span class="text-muted" style="font-size:13px">可以去创作台产出内容，或让系统体检发现新机会。</span></div>
-        <a href="/xmp/create" class="btn btn-s btn-sm" style="margin-left:auto">去创作台</a>
+        <a href="/create" class="btn btn-s btn-sm" style="margin-left:auto">去创作台</a>
       </div>
     </div>
     <?php endif; ?>
@@ -953,7 +953,7 @@ admin_header('今日主线');
           <div style="height:9px;border-radius:999px;background:var(--hover);overflow:hidden">
             <div style="height:100%;width:<?=max(0, min(100, (float)($goalProg['pct'] ?? 0)))?>%;background:var(--accent)"></div>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:6px">完成度 <?=round((float)($goalProg['pct'] ?? 0))?>% · <a href="/xmp/brain" style="color:var(--accent)">去增长大脑</a></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">完成度 <?=round((float)($goalProg['pct'] ?? 0))?>% · <a href="/brain" style="color:var(--accent)">去增长大脑</a></div>
         </div>
       </div>
     </div>
@@ -1115,7 +1115,7 @@ function mlRenderJudge(j, meta) {
     const box = document.getElementById('mlJudgePlan');
     box.innerHTML = window.__mlAiReady
       ? '<button class="btn btn-p btn-sm" onclick="mlJudge(true)">让 AI 看一眼今天的生意</button>'
-      : '<a class="btn btn-s btn-sm" href="/xmp/ai-config">配置 AI 后开启推理判断</a>';
+      : '<a class="btn btn-s btn-sm" href="/ai-config">配置 AI 后开启推理判断</a>';
     return;
   }
   mlRenderPlan(j.plan);

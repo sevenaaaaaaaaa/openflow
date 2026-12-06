@@ -41,14 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'created_at'=>date('c')];
         json_write(ma_file(), $all);
         audit('保存广告平台连接 ' . ($all[$id]['name'] ?? $id), 'cdp');
-        header('Location: /xmp/ma-platforms?ok=1'); exit;
+        header('Location: /ma-platforms?ok=1'); exit;
     } elseif ($act === 'delete') {
         unset($all[$_POST['id'] ?? '']); json_write(ma_file(), $all);
-        header('Location: /xmp/ma-platforms'); exit;
+        header('Location: /ma-platforms'); exit;
     } elseif ($act === 'toggle') {
         $id = (string)($_POST['id'] ?? '');
         if (isset($all[$id])) { $all[$id]['enabled'] = !empty($all[$id]['enabled']) ? false : true; json_write(ma_file(), $all); }
-        header('Location: /xmp/ma-platforms'); exit;
+        header('Location: /ma-platforms'); exit;
     }
 }
 
@@ -77,7 +77,7 @@ admin_header('广告平台对接');
             <span style="font-size:12px;color:var(--faint)"><?=htmlspecialchars($names[$p['platform']] ?? $p['platform'])?></span>
           </div>
           <div style="display:flex;gap:6px">
-            <a href="/xmp/ma-platforms?edit=<?=urlencode($id)?>" class="btn btn-ghost btn-sm">编辑</a>
+            <a href="/ma-platforms?edit=<?=urlencode($id)?>" class="btn btn-ghost btn-sm">编辑</a>
             <form method="post" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?=htmlspecialchars($id)?>"><button class="btn btn-ghost btn-sm"><?=!empty($p['enabled'])?'停用':'启用'?></button></form>
             <form method="post" data-confirm="删除?" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?=htmlspecialchars($id)?>"><button class="btn btn-ghost btn-sm" style="color:#dc2626">删除</button></form>
           </div>
@@ -115,7 +115,7 @@ admin_header('广告平台对接');
           <input type="text" name="event_name_map" placeholder="事件名映射（每行 k=v，如 purchase=Purchase）" value="<?=htmlspecialchars(is_array($edit['event_name_map']??null)?implode("\n", array_map(fn($k,$v)=>$k.'='.$v,array_keys($edit['event_name_map']),array_values($edit['event_name_map']))):'')?>" style="width:100%;padding:8px;margin-bottom:8px;font-family:monospace;font-size:13px">
           <label style="font-size:13px;display:block;margin-bottom:10px"><input type="checkbox" name="enabled" <?=empty($edit)||!empty($edit['enabled'])?'checked':''?>> 启用</label>
           <button class="btn btn-primary btn-sm"><?=$edit?'更新':'创建'?></button>
-          <?php if ($edit): ?><a href="/xmp/ma-platforms" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
+          <?php if ($edit): ?><a href="/ma-platforms" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
         </form>
       </div>
     </div>

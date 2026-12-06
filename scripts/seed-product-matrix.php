@@ -38,7 +38,7 @@ if (!isset($have['mflow'])) {
         'seo_title' => 'MFlow — 营销自动化流程引擎 | 林下 Understory',
         'seo_desc' => 'Marketing Flow：把邮件、短信、公众号、站内通知接进同一画布，工作流自动跑，转化不再靠手动催。',
         'blocks' => [
-            ['_type' => 'hero', '_key' => $k(), 'title' => '营销不再是一张张工单，<br>而是一条自动跑的<i class="si">流程</i>', 'subtitle' => 'MARKETING FLOW', 'content' => 'MFlow 把渠道、内容、优惠、测试接进同一条营销流：画布上编排，工作流执行，效果回流到数据。你定策略，它管执行。', 'button_text' => '进入 MFlow 后台', 'button_url' => '/xmp/automation'],
+            ['_type' => 'hero', '_key' => $k(), 'title' => '营销不再是一张张工单，<br>而是一条自动跑的<i class="si">流程</i>', 'subtitle' => 'MARKETING FLOW', 'content' => 'MFlow 把渠道、内容、优惠、测试接进同一条营销流：画布上编排，工作流执行，效果回流到数据。你定策略，它管执行。', 'button_text' => '进入 MFlow 后台', 'button_url' => '/automation'],
             ['_type' => 'proof', '_key' => $k(), 'content' => <<<HTML
 <div><b>6+</b><span>触达渠道</span></div>
 <div><b>6</b><span>预制增长工作流</span></div>
@@ -82,7 +82,7 @@ HTML],
 <details><summary>必须先装 OpenFlow 吗？</summary><p>是的。MFlow 是林下 Understory 矩阵的一员，依托 OpenFlow 的数据底座（UserLoop）与内容底座（Webs Flow）运行。</p></details>
 <details><summary>支持哪些触达渠道？</summary><p>邮件（SMTP/SES/Resend）、微信公众号模板消息与群发、短信、站内信、Webhook。微信生态与企业微信在路线图上。</p></details>
 HTML],
-            ['_type' => 'cta', '_key' => $k(), 'title' => '把营销交给流程，把判断留给自己', 'subtitle' => 'MFlow', 'content' => '后台打开自动化模块，选一条预制工作流，今天就能跑起来。', 'button_text' => '开始编排', 'button_url' => '/xmp/automation'],
+            ['_type' => 'cta', '_key' => $k(), 'title' => '把营销交给流程，把判断留给自己', 'subtitle' => 'MFlow', 'content' => '后台打开自动化模块，选一条预制工作流，今天就能跑起来。', 'button_text' => '开始编排', 'button_url' => '/automation'],
         ],
     ];
     $mflow['blocks'][] = matrix_block('mflow', $k);
@@ -159,7 +159,7 @@ if (!isset($have['userloop'])) {
         'seo_title' => 'UserLoop — 用户行为循环引擎 | 林下 Understory',
         'seo_desc' => '埋点、身份合并、画像、分群、旅程、复购——把散落的用户行为接成一个可运营的循环。',
         'blocks' => [
-            ['_type' => 'hero', '_key' => $k(), 'title' => '用户的每一步，<br>都该变成<i class="si">下一步的理由</i>', 'subtitle' => 'USER LOOP', 'content' => 'UserLoop 把行为埋点、身份合并、画像分群、旅程分析与复购循环装进一个引擎：数据自己会说话，行为自己会变钱。', 'button_text' => '进入 CDP 后台', 'button_url' => '/xmp/cdp'],
+            ['_type' => 'hero', '_key' => $k(), 'title' => '用户的每一步，<br>都该变成<i class="si">下一步的理由</i>', 'subtitle' => 'USER LOOP', 'content' => 'UserLoop 把行为埋点、身份合并、画像分群、旅程分析与复购循环装进一个引擎：数据自己会说话，行为自己会变钱。', 'button_text' => '进入 CDP 后台', 'button_url' => '/cdp'],
             ['_type' => 'proof', '_key' => $k(), 'content' => <<<HTML
 <div><b>1</b><span>行 JS 全站埋点</span></div>
 <div><b>自动</b><span>身份合并建档</span></div>
@@ -207,7 +207,7 @@ HTML],
 <details><summary>匿名用户能追踪吗？</summary><p>能。匿名 uid 先建档，注册/登录时自动合并进真实账号，跨设备行为不丢失。</p></details>
 <details><summary>数据怎么用才合规？</summary><p>内置同意管理（consent）与脱敏导出，画像仅服务你自己的站点运营，可随时导出或删除。</p></details>
 HTML],
-            ['_type' => 'cta', '_key' => $k(), 'title' => '让用户行为，自己转出增长', 'subtitle' => 'USERLOOP', 'content' => '装上埋点、看清旅程、圈对人群——然后把剩下的交给 MFlow 和 Webs Flow。', 'button_text' => '开始建档', 'button_url' => '/xmp/cdp'],
+            ['_type' => 'cta', '_key' => $k(), 'title' => '让用户行为，自己转出增长', 'subtitle' => 'USERLOOP', 'content' => '装上埋点、看清旅程、圈对人群——然后把剩下的交给 MFlow 和 Webs Flow。', 'button_text' => '开始建档', 'button_url' => '/cdp'],
         ],
     ];
     $ul['blocks'][] = matrix_block('userloop', $k);

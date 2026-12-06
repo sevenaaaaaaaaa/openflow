@@ -20,14 +20,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $title = trim((string)($_POST['title'] ?? ''));
         if ($title === '' || $slug === '') {
             flash('error', '标题与 slug 不能为空');
-            header('Location: /xmp/help-center');
+            header('Location: /help-center');
             exit;
         }
         // slug 唯一性
         foreach ($data['articles'] as $a) {
             if (($a['slug'] ?? '') === $slug && ($a['id'] ?? '') !== $id) {
                 flash('error', 'slug「' . $slug . '」已被占用');
-                header('Location: /xmp/help-center');
+                header('Location: /help-center');
                 exit;
             }
         }
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         HelpCenter::save($data);
         flash('success', '指南已保存');
-        header('Location: /xmp/help-center');
+        header('Location: /help-center');
         exit;
     }
 
@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data['articles'] = array_values(array_filter($data['articles'], fn($a) => ($a['id'] ?? '') !== $id));
         HelpCenter::save($data);
         flash('success', '指南已删除');
-        header('Location: /xmp/help-center');
+        header('Location: /help-center');
         exit;
     }
 
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
         if ($cats) { $data['categories'] = $cats; HelpCenter::save($data); flash('success', '分类已保存'); }
-        header('Location: /xmp/help-center');
+        header('Location: /help-center');
         exit;
     }
 }
@@ -127,7 +127,7 @@ admin_header('帮助中心管理');
         </div>
         <div style="margin-top:14px">
           <button type="submit" class="btn btn-primary">保存指南</button>
-          <a href="/xmp/help-center" class="btn btn-ghost">取消</a>
+          <a href="/help-center" class="btn btn-ghost">取消</a>
           <?php if ($edit['id'] !== ''): ?><a href="/help/<?=urlencode($edit['slug'])?>" target="_blank" class="btn btn-ghost">预览 →</a><?php endif; ?>
         </div>
       </form>

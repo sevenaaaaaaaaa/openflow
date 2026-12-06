@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__) . '/lib/AdminInventory.php';
 /**
  * 后台导航 —— 唯一数据源（v2，2026-09-03）
  *
@@ -60,19 +61,19 @@ function admin_nav_pinned(): array {
     $I = admin_nav_icons();
     $all = [
         [
-            'id' => 'today', 'label' => '今日主线', 'tag' => '主线', 'icon' => $I['home'], 'href' => '/xmp/today',
+            'id' => 'today', 'label' => '今日主线', 'tag' => '主线', 'icon' => $I['home'], 'href' => '/today',
         ],
         [
-            'id' => 'deck', 'label' => 'Deck', 'tag' => '运营', 'icon' => $I['home'], 'href' => '/xmp/workspace',
+            'id' => 'deck', 'label' => 'Deck', 'tag' => '运营', 'icon' => $I['home'], 'href' => '/workspace',
             'subs' => [
-                ['id' => 'deck',            'label' => 'Deck',        'href' => '/xmp/workspace'],
-                ['id' => 'dashboard',       'label' => '经营驾驶舱',   'href' => '/xmp/dashboard'],
-                ['id' => 'evolution',       'label' => '系统体检',     'href' => '/xmp/evolution'],
-                ['id' => 'driver',          'label' => '规则增长引擎', 'href' => '/xmp/driver'],
-                ['id' => 'action-approvals','label' => '行动审批',     'href' => '/xmp/action-approvals'],
-                ['id' => 'demo-growth',     'label' => 'Demo 陪跑',   'href' => '/xmp/demo-growth'],
-                ['id' => 'health-check', 'label' => '上线体检', 'href' => '/xmp/health-check'],
-                ['id' => 'provision',       'label' => '自动装配',     'href' => '/xmp/provision'],
+                ['id' => 'deck',            'label' => 'Deck',        'href' => '/workspace'],
+                ['id' => 'dashboard',       'label' => '经营驾驶舱',   'href' => '/dashboard'],
+                ['id' => 'evolution',       'label' => '系统体检',     'href' => '/evolution'],
+                ['id' => 'driver',          'label' => '规则增长引擎', 'href' => '/driver'],
+                ['id' => 'action-approvals','label' => '行动审批',     'href' => '/action-approvals'],
+                ['id' => 'demo-growth',     'label' => 'Demo 陪跑',   'href' => '/demo-growth'],
+                ['id' => 'health-check', 'label' => '上线体检', 'href' => '/health-check'],
+                ['id' => 'provision',       'label' => '自动装配',     'href' => '/provision'],
             ],
         ],
         [
@@ -81,22 +82,22 @@ function admin_nav_pinned(): array {
         [
             'id' => 'studio', 'label' => 'Studio 模式', 'tag' => '编排', 'icon' => $I['ai'],
             'subs' => [
-                ['id' => 'studio',          'label' => 'OpenFlow Studio', 'href' => '/xmp/studio'],
-                ['id' => 'prodeck',         'label' => 'ProDeck 项目空间', 'href' => '/xmp/prodeck', 'hint' => '静态包 · 协作动态项目'],
-                ['id' => 'flow-workspace',  'label' => 'Flow 工作台',     'href' => '/xmp/flow-workspace'],
-                ['id' => 'loop-workspace',  'label' => 'Loop 工作台',     'href' => '/xmp/loop-workspace'],
-                ['id' => 'brain',           'label' => '增长大脑',        'href' => '/xmp/brain'],
-                ['id' => 'agent',           'label' => 'Agent 运行时',    'href' => '/xmp/agent'],
-                ['id' => 'agent-posts',     'label' => 'AI 岗位',          'href' => '/xmp/agent-posts', 'hint' => '常驻数字员工 · 每日交班'],
-                ['id' => 'ai-config',       'label' => '模型与 AI',      'href' => '/xmp/ai-config'],
-                ['id' => 'knowledge',       'label' => '知识库',          'href' => '/xmp/knowledge'],
+                ['id' => 'studio',          'label' => 'OpenFlow Studio', 'href' => '/studio'],
+                ['id' => 'prodeck',         'label' => 'ProDeck 项目空间', 'href' => '/prodeck', 'hint' => '静态包 · 协作动态项目'],
+                ['id' => 'flow-workspace',  'label' => 'Flow 工作台',     'href' => '/flow-workspace'],
+                ['id' => 'loop-workspace',  'label' => 'Loop 工作台',     'href' => '/loop-workspace'],
+                ['id' => 'brain',           'label' => '增长大脑',        'href' => '/brain'],
+                ['id' => 'agent',           'label' => 'Agent 运行时',    'href' => '/agent'],
+                ['id' => 'agent-posts',     'label' => 'AI 岗位',          'href' => '/agent-posts', 'hint' => '常驻数字员工 · 每日交班'],
+                ['id' => 'ai-config',       'label' => '模型与 AI',      'href' => '/ai-config'],
+                ['id' => 'knowledge',       'label' => '知识库',          'href' => '/knowledge'],
             ],
         ],
     ];
     $pins = [];
     foreach ($all as $p) {
         if (!admin_nav_allowed($p['perm'] ?? null)) continue;
-        $p['href'] = $p['href'] ?? ('/xmp/' . $p['id']);
+        $p['href'] = $p['href'] ?? admin_route_for((string)$p['id']);
         $pins[] = $p;
     }
     return $pins;
@@ -136,7 +137,7 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'collaborators', 'label' => '外部协作', 'perm' => 'articles'],
                 ]],
                 ['label' => '页面与落地页', 'hint' => '站点页 · 落地页 · 转化件', 'subs' => [
-                    ['id' => 'pages', 'href' => '/xmp/pages?page=index', 'label' => '页面编辑', 'perm' => 'pages'],
+                    ['id' => 'pages', 'href' => '/pages?page=index', 'label' => '页面编辑', 'perm' => 'pages'],
                     ['id' => 'cluster', 'label' => 'Cluster 管理', 'perm' => 'pages'],
                     ['id' => 'landing-pages', 'label' => '落地页', 'perm' => ['landing', 'conversion']],
                     ['id' => 'modules', 'label' => '模块工厂', 'perm' => ['pages', 'settings'], 'hint' => '可视化定义新模块'],
@@ -146,7 +147,7 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'conversion-goals', 'label' => '转化目标', 'perm' => ['landing', 'conversion'], 'hint' => '目标事件+作用域+价值'],
                 ]],
                 ['label' => '内容结构', 'hint' => '分类 · 专题 · 作者', 'subs' => [
-                    ['id' => 'categories', 'href' => '/xmp/categories?type=article', 'label' => '分类', 'perm' => ['community-config', 'articles']],
+                    ['id' => 'categories', 'href' => '/categories?type=article', 'label' => '分类', 'perm' => ['community-config', 'articles']],
                     ['id' => 'topics', 'label' => '专题', 'perm' => 'topics'],
                     ['id' => 'authors', 'label' => '作者', 'perm' => 'authors'],
                     ['id' => 'cpt', 'label' => '自定义内容类型', 'perm' => 'cpt'],
@@ -387,7 +388,7 @@ function admin_nav_build(bool $includeSystem): array {
                     $subs = [];
                     foreach ($it['subs'] as $s) {
                         if (!admin_nav_allowed($s['perm'] ?? null)) continue;
-                        $s['href'] = $s['href'] ?? ('/xmp/' . $s['id']);
+                        $s['href'] = $s['href'] ?? admin_route_for((string)$s['id']);
                         $subs[] = $s;
                     }
                     if (!$subs) continue;
@@ -396,7 +397,7 @@ function admin_nav_build(bool $includeSystem): array {
                     $it['href'] = $subs[0]['href'];
                 } else {
                     if (!admin_nav_allowed($it['perm'] ?? null)) continue;
-                    $it['href'] = $it['href'] ?? ('/xmp/' . $it['id']);
+                    $it['href'] = $it['href'] ?? admin_route_for((string)$it['id']);
                     $it['subs'] = [];
                 }
                 $items[] = $it;

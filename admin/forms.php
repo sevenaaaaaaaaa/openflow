@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $forms = array_values(array_filter($forms, fn($f) => $f['id'] !== $_POST['id']));
         json_write($formsFile, $forms);
         $message = '表单已删除';
-        header('Location: /xmp/forms');
+        header('Location: /forms');
         exit;
     }
     $forms = json_read($formsFile);
@@ -188,7 +188,7 @@ admin_header('表单管理');
         </div>
 
         <button type="submit" class="btn btn-primary">保存表单</button>
-        <a href="forms.php" class="btn btn-ghost">取消</a>
+        <a href="/forms" class="btn btn-ghost">取消</a>
       </form>
     </div>
   </div>

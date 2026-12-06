@@ -64,7 +64,7 @@ if (isset($_GET['delete'])) {
     @unlink(datasync_dir() . '/' . $delId . '.csv');
     $conns = array_values(array_filter($conns, fn($c) => ($c['id'] ?? '') !== $delId));
     datasync_save($conns);
-    header('Location: /xmp/data-sync');
+    header('Location: /data-sync');
     exit;
 }
 
@@ -133,7 +133,7 @@ admin_header('外部连接器');
       <div style="display:flex;gap:12px;align-items:center;margin-top:6px">
         <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="enabled" value="1" <?=empty($edit['enabled'] ?? 1) ? '' : 'checked'?> style="width:15px;height:15px"> 启用</label>
         <button class="btn btn-s btn-sm">保存</button>
-        <a href="data-sync.php" class="btn btn-ghost btn-sm">取消</a>
+        <a href="/data-sync" class="btn btn-ghost btn-sm">取消</a>
       </div>
     </form>
     <?php else: ?>

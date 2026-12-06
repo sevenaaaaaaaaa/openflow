@@ -13,7 +13,7 @@ $leads = $crm['leads'] ?? [];
 $email = strtolower(trim((string)($_GET['email'] ?? '')));
 $leadKey = ''; $lead = null;
 foreach ($leads as $key => $l) if (mb_strtolower($l['email'] ?? '') === $email) { $leadKey = $key; $lead = $l; break; }
-if (!$lead) { header('Location: /xmp/crm?tab=pipeline'); exit; }
+if (!$lead) { header('Location: /crm?tab=pipeline'); exit; }
 
 // 保存编辑
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -31,11 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
         crm_update_lead($lead['email'], $update);
         flash('success', '线索已更新');
-        header('Location: /xmp/crm-lead-detail?email=' . urlencode($lead['email'])); exit;
+        header('Location: /crm-lead-detail?email=' . urlencode($lead['email'])); exit;
     } elseif ($act === 'add_followup') {
         crm_add_followup($lead['email'], trim($_POST['content'] ?? ''), trim($_POST['owner'] ?? ''));
         flash('success', '跟进记录已添加');
-        header('Location: /xmp/crm-lead-detail?email=' . urlencode($lead['email'])); exit;
+        header('Location: /crm-lead-detail?email=' . urlencode($lead['email'])); exit;
     }
 }
 
@@ -54,7 +54,7 @@ admin_header('线索详情');
 <div class="admin-layout"><?php admin_sidebar('crm'); ?><div class="main">
   <div class="v-head"><div><h1><?=htmlspecialchars($lead['name'] ?: $lead['email'])?> <span style="font-size:14px;color:var(--muted);font-weight:400"><?=htmlspecialchars($lead['company'] ?? '')?></span></h1>
     <p class="v-sub"><?=htmlspecialchars($lead['email'])?> · 来源 <?=htmlspecialchars($lead['source'] ?? '—')?> · 距上次动作 <?=is_numeric($daysSince)?$daysSince.' 天':'—'?></p></div>
-    <div class="v-actions"><a href="/xmp/person?id=<?=urlencode((string)($lead['email'] ?? ''))?>" class="btn btn-p btn-sm">统一用户 →</a><a href="/xmp/crm?tab=pipeline" class="btn btn-s btn-sm">← 返回管道</a></div></div>
+    <div class="v-actions"><a href="/person?id=<?=urlencode((string)($lead['email'] ?? ''))?>" class="btn btn-p btn-sm">统一用户 →</a><a href="/crm?tab=pipeline" class="btn btn-s btn-sm">← 返回管道</a></div></div>
 
   <!-- 概览卡 -->
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px">

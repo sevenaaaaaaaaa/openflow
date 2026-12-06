@@ -176,7 +176,7 @@ admin_header('营销洞察');
             <td><strong><?=htmlspecialchars($s['title'])?></strong></td>
             <td><span class="badge <?=(($s['status']??'')==='active') ? 'badge-green' : (($s['status']??'')==='closed' ? 'badge-yellow' : 'badge-gray')?>"><?=$s['status']??'draft'?></span></td>
             <td><?=$s['count']?></td>
-            <td><a href="survey-stats.php?survey=<?=urlencode($s['title']===$s['title']?'':'')?>" class="btn btn-ghost btn-sm" onclick="return false">—</a></td>
+            <td><a href="/survey-stats?survey=<?=urlencode($s['title']===$s['title']?'':'')?>" class="btn btn-ghost btn-sm" onclick="return false">—</a></td>
           </tr>
           <?php endforeach; ?>
         </tbody>

@@ -1,6 +1,6 @@
 <?php
 /**
- * 插件设置页宿主 — /xmp/plugin/{插件ID}
+ * 插件设置页宿主 — /plugin/{插件ID}
  *
  * 插件用 PluginSystem::register_admin_page() 注册渲染回调，
  * 这里提供后台外壳（登录保护 + 侧栏 + 标题），回调只管内容。
@@ -18,7 +18,7 @@ admin_header(($meta['name'] ?? $pluginId ?: '插件') . ' · 插件');
   <?php admin_sidebar('plugins'); ?>
   <div class="main">
     <?php if (!$meta): ?>
-    <div class="card"><h2>插件不存在</h2><p class="hint">该插件未安装。 <a href="/xmp/plugins">返回插件管理 →</a></p></div>
+    <div class="card"><h2>插件不存在</h2><p class="hint">该插件未安装。 <a href="/manage-plugins">返回插件管理 →</a></p></div>
     <?php elseif (!PluginSystem::render_admin_page($pluginId)): ?>
     <div class="card">
       <h2><?=htmlspecialchars($meta['name'] ?? $pluginId)?></h2>

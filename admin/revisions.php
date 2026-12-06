@@ -5,7 +5,7 @@
  * 一条内容的所有版本、每版动了哪些字段、谁改的（人 / AI / 外部协作者），
  * 任意两版并排比对，一键还原。还原本身也记一版，所以还原也能撤销。
  *
- * 访问：/xmp/revisions?type=article&id=xxx
+ * 访问：/revisions?type=article&id=xxx
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/RevisionSystem.php';
@@ -20,7 +20,7 @@ $message = ''; $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'restore') {
     csrf_verify();
     $r = rev_restore($type, (string)$_POST['id'], (int)$_POST['rev']);
-    header('Location: /xmp/revisions?type=' . urlencode($type) . '&id=' . urlencode((string)$_POST['id'])
+    header('Location: /revisions?type=' . urlencode($type) . '&id=' . urlencode((string)$_POST['id'])
          . '&msg=' . urlencode($r['ok'] ? ('已还原到第 ' . (int)$_POST['rev'] . ' 版') : $r['error']));
     exit;
 }
@@ -44,8 +44,8 @@ elseif ($type === 'landing') {
 else { $p = json_read(PAGES_DIR . '/' . $id . '.json'); $title = $p['title'] ?? $id; }
 
 // 回到哪里去：不同类型的编辑页不一样
-$backUrl = $type === 'article' ? '/xmp/article-edit?id=' . urlencode($id)
-        : ($type === 'landing' ? '/xmp/page-builder?edit=' . urlencode($id) : '/xmp/content-hub?tab=pages');
+$backUrl = $type === 'article' ? '/article-edit?id=' . urlencode($id)
+        : ($type === 'landing' ? '/page-builder?edit=' . urlencode($id) : '/content-hub?tab=pages');
 
 admin_header('修订历史');
 ?>

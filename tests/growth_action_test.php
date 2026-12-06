@@ -26,7 +26,7 @@ $r = growth_action_adopt([
 ]);
 check('采纳成功、非重复', ($r['ok'] ?? false) && !($r['dup'] ?? true));
 check('状态 pending', ($r['action']['status'] ?? '') === 'pending');
-check('报价动作 → quotes 预填链接', strpos($r['action']['link'] ?? '', '/xmp/quotes?brain=1') === 0, $r['action']['link'] ?? '');
+check('报价动作 → quotes 预填链接', strpos($r['action']['link'] ?? '', '/quotes?brain=1') === 0, $r['action']['link'] ?? '');
 check('链接带客户名(编码)', strpos($r['action']['link'] ?? '', 'prefill_customer=') !== false);
 check('链接带邮箱', strpos($r['action']['link'] ?? '', rawurlencode('z@t.com')) !== false);
 
@@ -44,9 +44,9 @@ check('别的动作不在', !isset($keys[growth_action_key('c1', '老客复购�
 
 echo "\n── 4. 非报价动作 → 对应模块链接 ──\n";
 $rc = growth_action_adopt(['profile_id' => 'c2', 'module' => 'MA', 'action' => '老客复购召回']);
-check('MA → /xmp/canvas', ($rc['action']['link'] ?? '') === '/xmp/canvas', $rc['action']['link'] ?? '');
+check('MA → /canvas', ($rc['action']['link'] ?? '') === '/canvas', $rc['action']['link'] ?? '');
 $rk = growth_action_adopt(['profile_id' => 'c3', 'module' => 'Content', 'action' => '内容培育 · 补全画像']);
-check('Content → /xmp/promos', ($rk['action']['link'] ?? '') === '/xmp/promos');
+check('Content → /promos', ($rk['action']['link'] ?? '') === '/promos');
 
 echo "\n── 5. 完成 / 忽略 改状态 ──\n";
 $id = $r['action']['id'];

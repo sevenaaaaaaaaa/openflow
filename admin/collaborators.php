@@ -135,7 +135,7 @@ admin_header('外部协作');
         <div class="cb-row" style="justify-content:space-between">
           <span><b><?=htmlspecialchars($n['by'] ?? '')?></b>
             <span class="hint">· <?=htmlspecialchars($n['at'] ?? '')?> ·
-            <a href="/xmp/collaborators#"><?=htmlspecialchars(note_target_title((string)$n['_type'], (string)$n['_id']))?></a></span></span>
+            <a href="/collaborators#"><?=htmlspecialchars(note_target_title((string)$n['_type'], (string)$n['_id']))?></a></span></span>
           <form method="post" style="display:flex;gap:6px">
             <?=csrf_field()?><input type="hidden" name="action" value="resolve">
             <input type="hidden" name="type" value="<?=htmlspecialchars($n['_type'])?>">

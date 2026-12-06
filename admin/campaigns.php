@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete'])) {
     $campaigns = array_values(array_filter($campaigns, fn($c) => $c['id'] !== $_POST['delete']));
     json_write($campFile, $campaigns);
     flash('success', '活动已删除');
-    header('Location: /xmp/campaigns');
+    header('Location: /campaigns');
     exit;
 }
 
@@ -176,7 +176,7 @@ admin_header('Campaign 管理');
 
       <div class="cp-save">
         <button type="submit" class="btn btn-primary">保存活动</button>
-        <a href="campaigns.php" class="btn btn-ghost">取消</a>
+        <a href="/campaigns" class="btn btn-ghost">取消</a>
       </div>
     </form>
     <?php endif; ?>

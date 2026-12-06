@@ -97,14 +97,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['apply_template'])) {
     $pid = (string)($_POST['id'] ?? '');
     $r = btpl_apply($pid, (string)($_POST['template_id'] ?? ''));
     flash($r['ok'] ? 'success' : 'error', $r['ok'] ? ('已插入 ' . $r['added'] . ' 个区块') : ('插入失败：' . ($r['error'] ?? '')));
-    header('Location: /xmp/page-builder?edit=' . urlencode($pid));
+    header('Location: /page-builder?edit=' . urlencode($pid));
     exit;
 }
 
 if (isset($_POST['delete'])) {
     builder_page_delete((string)$_POST['delete']);
     $pages = builder_pages_all();
-    header('Location: /xmp/page-builder');
+    header('Location: /page-builder');
     exit;
 }
 
@@ -125,7 +125,7 @@ if (isset($_GET['edit'])) {
                 $seo[$baseSlug] = ['title'=>trim($_POST['seo_title']??''),'desc'=>trim($_POST['seo_desc']??''),'keywords'=>trim($_POST['seo_keywords']??'')];
                 json_write(DATA_DIR . '/seo.json', $seo);
                 flash('success', '基础页 SEO 已更新');
-                header('Location: /xmp/page-builder?edit=' . urlencode($_GET['edit']));
+                header('Location: /page-builder?edit=' . urlencode($_GET['edit']));
                 exit;
             }
             admin_header('编辑页面');
@@ -135,7 +135,7 @@ if (isset($_GET['edit'])) {
               <div class="main">
                 <div class="v-head">
                   <div><h1><?=htmlspecialchars($basePage['title'] ?? $baseSlug)?></h1><p class="v-sub">基础页（静态模板） · <?=htmlspecialchars($baseSlug)?> · 内容由模板控制，可管理 SEO 与状态</p></div>
-                  <div class="v-actions"><a href="pages-list.php" class="btn btn-s btn-sm">← 返回列表</a></div>
+                  <div class="v-actions"><a href="/pages-list" class="btn btn-s btn-sm">← 返回列表</a></div>
                 </div>
                 <div class="card" style="padding:24px;max-width:720px">
                   <form method="post">
@@ -149,7 +149,7 @@ if (isset($_GET['edit'])) {
                   </form>
                   <div style="margin-top:20px;padding:14px;border-radius:12px;background:var(--bg);font-size:12.5px;color:var(--muted);line-height:1.7">
                     <b>说明：</b>「<?=htmlspecialchars($basePage['title'] ?? '')?>」是平台的固定模板页（内容由模板定义）。如需完全自定义区块，请创建「模块化页」或「落地页」。
-                    <a href="/xmp/content-hub?tab=pages" style="color:var(--accent)">查看其他页面 →</a>
+                    <a href="/content-hub?tab=pages" style="color:var(--accent)">查看其他页面 →</a>
                   </div>
                 </div>
               </div>
@@ -185,7 +185,7 @@ admin_header('落地页构建器');
       <table>
         <thead><tr><th>页面标题</th><th>Slug</th><th>区块数</th><th>广告页</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pages)): ?><tr><td colspan="6" class="empty"><?=empty_state('还没有落地页','用构建器拼一页：选区块 → 填内容 → 发布。也可以先看现成的区块模板。','看区块模板','/xmp/block-templates')?></td></tr><?php endif; ?>
+          <?php if (empty($pages)): ?><tr><td colspan="6" class="empty"><?=empty_state('还没有落地页','用构建器拼一页：选区块 → 填内容 → 发布。也可以先看现成的区块模板。','看区块模板','/block-templates')?></td></tr><?php endif; ?>
           <?php foreach ($pages as $p): ?>
           <tr>
             <td><strong><?=htmlspecialchars($p['title'])?></strong></td>
@@ -375,24 +375,24 @@ admin_header('落地页构建器');
                 <span class="text-sm text-muted">📦 组合模板：</span>
                 <select name="template_id" style="min-width:180px"><option value="">选择模板…</option><?php foreach ($btplList as $t): ?><option value="<?=htmlspecialchars($t['id'])?>"><?=htmlspecialchars($t['name'])?>（<?=count((array)$t['blocks'])?> 块）</option><?php endforeach; ?></select>
                 <button class="btn btn-s btn-sm" data-confirm="把模板区块插入到当前页面末尾？">插入</button>
-                <a class="btn btn-ghost btn-sm" href="/xmp/block-templates">管理模板</a>
+                <a class="btn btn-ghost btn-sm" href="/block-templates">管理模板</a>
               </form>
             </div>
           </div>
         </div>
 
         <button type="submit" class="btn btn-primary">保存落地页</button>
-        <a href="page-builder.php" class="btn btn-ghost">取消</a>
+        <a href="/page-builder" class="btn btn-ghost">取消</a>
         <?php if (!empty($editPage['id'])):
           require_once __DIR__ . '/../lib/RevisionSystem.php';
           require_once __DIR__ . '/../lib/CollabReview.php';
           $lrev = rev_count('landing', (string)$editPage['id']);
           $lnotes = note_open_count('page', (string)$editPage['id']);
         ?>
-        <a href="/xmp/revisions?type=landing&id=<?=urlencode((string)$editPage['id'])?>" class="btn btn-ghost">
+        <a href="/revisions?type=landing&id=<?=urlencode((string)$editPage['id'])?>" class="btn btn-ghost">
           修订历史<?=$lrev ? '（' . $lrev . ' 版）' : ''?>
         </a>
-        <a href="/xmp/collaborators" class="btn btn-ghost">
+        <a href="/collaborators" class="btn btn-ghost">
           外部协作<?=$lnotes ? '（' . $lnotes . ' 条待处理批注）' : ''?>
         </a>
         <?php endif; ?>

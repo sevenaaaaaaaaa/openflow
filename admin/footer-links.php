@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     json_write($footerFile, $links);
     flash('success', '底部外链已保存');
-    header('Location: /xmp/site-builder?sub=foot');
+    header('Location: /site-builder?sub=foot');
     exit;
 }
 

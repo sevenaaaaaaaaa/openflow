@@ -14,7 +14,7 @@ admin_header('行动审批中心');
 <div class="admin-layout">
   <?php admin_sidebar('action-approvals'); ?>
   <div class="main">
-    <div class="v-head"><div><h1>行动审批中心 <span class="st st-warn">只读</span></h1><p class="v-sub">查看 ActionProposal → Approval → Execution → Evaluation 审计链。这里不处理投稿或资质，也暂不开放批准和生产执行。</p></div><div class="v-actions"><a class="btn btn-s btn-sm" href="/xmp/loop-workspace">返回 Loop 工作台</a></div></div>
+    <div class="v-head"><div><h1>行动审批中心 <span class="st st-warn">只读</span></h1><p class="v-sub">查看 ActionProposal → Approval → Execution → Evaluation 审计链。这里不处理投稿或资质，也暂不开放批准和生产执行。</p></div><div class="v-actions"><a class="btn btn-s btn-sm" href="/loop-workspace">返回 Loop 工作台</a></div></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="k-label">行动建议</div><div class="k-val mono"><?=$view['counts']['total']?></div><div class="k-sub">共享 ActionProposal</div></div>
       <div class="kpi"><div class="k-label">待审批</div><div class="k-val mono"><?=$view['counts']['proposed']?></div><div class="k-sub">尚无 Approval</div></div>
@@ -25,7 +25,7 @@ admin_header('行动审批中心');
     <div class="panel">
       <div class="p-head"><h3>行动审计队列</h3><span class="p-sub mono">READ ONLY · PRODUCTION EXECUTION OFF</span></div>
       <div class="p-body">
-        <?php if(!$view['rows']): ?><?=empty_state('暂无可验证的行动建议', '增长大脑采纳建议、或结构化行动进入共享投影后，会出现在这里等待验证。', '去看增长大脑', '/xmp/brain')?><?php endif; ?>
+        <?php if(!$view['rows']): ?><?=empty_state('暂无可验证的行动建议', '增长大脑采纳建议、或结构化行动进入共享投影后，会出现在这里等待验证。', '去看增长大脑', '/brain')?><?php endif; ?>
         <?php foreach($view['rows'] as $row): $a=$row['action'];$ap=$row['approval'];$ex=$row['execution'];$ev=$row['evaluation'];
           $approvalText=$ap ? (string)($ap['actor_type']??'').' / '.(string)($ap['actor_id']??'') : '尚无';
           $executionText=$ex ? (string)($ex['executor']??'').' / '.(string)($ex['status']??'') : '尚无';
@@ -43,13 +43,13 @@ admin_header('行动审批中心');
       <div class="p-head"><h3>沙盘审计样例</h3><span class="p-sub mono">DEMO · SYNTHETIC · NO PRODUCTION WRITE</span></div>
       <div class="p-body">
         <?php if($demoPhase==='not_started'): ?><div class="of-empty" style="border:0">尚未运行沙盘审计样例。可在“发送到 Demo 陪跑”启动，或在 Demo 陪跑页手动推进 生成→批准→执行。</div>
-          <div class="v-actions" style="margin-top:12px"><a class="btn btn-primary btn-sm" href="/xmp/demo-growth">运行完整 Demo 闭环</a></div>
+          <div class="v-actions" style="margin-top:12px"><a class="btn btn-primary btn-sm" href="/demo-growth">运行完整 Demo 闭环</a></div>
         <?php else: $a=$demoSim['action']??[]; $ap=$demoSim['approval']??null; $ex=$demoSim['execution']??null; $ev=$demoSim['evaluation']??null; $mem=$demoSim['memory']??null; ?>
           <div class="todo-row" style="align-items:flex-start"><span class="t-b"><span class="t-t"><?=htmlspecialchars($a['action']??'—')?></span><span class="t-d">对象 <?=htmlspecialchars($a['subject_id']??'未指定')?> · 来源 <?=htmlspecialchars($a['module']??'未标注')?></span>
             <span class="t-d">审批：<?=htmlspecialchars($ap?($ap['actor_type'].' / '.$ap['actor_id'].' / '.$ap['decision']):'尚无')?> · 执行：<?=htmlspecialchars($ex?($ex['executor'].' / '.$ex['status']):'尚无')?> · 结果：<?=htmlspecialchars($ev?($ev['metric'].' Δ'.$ev['delta']):'尚未评估')?></span>
             <?php if($mem): ?><div class="text-xs text-muted" style="margin-top:4px">已回流 Memory：<?=htmlspecialchars($mem['fact'])?></div><?php endif; ?>
           </span><span class="st <?=(($ex['status']??'')==='succeeded'?'st-ok':'st-warn')?>"><?=htmlspecialchars($demoPhase)?></span></div>
-          <div class="v-actions" style="margin-top:12px"><a class="btn btn-s btn-sm" href="/xmp/demo-growth">查看/推进 Demo 闭环</a></div>
+          <div class="v-actions" style="margin-top:12px"><a class="btn btn-s btn-sm" href="/demo-growth">查看/推进 Demo 闭环</a></div>
         <?php endif; ?>
         <p class="text-xs text-muted" style="margin-top:12px">样例仅使用 <span class="mono">DEMO-*</span> 合成身份与 <span class="mono">.example</span> 保留域，隔离在 <span class="mono">data/demo/</span>；生产批准与 Action Gateway 执行保持关闭。</p>
       </div>

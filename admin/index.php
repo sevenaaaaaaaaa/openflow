@@ -30,7 +30,7 @@ if ($fcFavAction !== '') {
 // 首次登录 → 引导向导
 $onboard = json_read(DATA_DIR . '/onboarding.json');
 if (empty($onboard['completed']) && ($_SESSION['admin_role'] ?? '') === 'admin') {
-    header('Location: /xmp/onboarding');
+    header('Location: /onboarding');
     exit;
 }
 
@@ -130,13 +130,13 @@ admin_header('工作台');
       <h1><?=htmlspecialchars($greet)?>，<?=htmlspecialchars($name ?: '管理员')?> 👋</h1>
       <p><?=date('Y年m月d日 l')?> · 这是你今天的 OpenFlow 工作台。点下方快捷工具或按 <kbd style="background:rgba(255,255,255,.18);border-radius:4px;padding:1px 6px;font-size:11px">⌘K</kbd> 快速跳转。</p>
       <div class="wb-tools">
-        <a class="wb-tool" href="article-edit.php">✍️ 写文章</a>
-        <a class="wb-tool" href="ingest.php">🔌 外部导入</a>
-        <a class="wb-tool" href="knowledge.php">📚 知识库</a>
-        <a class="wb-tool" href="crm.php">👥 线索</a>
-        <a class="wb-tool" href="health-check.php">🩺 健康检测</a>
-        <a class="wb-tool" href="dashboard.php">📊 经营驾驶舱</a>
-        <?php if (has_perm('automation')): ?><a class="wb-tool" href="ops-stats.php">🤖 自动化观测</a><?php endif; ?>
+        <a class="wb-tool" href="/article-edit">✍️ 写文章</a>
+        <a class="wb-tool" href="/ingest">🔌 外部导入</a>
+        <a class="wb-tool" href="/knowledge">📚 知识库</a>
+        <a class="wb-tool" href="/crm">👥 线索</a>
+        <a class="wb-tool" href="/health-check">🩺 健康检测</a>
+        <a class="wb-tool" href="/dashboard">📊 经营驾驶舱</a>
+        <?php if (has_perm('automation')): ?><a class="wb-tool" href="/ops-stats">🤖 自动化观测</a><?php endif; ?>
       </div>
     </div>
 
@@ -162,7 +162,7 @@ admin_header('工作台');
       <div class="wb-stat"><span class="ic">🧠</span><div class="l">知识库</div><div class="n"><?=$kbCount?></div></div>
       <?php endif; ?>
       <?php if (has_perm('automation')): ?>
-      <a href="ops-stats.php" style="text-decoration:none;color:inherit" title="自动化运行与 Token 统计">
+      <a href="/ops-stats" style="text-decoration:none;color:inherit" title="自动化运行与 Token 统计">
         <div class="wb-stat"><span class="ic">🤖</span><div class="l">自动化任务</div><div class="n"><?=$opsQueueCount?><span style="font-size:12px;font-weight:400;color:var(--text-3)"> 排队中</span></div>
           <?php if ($opsTokensToday !== null): ?><div class="l" style="margin-top:2px">今日 token <?=number_format((float)$opsTokensToday)?></div><?php endif; ?>
         </div>
@@ -182,7 +182,7 @@ admin_header('工作台');
         <?php else: ?><b>站点很健康</b> 🎉
         <?php endif; ?>
       </span>
-      <a href="health-check.php" class="btn btn-primary btn-sm">一键检测 →</a>
+      <a href="/health-check" class="btn btn-primary btn-sm">一键检测 →</a>
     </div>
     <?php endif; ?>
 
@@ -228,7 +228,7 @@ admin_header('工作台');
         <?php if (empty($recentArticles)): ?>
         <div class="empty" style="padding:24px">暂无文章，点击「写文章」开始创作</div>
         <?php else: foreach ($recentArticles as $a): ?>
-        <a href="article-edit.php?id=<?=urlencode($a['id'])?>" class="wb-art">
+        <a href="/article-edit?id=<?=urlencode($a['id'])?>" class="wb-art">
           <?php if (!empty($a['cover'])): ?><img src="<?=htmlspecialchars($a['cover'])?>" onerror="this.style.display='none'"><?php endif; ?>
           <span style="flex:1;min-width:0">
             <div class="t"><?=htmlspecialchars($a['title'])?></div>

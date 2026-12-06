@@ -45,13 +45,13 @@ admin_header('模块组合模板');
   <div class="main">
     <div class="v-head">
       <div><h1>模块组合模板</h1><p class="v-sub">一组成套区块一次插入——内置课程招生/活动报名/产品发布/预约诊断 四套业务模板。</p></div>
-      <div class="v-actions"><a class="btn btn-s btn-sm" href="/xmp/page-builder">落地页构建器</a></div>
+      <div class="v-actions"><a class="btn btn-s btn-sm" href="/page-builder">落地页构建器</a></div>
     </div>
     <?php if ($msg): ?><div class="card" style="padding:10px 14px;margin-bottom:12px;border-left:3px solid var(--ok)"><?=htmlspecialchars($msg)?></div><?php endif; ?>
 
     <div style="display:flex;gap:16px;flex-wrap:wrap">
       <div style="flex:2;min-width:320px">
-        <?php if (!$templates): ?><div class="card"><?=empty_state('还没有区块模板', '模板是复用区块组合的最短路径；在页面构建器里把常用组合存成模板后，这里会列出来。', '去页面构建器', '/xmp/page-builder')?></div><?php endif; ?>
+        <?php if (!$templates): ?><div class="card"><?=empty_state('还没有区块模板', '模板是复用区块组合的最短路径；在页面构建器里把常用组合存成模板后，这里会列出来。', '去页面构建器', '/page-builder')?></div><?php endif; ?>
         <?php foreach ($templates as $t): $seed = btpl_is_seed((string)$t['id']); ?>
         <div class="card" style="margin-bottom:10px">
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">

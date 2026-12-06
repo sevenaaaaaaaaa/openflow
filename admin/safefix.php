@@ -15,7 +15,7 @@ if (isset($_GET['generate'])) {
     $patches = SafeFix::generatePatches();
     SafeFix::savePatches($patches);
     $message = '已生成 ' . count($patches) . ' 个修复方案，请审核后确认应用。';
-    header('Location: /xmp/safefix?done=1');
+    header('Location: /safefix?done=1');
     exit;
 }
 
@@ -27,14 +27,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = SafeFix::apply($id);
         if ($r['ok']) $message = '✅ 修复已应用，原文件已备份，可随时回滚。';
         else $error = '应用失败：' . ($r['error'] ?? '未知');
-        header('Location: /xmp/safefix');
+        header('Location: /safefix');
         exit;
     }
     if (isset($_POST['rollback'])) {
         $r = SafeFix::rollback($id);
         if ($r['ok']) $message = '↩️ 已回滚到修复前状态。';
         else $error = '回滚失败：' . ($r['error'] ?? '未知');
-        header('Location: /xmp/safefix');
+        header('Location: /safefix');
         exit;
     }
 }
@@ -66,7 +66,7 @@ admin_header('人机协同修复');
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 
     <div style="margin-bottom:16px">
-      <a href="safefix.php?generate=1&_csrf_token=<?=htmlspecialchars(csrf_token())?>" class="btn btn-primary">🔍 扫描生成修复方案</a>
+      <a href="/safefix?generate=1&_csrf_token=<?=htmlspecialchars(csrf_token())?>" class="btn btn-primary">🔍 扫描生成修复方案</a>
     </div>
 
     <?php if (empty($patches)): ?>

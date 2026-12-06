@@ -308,7 +308,7 @@ function mem_paywall_html(string $requiredTier, ?array $member = null): string {
         $html .= '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:20px 0">';
         foreach (array_slice($recommendations, 0, 3) as $rec) {
             $priceText = ($rec['price'] > 0) ? '¥' . number_format($rec['price']) . ($rec['period'] === 'year' ? '/年' : ($rec['period'] === 'month' ? '/月' : '')) : '免费';
-            $html .= '<a href="/xmp/subscription?tab=plans" class="btn btn-primary" style="min-width:120px">';
+            $html .= '<a href="/subscription?tab=plans" class="btn btn-primary" style="min-width:120px">';
             $html .= ($rec['icon'] ? $rec['icon'] . ' ' : '') . htmlspecialchars($rec['name']) . '<br><small>' . $priceText . '</small></a>';
         }
         $html .= '</div>';

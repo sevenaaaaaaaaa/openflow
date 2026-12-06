@@ -9,7 +9,7 @@
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/OAuth2Client.php';
 
-if (!is_logged_in()) { header('Location: /xmp/login'); exit; }
+if (!is_logged_in()) { header('Location: /login'); exit; }
 
 $code  = (string)($_GET['code'] ?? '');
 $state = (string)($_GET['state'] ?? '');
@@ -17,10 +17,10 @@ $err   = (string)($_GET['error'] ?? '');
 
 if ($err !== '') {
     $msg = '对方拒绝了授权：' . $err . (!empty($_GET['error_description']) ? '（' . $_GET['error_description'] . '）' : '');
-    header('Location: /xmp/connections?msg=' . urlencode($msg) . '&kind=error'); exit;
+    header('Location: /connections?msg=' . urlencode($msg) . '&kind=error'); exit;
 }
 $r = oauth2_finish($code, $state);
-header('Location: /xmp/connections?' . ($r['ok']
+header('Location: /connections?' . ($r['ok']
     ? 'msg=' . urlencode('授权成功') . '&kind=success&edit=' . urlencode($r['conn_id'])
     : 'msg=' . urlencode($r['error']) . '&kind=error'));
 exit;

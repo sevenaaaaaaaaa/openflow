@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     flash('success', $isNew ? '课程已创建' : '课程已保存');
-    header('Location: /xmp/course-edit?id=' . urlencode($course['id']));
+    header('Location: /course-edit?id=' . urlencode($course['id']));
     exit;
 }
 
@@ -147,7 +147,7 @@ admin_header($isNew ? '创建课程' : '编辑课程');
   <div class="main">
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"><?=$isNew?'创建课程':'编辑课程'?></h1>
-      <a href="courses.php" class="btn btn-ghost ml-auto">← 返回</a>
+      <a href="/manage-courses" class="btn btn-ghost ml-auto">← 返回</a>
     </div>
 
     <form method="post" id="courseForm">

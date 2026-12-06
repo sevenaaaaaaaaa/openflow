@@ -47,7 +47,7 @@ admin_header('点击热力图');
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <span style="font-size:13px;color:var(--muted)">选择页面：</span>
         <?php foreach (array_slice(array_keys($byPage), 0, 15) as $p): $cnt = count($byPage[$p]); ?>
-        <a href="heatmap.php?page=<?=urlencode($p)?>&days=<?=$days?>" style="padding:5px 12px;border-radius:999px;font-size:12px;border:1.5px solid <?=$page===$p?'var(--accent)':'var(--border)'?>;<?=$page===$p?'background:var(--accent);color:var(--on-accent)':''?>"><?=htmlspecialchars($p === '' ? '/' : $p)?> (<?=$cnt?>)</a>
+        <a href="/heatmap?page=<?=urlencode($p)?>&days=<?=$days?>" style="padding:5px 12px;border-radius:999px;font-size:12px;border:1.5px solid <?=$page===$p?'var(--accent)':'var(--border)'?>;<?=$page===$p?'background:var(--accent);color:var(--on-accent)':''?>"><?=htmlspecialchars($p === '' ? '/' : $p)?> (<?=$cnt?>)</a>
         <?php endforeach; ?>
         <?php if (empty($byPage)): ?><span class="text-sm text-muted">暂无带坐标的点击数据，前端埋点会随访问自动采集。</span><?php endif; ?>
       </div>

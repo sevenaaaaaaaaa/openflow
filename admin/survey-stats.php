@@ -49,9 +49,9 @@ admin_header('调研统计');
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
       <a href="survey" class="btn btn-ghost">📋 问卷管理</a>
-      <a href="survey-stats.php" class="btn btn-primary">📊 统计查看</a>
-      <a href="survey-org.php" class="btn btn-ghost">🏢 组织架构</a>
-      <a href="survey-agent.php" class="btn btn-ghost" style="margin-left:auto">🤖 官方 Agent 咨询</a>
+      <a href="/survey-stats" class="btn btn-primary">📊 统计查看</a>
+      <a href="/survey-org" class="btn btn-ghost">🏢 组织架构</a>
+      <a href="/survey-agent" class="btn btn-ghost" style="margin-left:auto">🤖 官方 Agent 咨询</a>
     </div>
 
     <?php if (empty($visibleSurveys)): ?>
@@ -60,7 +60,7 @@ admin_header('调研统计');
     <!-- 问卷切换 -->
     <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
       <?php foreach ($visibleSurveys as $s): ?>
-      <a href="survey-stats.php?survey=<?=urlencode($s['id'])?>" class="btn btn-sm <?=$s['id']===$currentId?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars($s['title'])?></a>
+      <a href="/survey-stats?survey=<?=urlencode($s['id'])?>" class="btn btn-sm <?=$s['id']===$currentId?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars($s['title'])?></a>
       <?php endforeach; ?>
     </div>
 
@@ -71,7 +71,7 @@ admin_header('调研统计');
       <span class="stat-chip">📝 <?=htmlspecialchars($survey['title'])?></span>
       <span class="stat-chip">📥 回收 <?=count($visibleResponses)?> 份</span>
       <span class="stat-chip">🔒 范围：<?=$scopeDesc?></span>
-      <a href="../survey.php?id=<?=urlencode($survey['id'])?>" class="btn btn-ghost btn-sm" target="_blank" style="margin-left:auto">✍️ 打开填写页</a>
+      <a href="/survey.php?id=<?=urlencode($survey['id'])?>" class="btn btn-ghost btn-sm" target="_blank" style="margin-left:auto">✍️ 打开填写页</a>
     </div>
 
     <?php if (empty($visibleResponses)): ?>

@@ -81,7 +81,7 @@ function mainline_src_live(): array {
                 $items[] = mainline_item('live:' . $id, $mins <= 60 ? 'now' : 'today', '直播', '开播倒计时：' . ($r['title'] ?? ''), [
                     'icon' => '⏰', 'severity' => $mins <= 30 ? 'warn' : 'info', 'est_min' => 5,
                     'why' => $mins . ' 分钟后开播', 'due' => (string)$r['start_at'],
-                    'action_label' => '检查并预热', 'action_url' => '/xmp/live?edit=' . urlencode($id),
+                    'action_label' => '检查并预热', 'action_url' => '/manage-live?edit=' . urlencode($id),
                     'meta' => ['room' => $id, 'minutes' => $mins],
                 ]);
             }
@@ -103,14 +103,14 @@ function mainline_src_orders(): array {
     if ($ship > 0) {
         $items[] = mainline_item('order:ship', 'now', '交易', $ship . ' 笔订单待发货', [
             'icon' => '📦', 'severity' => 'warn', 'est_min' => 10,
-            'why' => '客户已付款，等待交付', 'action_label' => '去发货', 'action_url' => '/xmp/commerce?tab=orders&filter=ship',
+            'why' => '客户已付款，等待交付', 'action_label' => '去发货', 'action_url' => '/commerce?tab=orders&filter=ship',
             'meta' => ['count' => $ship],
         ]);
     }
     if ($refund > 0) {
         $items[] = mainline_item('order:refund', 'now', '交易', $refund . ' 笔退款待处理', [
             'icon' => '↩️', 'severity' => 'warn', 'est_min' => 10,
-            'why' => '退款超时会影响口碑', 'action_label' => '去处理退款', 'action_url' => '/xmp/refunds',
+            'why' => '退款超时会影响口碑', 'action_label' => '去处理退款', 'action_url' => '/refunds',
             'meta' => ['count' => $refund],
         ]);
     }
@@ -134,14 +134,14 @@ function mainline_src_leads(): array {
     if ($overdue > 0) {
         $items[] = mainline_item('lead:overdue', 'now', '线索', $overdue . ' 条线索跟进已超期', [
             'icon' => '🎯', 'severity' => 'critical', 'est_min' => 15,
-            'why' => '跟进超期会显著降低成交率', 'action_label' => '去跟进', 'action_url' => '/xmp/crm?filter=due',
+            'why' => '跟进超期会显著降低成交率', 'action_label' => '去跟进', 'action_url' => '/crm?filter=due',
             'meta' => ['count' => $overdue],
         ]);
     }
     if ($newStale > 0) {
         $items[] = mainline_item('lead:stale', 'today', '线索', $newStale . ' 条新线索 48h 未跟进', [
             'icon' => '🫥', 'severity' => 'warn', 'est_min' => 15,
-            'why' => '新线索黄金跟进期已过', 'action_label' => '批量分配', 'action_url' => '/xmp/crm?filter=new',
+            'why' => '新线索黄金跟进期已过', 'action_label' => '批量分配', 'action_url' => '/crm?filter=new',
             'meta' => ['count' => $newStale],
         ]);
     }
@@ -168,14 +168,14 @@ function mainline_src_tasks(): array {
     if ($overdue > 0) {
         $items[] = mainline_item('task:overdue', 'now', '任务', $overdue . ' 个任务已逾期', [
             'icon' => '⚠️', 'severity' => 'warn', 'est_min' => 20,
-            'why' => '承诺的截止时间已过', 'action_label' => '看待办', 'action_url' => '/xmp/tasks?filter=overdue',
+            'why' => '承诺的截止时间已过', 'action_label' => '看待办', 'action_url' => '/tasks?filter=overdue',
             'meta' => ['count' => $overdue],
         ]);
     }
     if ($due > 0) {
         $items[] = mainline_item('task:today', 'today', '任务', $due . ' 个任务今天到期', [
             'icon' => '📋', 'severity' => 'info', 'est_min' => 20,
-            'why' => '今天需要完成', 'action_label' => '看待办', 'action_url' => '/xmp/tasks?filter=today',
+            'why' => '今天需要完成', 'action_label' => '看待办', 'action_url' => '/tasks?filter=today',
             'meta' => ['count' => $due],
         ]);
     }
@@ -191,7 +191,7 @@ function mainline_src_reviews(): array {
     if ($n > 0) {
         $items[] = mainline_item('review:pending', 'today', '内容', $n . ' 篇内容待审核', [
             'icon' => '📝', 'severity' => $n >= 5 ? 'warn' : 'info', 'est_min' => 10,
-            'why' => '审核通过后才能发布', 'action_label' => '去审核', 'action_url' => '/xmp/reviews?status=pending',
+            'why' => '审核通过后才能发布', 'action_label' => '去审核', 'action_url' => '/manage-reviews?status=pending',
             'meta' => ['count' => $n],
         ]);
     }
@@ -207,7 +207,7 @@ function mainline_src_moderation(): array {
     if ($n > 0) {
         $items[] = mainline_item('moderation:pending', 'today', '社区', $n . ' 条评论待审核', [
             'icon' => '💬', 'severity' => 'info', 'est_min' => 8,
-            'why' => '待审评论会影响社区氛围', 'action_label' => '去审核', 'action_url' => '/xmp/moderation',
+            'why' => '待审评论会影响社区氛围', 'action_label' => '去审核', 'action_url' => '/moderation',
             'meta' => ['count' => $n],
         ]);
     }
@@ -234,14 +234,14 @@ function mainline_src_subscription(): array {
     if ($failed > 0) {
         $items[] = mainline_item('sub:failed', 'now', '订阅', $failed . ' 个订阅续费异常', [
             'icon' => '💳', 'severity' => 'warn', 'est_min' => 10,
-            'why' => '自动续费未成功，会流失', 'action_label' => '去订阅管理', 'action_url' => '/xmp/subscription',
+            'why' => '自动续费未成功，会流失', 'action_label' => '去订阅管理', 'action_url' => '/subscription',
             'meta' => ['count' => $failed],
         ]);
     }
     if ($soon > 0) {
         $items[] = mainline_item('sub:soon', 'week', '订阅', $soon . ' 个订阅即将到期', [
             'icon' => '🔔', 'severity' => 'info', 'est_min' => 5,
-            'why' => $soonDays . ' 天内到期', 'action_label' => '查看', 'action_url' => '/xmp/subscription',
+            'why' => $soonDays . ' 天内到期', 'action_label' => '查看', 'action_url' => '/subscription',
             'meta' => ['count' => $soon],
         ]);
     }
@@ -258,7 +258,7 @@ function mainline_src_funnel(): array {
         $items[] = mainline_item('funnel:alerts', 'week', '洞察', $alerts . ' 处转化异常', [
             'icon' => '📉', 'severity' => 'warn', 'est_min' => 15,
             'why' => ($top['label'] ?? '') !== '' ? ('跌幅最大：' . $top['label'] . ' -' . ($top['drop_pct'] ?? 0) . '%') : '漏斗环比下滑',
-            'action_label' => '看报告', 'action_url' => '/xmp/funnel-guard',
+            'action_label' => '看报告', 'action_url' => '/funnel-guard',
             'meta' => ['count' => $alerts],
         ]);
     }
@@ -275,7 +275,7 @@ function mainline_src_evolve(): array {
         $items[] = mainline_item('evolve:open', 'week', '系统', count($open) . ' 条系统优化建议', [
             'icon' => '🩺', 'severity' => 'info', 'est_min' => 20,
             'why' => (string)($open[0]['title'] ?? '平台健康待处理'),
-            'action_label' => '去体检', 'action_url' => '/xmp/evolution',
+            'action_label' => '去体检', 'action_url' => '/evolution',
             'meta' => ['count' => count($open)],
         ]);
     }
@@ -291,7 +291,7 @@ function mainline_src_scout(): array {
     if ($n > 0) {
         $items[] = mainline_item('scout:drafts', 'week', '发现', $n . ' 篇产品发现草稿待审', [
             'icon' => '🔭', 'severity' => 'info', 'est_min' => 10,
-            'why' => 'AI 已发现新产品并写好速览', 'action_label' => '去审核', 'action_url' => '/xmp/product-scout',
+            'why' => 'AI 已发现新产品并写好速览', 'action_label' => '去审核', 'action_url' => '/product-scout',
             'meta' => ['count' => $n],
         ]);
     }
@@ -316,7 +316,7 @@ function mainline_src_agent_posts(): array {
             ($p['emoji'] ?? '🤖') . ' ' . ($p['name'] ?? $p['id']) . '交班:' . (string)($latest['summary'] ?? ''), [
             'icon' => '🤖', 'severity' => $drafts > 0 ? 'good' : 'info', 'est_min' => $drafts > 0 ? 10 : 2,
             'why' => (string)($p['goal'] ?? ''),
-            'action_label' => '看这个岗位', 'action_url' => '/xmp/agent-posts',
+            'action_label' => '看这个岗位', 'action_url' => '/agent-posts',
             'meta' => ['post_id' => $p['id'], 'date' => $d, 'drafts' => $drafts],
         ]);
     }

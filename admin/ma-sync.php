@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['retry_log'])) {
     } else {
         flash('error', $retryResult['msg']);
     }
-    header('Location: /xmp/ma-sync');
+    header('Location: /ma-sync');
     exit;
 }
 
@@ -92,7 +92,7 @@ admin_header('MA 融合同步');
     <?php endif; ?>
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
-      <a href="email.php" class="btn btn-ghost">📧 邮件营销（BillionMail/Mautic 配置）</a>
+      <a href="/email" class="btn btn-ghost">📧 邮件营销（BillionMail/Mautic 配置）</a>
     </div>
 
     <form method="post">

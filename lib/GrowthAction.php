@@ -56,11 +56,11 @@ if (!function_exists('growth_action_link_for')) {
         $name  = rawurlencode((string)($profile['name'] ?? ''));
         $email = rawurlencode((string)($profile['email'] ?? ''));
         if (strpos($action, '报价') !== false || strpos($action, '推成交') !== false) {
-            return "/xmp/quotes?brain=1&prefill_customer={$name}&prefill_email={$email}";
+            return "/quotes?brain=1&prefill_customer={$name}&prefill_email={$email}";
         }
-        if ($module === 'MA')      return '/xmp/canvas';
-        if ($module === 'Content') return '/xmp/promos';
-        return '/xmp/crm';
+        if ($module === 'MA')      return '/canvas';
+        if ($module === 'Content') return '/promos';
+        return '/crm';
     }
 }
 

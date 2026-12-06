@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
         }
         json_write($abFile, $tests);
         flash('success', 'A/B 实验已保存');
-        header('Location: /xmp/abtests');
+        header('Location: /abtests');
         exit;
     }
 }
@@ -55,7 +55,7 @@ if (isset($_GET['delete'])) {
     $tests = array_values(array_filter($tests, fn($t) => $t['id'] !== $_GET['delete']));
     json_write($abFile, $tests);
     flash('success', '实验已删除');
-    header('Location: /xmp/abtests');
+    header('Location: /abtests');
     exit;
 }
 
@@ -83,7 +83,7 @@ admin_header('A/B 测试');
 
     <div class="flex items-center gap-4 mb-4">
       <h2 style="margin-bottom:0">全部实验</h2>
-      <a href="abtests.php?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 新建实验</a>
+      <a href="/abtests?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 新建实验</a>
     </div>
 
     <?php if ($edit): ?>
@@ -129,7 +129,7 @@ admin_header('A/B 测试');
       </div>
 
       <button type="submit" name="save" class="btn btn-primary">保存实验</button>
-      <a href="abtests.php" class="btn btn-ghost">取消</a>
+      <a href="/abtests" class="btn btn-ghost">取消</a>
     </form>
 
     <?php else: ?>
@@ -150,9 +150,9 @@ admin_header('A/B 测试');
             <td class="text-sm text-muted"><?=htmlspecialchars(substr($t['start_date']??'',0,10))?> → <?=htmlspecialchars(substr($t['end_date']??'',0,10))?></td>
             <td><span class="badge <?=($t['enabled']??false)?'badge-green':'badge-gray'?>" style="padding:4px 10px;font-size:12px"><?=($t['enabled']??false)?'🟢 进行中':'⏸ 已暂停'?></span></td>
             <td style="white-space:nowrap">
-              <a href="abtests-stats.php?id=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">📊 统计</a>
-              <a href="abtests.php?edit=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
-              <a href="abtests.php?delete=<?=urlencode($t['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该实验?">删除</a>
+              <a href="/abtests-stats?id=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">📊 统计</a>
+              <a href="/abtests?edit=<?=urlencode($t['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+              <a href="/abtests?delete=<?=urlencode($t['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该实验?">删除</a>
             </td>
           </tr>
           <?php endforeach; ?>

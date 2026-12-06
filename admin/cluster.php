@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['delete'])) {
         $pages = array_values(array_filter($pages, fn($p) => $p['id'] !== ($_POST['delete'] ?? '')));
         save_landing_pages($pages);
-        header('Location: /xmp/cluster');
+        header('Location: /cluster');
         exit;
     }
     $pages = get_landing_pages();
@@ -131,7 +131,7 @@ admin_header('Cluster 聚合管理');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> Cluster 聚合管理</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="landing-pages.php" class="btn btn-ghost btn-sm">简化聚合页</a>
+        <a href="/landing-pages" class="btn btn-ghost btn-sm">简化聚合页</a>
       </div>
     </div>
     <p class="sub">三种聚合方式：手动挑选 / 模块内规则配置 / 按规则自动归集 · 规则变更即自动重新匹配</p>
@@ -148,7 +148,7 @@ admin_header('Cluster 聚合管理');
       <table>
         <thead><tr><th>标题</th><th>URL</th><th>聚合方式</th><th>匹配文章</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pages)): ?><tr><td colspan="6" class="empty"><?=empty_state('暂无聚合','聚合把内容按主题串成路径；先确认有已发布文章。','去内容中心','/xmp/content-hub')?></td></tr><?php endif; ?>
+          <?php if (empty($pages)): ?><tr><td colspan="6" class="empty"><?=empty_state('暂无聚合','聚合把内容按主题串成路径；先确认有已发布文章。','去内容中心','/content-hub')?></td></tr><?php endif; ?>
           <?php foreach ($pages as $p):
             $mode = $p['aggregate_mode'] ?? 'rule';
             $ml = $modeLabels[$mode] ?? $mode;
@@ -168,7 +168,7 @@ admin_header('Cluster 聚合管理');
             <td><span class="badge <?=($p['status']??'draft')==='published'?'badge-green':'badge-yellow'?>"><?=$p['status']??'draft'?></span></td>
             <td>
               <a href="?edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
-              <a href="../content-preview.php?type=landing&id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
+              <a href="/content-preview.php?type=landing&id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
               <form method="post" style="display:inline" data-confirm="确认删除?">
                 <?= csrf_field() ?>
                 <input type="hidden" name="delete" value="<?=htmlspecialchars($p['id'])?>">
@@ -277,7 +277,7 @@ admin_header('Cluster 聚合管理');
 
         <div class="flex gap-4" style="margin-top:16px">
           <button type="submit" class="btn btn-primary">保存聚合</button>
-          <a href="cluster.php" class="btn btn-ghost">取消</a>
+          <a href="/cluster" class="btn btn-ghost">取消</a>
         </div>
       </form>
     </div>

@@ -37,13 +37,13 @@ function seo_cache(): array { return json_read(seo_cache_file()); }
 function seo_cache_save(array $data): bool { return json_write(seo_cache_file(), $data); }
 
 // ─── Google OAuth 2.0（一次授权，GSC + GA4 共用）───
-// 回调地址固定为 /xmp/seo-center?tab=console&google_callback=1（seo-console 被 301 到
+// 回调地址固定为 /seo-center?tab=console&google_callback=1（seo-console 被 301 到
 // seo-center 嵌入渲染，直接打 seo-console 会在 301 中丢 query），需在 Google Cloud Console 的
 // OAuth 客户端「已授权的重定向 URI」里登记完整地址
 function seo_google_callback_url(): string {
     $base = function_exists('site_config_get') ? rtrim(site_config_get('site_url', ''), '/') : '';
     if ($base === '') $base = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '');
-    return $base . '/xmp/seo-center?tab=console&google_callback=1';
+    return $base . '/seo-center?tab=console&google_callback=1';
 }
 
 function seo_google_oauth_url(): string {

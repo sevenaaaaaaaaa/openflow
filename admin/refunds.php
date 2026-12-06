@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['refund'])) {
             flash('success', '已退款，佣金与分成已扣回');
         }
     } catch (Exception $e) { flash('error', '退款失败：' . $e->getMessage()); }
-    header('Location: /xmp/refunds');
+    header('Location: /refunds');
     exit;
 }
 
@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ship'])) {
         Database::execute("UPDATE orders SET status='shipped', shipped_at=? WHERE id=?", [date('Y-m-d H:i:s'),$orderId]);
         flash('success', '已发货：' . $company . ' ' . $tracking);
     } catch (Exception $e) { flash('error', '发货失败：' . $e->getMessage()); }
-    header('Location: /xmp/refunds');
+    header('Location: /refunds');
     exit;
 }
 
@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['req_action'])) {
     unset($r);
     if ($found) json_write($reqFile, $reqs);
     elseif (!$found) flash('error', '申请不存在或已处理');
-    header('Location: /xmp/refunds');
+    header('Location: /refunds');
     exit;
 }
 
@@ -165,7 +165,7 @@ admin_header('退款售后');
       <table>
         <thead><tr><th>订单号</th><th>买家</th><th>商品</th><th>金额</th><th>佣金</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($orders)): ?><tr><td colspan="8" class="empty"><?=empty_state('暂无订单','退款挂在订单上；有已支付订单后才会出现可退记录。','去看订单','/xmp/orders')?></td></tr><?php endif; ?>
+          <?php if (empty($orders)): ?><tr><td colspan="8" class="empty"><?=empty_state('暂无订单','退款挂在订单上；有已支付订单后才会出现可退记录。','去看订单','/orders')?></td></tr><?php endif; ?>
           <?php foreach ($orders as $o): ?>
           <tr>
             <td class="text-sm text-muted"><?=htmlspecialchars(substr($o['id'],-12))?></td>

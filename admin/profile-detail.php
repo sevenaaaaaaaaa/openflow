@@ -9,9 +9,9 @@ require_login();
 require_perm('settings');
 
 $vid = $_GET['v'] ?? '';
-if ($vid === '') { header('Location: /xmp/cdp?tab=profiles'); exit; }
+if ($vid === '') { header('Location: /cdp?tab=profiles'); exit; }
 $profile = CdpSystem::getProfile($vid);
-if (!$profile) { header('Location: /xmp/cdp?tab=profiles'); exit; }
+if (!$profile) { header('Location: /cdp?tab=profiles'); exit; }
 
 $props = $profile['properties'] ?? [];
 $dict = json_read(DATA_DIR . '/cdp/properties.json');
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_tag'])) {
         CdpSystem::saveProfiles($profiles);
         flash('success', "已打标签：{$tag}");
     }
-    header('Location: /xmp/profile-detail?v=' . urlencode($vid));
+    header('Location: /profile-detail?v=' . urlencode($vid));
     exit;
 }
 
@@ -36,7 +36,7 @@ if (isset($_GET['rm_tag'])) {
     $profiles = CdpSystem::allProfiles();
     unset($profiles[$vid]['tags'][$_GET['rm_tag']]);
     CdpSystem::saveProfiles($profiles);
-    header('Location: /xmp/profile-detail?v=' . urlencode($vid));
+    header('Location: /profile-detail?v=' . urlencode($vid));
     exit;
 }
 
@@ -73,7 +73,7 @@ admin_header('用户画像详情');
           · 生命周期 <span style="color:var(--accent);font-weight:600"><?=$lifecycle['stage'] ?? 'new'?></span>
         </p>
       </div>
-      <div class="v-actions"><a href="/xmp/person?id=<?=urlencode((string)$vid)?>" class="btn btn-p btn-sm">统一用户 →</a><a href="/xmp/cdp?tab=profiles" class="btn btn-s btn-sm">← 返回画像</a></div>
+      <div class="v-actions"><a href="/person?id=<?=urlencode((string)$vid)?>" class="btn btn-p btn-sm">统一用户 →</a><a href="/cdp?tab=profiles" class="btn btn-s btn-sm">← 返回画像</a></div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px" class="p360-grid">

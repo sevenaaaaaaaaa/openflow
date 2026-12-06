@@ -54,7 +54,7 @@ $ok = mainline_ai_validate([
     'headline' => '先处理超期线索',
     'reasoning' => '有 3 条线索跟进超期，直接影响成交。',
     'focus_id' => 'lead:overdue',
-    'plan' => [['step' => '去跟进线索', 'action' => ['type' => 'open', 'label' => '去跟进', 'url' => '/xmp/crm?filter=due']]],
+    'plan' => [['step' => '去跟进线索', 'action' => ['type' => 'open', 'label' => '去跟进', 'url' => '/crm?filter=due']]],
 ], $items);
 check('合法判断通过', is_array($ok) && $ok['headline'] === '先处理超期线索' && count($ok['plan']) === 1);
 
@@ -69,16 +69,16 @@ $r = mainline_ai_validate(['headline' => 'h', 'reasoning' => 'r', 'plan' => [
     ['step' => '恶意', 'action' => ['type' => 'exec_shell', 'cmd' => 'rm -rf /']],
     ['step' => '外链', 'action' => ['type' => 'open', 'label' => '走', 'url' => 'https://evil.com/x']],
     ['step' => '协议', 'action' => ['type' => 'open', 'label' => '走', 'url' => 'javascript:alert(1)']],
-    ['step' => '站内', 'action' => ['type' => 'open', 'label' => '去CRM', 'url' => '/xmp/crm?filter=due']],
+    ['step' => '站内', 'action' => ['type' => 'open', 'label' => '去CRM', 'url' => '/crm?filter=due']],
     ['step' => '多出来的一步', 'action' => ['type' => 'open', 'label' => 'x', 'url' => 'ftp://evil']],
 ]], $items);
-check('未知动作/外链/协议被剔除，仅留站内', count($r['plan']) === 1 && $r['plan'][0]['url'] === '/xmp/crm?filter=due');
+check('未知动作/外链/协议被剔除，仅留站内', count($r['plan']) === 1 && $r['plan'][0]['url'] === '/crm?filter=due');
 $r3 = mainline_ai_validate(['headline' => 'h', 'reasoning' => 'r', 'plan' => [
-    ['step' => 'a', 'action' => ['type' => 'open', 'label' => 'a', 'url' => '/xmp/a']],
-    ['step' => 'b', 'action' => ['type' => 'open', 'label' => 'b', 'url' => '/xmp/b']],
-    ['step' => 'c', 'action' => ['type' => 'open', 'label' => 'c', 'url' => '/xmp/c']],
-    ['step' => 'd', 'action' => ['type' => 'open', 'label' => 'd', 'url' => '/xmp/d']],
-    ['step' => 'e', 'action' => ['type' => 'open', 'label' => 'e', 'url' => '/xmp/e']],
+    ['step' => 'a', 'action' => ['type' => 'open', 'label' => 'a', 'url' => '/a']],
+    ['step' => 'b', 'action' => ['type' => 'open', 'label' => 'b', 'url' => '/b']],
+    ['step' => 'c', 'action' => ['type' => 'open', 'label' => 'c', 'url' => '/c']],
+    ['step' => 'd', 'action' => ['type' => 'open', 'label' => 'd', 'url' => '/d']],
+    ['step' => 'e', 'action' => ['type' => 'open', 'label' => 'e', 'url' => '/e']],
 ]], $items);
 check('合法计划最多保留 3 步', count($r3['plan']) === 3);
 
@@ -97,7 +97,7 @@ $r = mainline_ai_validate(['headline' => 'h', 'reasoning' => 'r', 'plan' => [
 check('非法 Flow 被剔除、合法 Flow 保留', count($r['plan']) === 1 && $r['plan'][0]['flow']['trigger'] === 'member_register');
 
 // 回执日志
-mainline_ai_log('open', '去跟进线索', ['url' => '/xmp/crm'], true);
+mainline_ai_log('open', '去跟进线索', ['url' => '/crm'], true);
 mainline_ai_log('create_flow', '创建欢迎流程', ['flow_id' => 'f1'], true);
 $rc = mainline_ai_receipts(5);
 check('回执按时间倒序', count($rc) === 2 && $rc[0]['label'] === '创建欢迎流程');

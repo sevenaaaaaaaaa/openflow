@@ -66,7 +66,7 @@ admin_header('客服消息');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> 客服消息 & 模板消息</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="wechat-send.php" class="btn btn-ghost btn-sm">群发</a>
+        <a href="/wechat-send" class="btn btn-ghost btn-sm">群发</a>
       </div>
     </div>
     <p class="sub">48 小时客服消息窗口私信 · 模板消息（订单/通知/提醒）</p>

@@ -68,7 +68,7 @@ if (isset($_GET['delete'])) {
     }
     json_write($damFile, $dam);
     flash('success', '资产已删除');
-    header('Location: /xmp/dam?type=' . $type);
+    header('Location: /dam?type=' . $type);
     exit;
 }
 

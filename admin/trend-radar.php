@@ -18,7 +18,7 @@ admin_header('热点雷达');
   <div class="main">
     <div class="v-head">
       <div><h1>热点雷达</h1><p class="v-sub">Hacker News / GitHub / RSS 多源抓取 → 去重 → AI 聚类成热点话题并给热度 → 一键转成 GEO 选题，进入内容链路。</p></div>
-      <div class="v-actions"><span class="note mono" style="margin:0" id="trMsg"></span><button class="btn btn-p btn-sm" id="trRun" onclick="trRun()">▶ 立即扫描</button><a class="btn btn-s btn-sm" href="/xmp/geo">GEO 选题库</a></div>
+      <div class="v-actions"><span class="note mono" style="margin:0" id="trMsg"></span><button class="btn btn-p btn-sm" id="trRun" onclick="trRun()">▶ 立即扫描</button><a class="btn btn-s btn-sm" href="/geo">GEO 选题库</a></div>
     </div>
 
     <div class="card" style="margin-bottom:16px">

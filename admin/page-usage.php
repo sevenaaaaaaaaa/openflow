@@ -49,7 +49,7 @@ if (!defined('OF_EMBED')) admin_header('后台使用分析');
   <form method="get" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:0">
     <span class="lab">统计区间</span>
     <?php foreach ([7 => '近 7 天', 30 => '近 30 天', 90 => '近 90 天'] as $d => $label): ?>
-      <a class="btn btn-sm <?= $days === $d ? 'btn-primary' : '' ?>" href="/xmp/audit-log?sub=usage&amp;days=<?= $d ?>"><?= $label ?></a>
+      <a class="btn btn-sm <?= $days === $d ? 'btn-primary' : '' ?>" href="/audit-log?sub=usage&amp;days=<?= $d ?>"><?= $label ?></a>
     <?php endforeach; ?>
   </form>
 </div>
@@ -63,7 +63,7 @@ if (!defined('OF_EMBED')) admin_header('后台使用分析');
               ? '埋点已开启，但这段时间还没有记录到后台页面打开。正常使用几天后，这里会显示真实的页面使用分布。'
               : '埋点当前是关闭状态，所以没有数据。在下方打开它，之后的访问才会被记录。',
             '先去看审计日志（写操作留痕）',
-            '/xmp/audit-log') ?>
+            '/audit-log') ?>
     </div>
   </div>
 <?php else: ?>
@@ -109,7 +109,7 @@ if (!defined('OF_EMBED')) admin_header('后台使用分析');
         <thead><tr><th>页面</th><th>地址</th></tr></thead>
         <tbody>
         <?php if ($never === []): ?>
-          <tr><td colspan="2" class="empty"><?= empty_state('每个页面都被打开过', '在这个区间里没有完全没人用的后台页；可以换更短的区间再看。', '换成近 7 天再看', '/xmp/audit-log?sub=usage&days=7') ?></td></tr>
+          <tr><td colspan="2" class="empty"><?= empty_state('每个页面都被打开过', '在这个区间里没有完全没人用的后台页；可以换更短的区间再看。', '换成近 7 天再看', '/audit-log?sub=usage&days=7') ?></td></tr>
         <?php else: foreach (array_slice($never, 0, 80) as $row): ?>
           <tr>
             <td style="font-size:13px"><?= htmlspecialchars($row['page']) ?></td>

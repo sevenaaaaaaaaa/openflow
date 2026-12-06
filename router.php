@@ -50,11 +50,11 @@ $rules = [
     '~^/p/(.+)$~'                        => 'p.php',
     '~^/r/(.+)$~'                        => 'r.php',
 
+    // 后台无前缀特殊入口（冲突页映射为 /manage-*，与 .htaccess 保持一致）
     '~^/login/?$~'                       => 'admin/login.php',
-    '~^/xmp/?$~'                         => 'admin/index.php',
-    '~^/xmp/plugin/([a-z0-9-]+)/?$~'     => 'admin/plugin-page.php?plugin=$1',
-    '~^/xmp/([a-z0-9-]+)/?$~'            => 'admin/$1.php',
-    '~^/xmp/(.+)$~'                      => 'admin/$1',
+    '~^/console/?$~'                     => 'admin/index.php',
+    '~^/plugin-admin/([a-z0-9-]+)/?$~'   => 'admin/plugin-page.php?plugin=$1',
+    '~^/manage-(authors|consultation|courses|developers|events|live|marketplace|messages|navigation|nps|plugins|qr|reviews|scripts|survey|topics)/?$~' => 'admin/$1.php',
 
     // 主站美化 URL（必须在「已存在文件放行」之前——/docs 与真实 docs/ 目录同名）
     '~^/docs/?$~'                        => 'docs.php',
@@ -157,13 +157,37 @@ if ($target === null) {
         '~^/activate/?$~'       => 'activate.php',
         '~^/shop/?$~'           => 'shop.php',
         '~^/pay/?$~'            => 'pay.php',
-        // 单段 slug 兜底：Landing 聚合页（.htaccess 最后一条）
-        '~^/([a-z0-9][a-z0-9-]*)/?$~' => 'landing.php?slug=$1',
     ];
     foreach ($late as $pat => $tpl) {
         if (preg_match($pat, $path, $m)) {
             $target = preg_replace_callback('/\$(\d)/', fn($g) => $m[(int)$g[1]] ?? '', $tpl);
             break;
+        }
+    }
+    // 兼容旧 /xmp/* 301 跳转到无前缀新地址
+    if ($target === null && preg_match('~^/xmp(?:/(.*))?$~', $path, $xm)) {
+        $sub = trim((string)($xm[1] ?? ''), '/');
+        $qs = (string)($_SERVER['QUERY_STRING'] ?? '');
+        $to = '/console';
+        if (preg_match('~^plugin/([a-z0-9-]+)$~i', $sub, $pm)) {
+            $to = '/plugin-admin/' . $pm[1];
+        } elseif ($sub !== '') {
+            require_once $root . '/lib/AdminInventory.php';
+            $to = admin_route_for($sub);
+        }
+        if ($qs !== '') $to .= (str_contains($to, '?') ? '&' : '?') . $qs;
+        header('Location: ' . $to, true, 301);
+        return true;
+    }
+    // 无前缀后台页（位于全部前台规则与真实文件放行之后、Landing 兜底之前）
+    if ($target === null && preg_match('~^/([a-z0-9][a-z0-9-]*)/?$~', $path, $am)) {
+        $cand = $am[1];
+        $excluded = ['config','index','login','articles','authors','consultation','courses','developers','downloads','events','live','marketplace','messages','navigation','nps','plugins','podcasts','qr','reviews','scripts','survey','topics'];
+        if (!in_array($cand, $excluded, true) && is_file($root . '/admin/' . $cand . '.php')) {
+            $target = 'admin/' . $cand . '.php';
+        } else {
+            // 单段 slug 兜底：Landing 聚合页（.htaccess 最后一条）
+            $target = 'landing.php?slug=' . $cand;
         }
     }
 }
@@ -195,4 +219,5 @@ if (!is_file($root . '/' . $file)) {
 }
 
 chdir($root);
+$_SERVER['SCRIPT_FILENAME'] = $root . '/' . $file;
 require $root . '/' . $file;

@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create'])) {
         ];
         nps_save_projects($projects);
         flash('success', 'NPS 项目已创建');
-        header('Location: /xmp/nps?project=' . end($projects)['id']);
+        header('Location: /manage-nps?project=' . end($projects)['id']);
         exit;
     }
 }
@@ -43,7 +43,7 @@ if (isset($_GET['delete'])) {
     nps_save_projects($projects);
     @unlink(nps_responses_dir() . '/' . $delId . '.json');
     flash('success', 'NPS 项目已删除');
-    header('Location: /xmp/nps');
+    header('Location: /manage-nps');
     exit;
 }
 
@@ -52,7 +52,7 @@ if (isset($_GET['toggle'])) {
     foreach ($projects as &$p) if ($p['id'] === $_GET['toggle']) $p['status'] = ($p['status'] ?? '') === 'active' ? 'closed' : 'active';
     unset($p);
     nps_save_projects($projects);
-    header('Location: /xmp/nps');
+    header('Location: /manage-nps');
     exit;
 }
 
@@ -94,10 +94,10 @@ admin_header('NPS 调研系统');
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 
     <div class="flex gap-3 mb-4" style="flex-wrap:wrap">
-      <a href="nps.php" class="btn btn-ghost" onclick="showCreateBox()">➕ 新建 NPS 项目</a>
+      <a href="/manage-nps" class="btn btn-ghost" onclick="showCreateBox()">➕ 新建 NPS 项目</a>
       <?php if ($current): ?>
-      <a href="../nps.php?id=<?=urlencode($current['id'])?>" class="btn btn-ghost" target="_blank" style="margin-left:auto">✍️ 打开填写页</a>
-      <a href="nps.php?toggle=<?=urlencode($current['id'])?>" class="btn btn-ghost"><?=($current['status'] ?? '') === 'active' ? '⏸ 关闭' : '▶ 开启'?></a>
+      <a href="/nps.php?id=<?=urlencode($current['id'])?>" class="btn btn-ghost" target="_blank" style="margin-left:auto">✍️ 打开填写页</a>
+      <a href="/manage-nps?toggle=<?=urlencode($current['id'])?>" class="btn btn-ghost"><?=($current['status'] ?? '') === 'active' ? '⏸ 关闭' : '▶ 开启'?></a>
       <?php endif; ?>
     </div>
 
@@ -122,7 +122,7 @@ admin_header('NPS 调研系统');
       <?php foreach ($projects as $p):
         $pStats = nps_compute(nps_get_responses($p['id']));
       ?>
-      <a href="nps.php?project=<?=urlencode($p['id'])?>" class="btn btn-sm <?=$p['id']===$currentId?'btn-primary':'btn-ghost'?>">
+      <a href="/manage-nps?project=<?=urlencode($p['id'])?>" class="btn btn-sm <?=$p['id']===$currentId?'btn-primary':'btn-ghost'?>">
         <?=htmlspecialchars($p['title'])?>
         <?php if ($pStats['nps'] !== null): ?><span style="opacity:.8"> · <?=$pStats['nps']?></span><?php endif; ?>
       </a>

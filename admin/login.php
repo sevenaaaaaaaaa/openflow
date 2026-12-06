@@ -3,7 +3,7 @@ require_once __DIR__ . '/config.php';
 
 if (is_logged_in()) {
     $ob = json_read(DATA_DIR . '/onboarding.json');
-    header("Location: " . (empty($ob['completed']) ? "/xmp/onboarding" : "/xmp/workspace"));
+    header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
     exit;
 }
 
@@ -47,7 +47,7 @@ $finishLogin = function (array $users, string $username) use (&$rateData, $ip, $
     audit('登录成功', 'auth', ['user' => $username, 'two_factor' => !empty($users[$username]['totp_secret'])]);
     session_write_close();
     $ob = json_read(DATA_DIR . '/onboarding.json');
-    header("Location: " . (empty($ob['completed']) ? "/xmp/onboarding" : "/xmp/workspace"));
+    header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
     exit;
 };
 
@@ -191,7 +191,7 @@ admin_header('登录');
         </div>
       </details>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">验证并登录</button>
-      <a href="/xmp/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
+      <a href="/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
     </form>
     <?php elseif (isset($_GET['forgot']) || isset($resetMsg)): ?>
     <!-- 忘记密码：用户名 + 绑定邮箱双因子核验 -->
@@ -209,7 +209,7 @@ admin_header('登录');
         <input type="email" name="email" class="inp" placeholder="账号资料里设置的邮箱" required autocomplete="email">
       </div>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">发送重置邮件</button>
-      <a href="/xmp/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
+      <a href="/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
     </form>
     <?php else: ?>
     <form method="post">
@@ -227,7 +227,7 @@ admin_header('登录');
         <input type="text" name="captcha" class="inp" placeholder="输入计算结果" required inputmode="numeric" autocomplete="off">
       </div>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">登录</button>
-      <a href="/xmp/login?forgot=1" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">忘记密码？</a>
+      <a href="/login?forgot=1" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">忘记密码？</a>
     </form>
     <?php endif; ?>
   </div>

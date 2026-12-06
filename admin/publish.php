@@ -94,9 +94,9 @@ admin_header('内容分发');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> 内容分发</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="content-calendar.php" class="btn btn-ghost btn-sm">内容日历</a>
+        <a href="/content-calendar" class="btn btn-ghost btn-sm">内容日历</a>
         <?php if (CloudflareApi::configured()): ?>
-        <a href="../admin/cloudflare.php?purge=1&csrf_token=<?=csrf_token()?>" class="btn btn-ghost btn-sm" data-confirm="发布后清理 Cloudflare 缓存？">☁️ 清缓存</a>
+        <a href="/cloudflare?purge=1&csrf_token=<?=csrf_token()?>" class="btn btn-ghost btn-sm" data-confirm="发布后清理 Cloudflare 缓存？">☁️ 清缓存</a>
         <?php endif; ?>
       </div>
     </div>

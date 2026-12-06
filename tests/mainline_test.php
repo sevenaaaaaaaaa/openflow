@@ -12,7 +12,7 @@ $tmp = sys_get_temp_dir() . '/of-mainline-' . getmypid();
 putenv('OF_DATA_DIR=' . $tmp);
 putenv('OF_UPLOAD_DIR=' . $tmp . '/uploads');
 $_SERVER['HTTP_HOST'] = 'localhost';
-$_SERVER['REQUEST_URI'] = '/xmp/today';
+$_SERVER['REQUEST_URI'] = '/today';
 
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/Mainline.php';

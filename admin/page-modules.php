@@ -123,7 +123,7 @@ admin_header('落地页模块');
             </td>
             <td><span class="badge badge-gray"><?=$usageCount?> 页</span></td>
             <td>
-              <a href="page-builder.php?module=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">➕ 应用到页面</a>
+              <a href="/page-builder?module=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">➕ 应用到页面</a>
               <a href="?edit=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">✏️</a>
               <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteModule('<?=htmlspecialchars($m['id'])?>')">🗑</button>
             </td>

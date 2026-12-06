@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     $message = '开发者状态已更新';
-    header('Location: /xmp/developers');
+    header('Location: /manage-developers');
     exit;
 }
 

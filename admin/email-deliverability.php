@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $em = (string)($_POST['email'] ?? '');
     if ($act === 'unsuppress' && $em !== '') email_unsuppress($em);
     elseif ($act === 'suppress' && $em !== '') email_suppress($em, 'manual');
-    header('Location: /xmp/email-deliverability');
+    header('Location: /email-deliverability');
     exit;
 }
 
@@ -31,7 +31,7 @@ admin_header('邮件送达率');
   <div class="main">
     <div class="v-head">
       <div><h1>邮件送达率</h1><p class="v-sub">发件域认证自检 · 抑制名单（硬退信/投诉永久不发） · 退信投诉率 · 邮件收入归因。对标专业 ESP 的送达与合规。</p></div>
-      <div class="v-actions"><a class="btn btn-s btn-sm" href="/xmp/email">← 邮件营销</a></div>
+      <div class="v-actions"><a class="btn btn-s btn-sm" href="/email">← 邮件营销</a></div>
     </div>
 
     <div class="kpi-grid">

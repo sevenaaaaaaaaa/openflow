@@ -51,7 +51,7 @@ if (isset($_GET['delete'])) {
     $events = array_values(array_filter($events, fn($e) => $e['id'] !== $_GET['delete']));
     json_write($eventsFile, $events);
     flash('success', '活动已删除');
-    header('Location: /xmp/events');
+    header('Location: /manage-events');
     exit;
 }
 
@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['import_csv'])) {
     } else {
         flash('error', '请上传 CSV 文件');
     }
-    header('Location: /xmp/events');
+    header('Location: /manage-events');
     exit;
 }
 
@@ -202,7 +202,7 @@ admin_header('活动管理');
       <div><h1>报名名单：<?=htmlspecialchars($regEvent['title'] ?? '')?></h1><p class="v-sub"><?=$regStats['total']?> 人报名 · 通过 <?=$regStats['approved']?> · 待审 <?=$regStats['pending']?> · 已签到 <?=$regStats['checked_in']?>（出勤率 <?=$regStats['checkin_rate']?>%） · 名额 <?=($regEvent['capacity'] ?? 0) > 0 ? $regEvent['capacity'] : '不限'?></p></div>
       <div class="v-actions">
         <a href="?regs=<?=urlencode($regEventId)?>&export_regs=1" class="btn btn-s btn-sm">⬇ 导出名单</a>
-        <a href="events.php" class="btn btn-ghost btn-sm">← 返回</a>
+        <a href="/manage-events" class="btn btn-ghost btn-sm">← 返回</a>
       </div>
     </div>
     <?php if (!empty($regStats['by_ticket'])): ?><div class="note" style="margin-bottom:10px">票种分布：<?php foreach ($regStats['by_ticket'] as $tn => $c) echo htmlspecialchars($tn . ' ' . $c . ' 人  '); ?></div><?php endif; ?>
@@ -283,7 +283,7 @@ admin_header('活动管理');
             <td class="text-sm text-muted"><?=htmlspecialchars($e['location'] ?? '')?></td>
             <td><?=count($e['speakers'] ?? [])?> 位</td>
             <td><span class="badge <?=($e['status']??'draft')==='published'?'badge-green':'badge-yellow'?>"><?=$e['status']??'draft'?></span></td>
-            <td><a href="?regs=<?=urlencode($e['id'])?>" class="btn btn-s btn-sm">📋 报名</a><a href="?edit=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="../content-preview.php?type=event&id=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a><a href="?delete=<?=urlencode($e['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a></td>
+            <td><a href="?regs=<?=urlencode($e['id'])?>" class="btn btn-s btn-sm">📋 报名</a><a href="?edit=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="/content-preview.php?type=event&id=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a><a href="?delete=<?=urlencode($e['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除?">删除</a></td>
           </tr>
           <?php endforeach; ?>
         </tbody>
@@ -381,7 +381,7 @@ admin_header('活动管理');
         </div>
 
         <button type="submit" class="btn btn-primary">保存活动</button>
-        <a href="events.php" class="btn btn-ghost">取消</a>
+        <a href="/manage-events" class="btn btn-ghost">取消</a>
       </form>
     </div>
     <?php endif; ?>

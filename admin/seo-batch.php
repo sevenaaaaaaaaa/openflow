@@ -139,7 +139,7 @@ if (!defined('OF_EMBED')) admin_header('批量 SEO 策略');
           <?php foreach ($auditWorst as $it): ?>
           <tr>
             <td><span class="badge <?=['A'=>'badge-green','B'=>'badge-green','C'=>'badge-yellow','D'=>'badge-red'][$it['grade']] ?? 'badge-gray'?>"><?=$it['score']?></span></td>
-            <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="/xmp/article-edit?id=<?=urlencode($it['id'])?>"><?=htmlspecialchars($it['title'] ?: $it['id'])?></a></td>
+            <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="/article-edit?id=<?=urlencode($it['id'])?>"><?=htmlspecialchars($it['title'] ?: $it['id'])?></a></td>
             <td class="text-sm text-muted"><?php foreach (array_slice($it['issues'], 0, 3) as $iss) echo htmlspecialchars($iss['label'] . '（' . $iss['hint'] . '）') . '　'; ?></td>
           </tr>
           <?php endforeach; ?>

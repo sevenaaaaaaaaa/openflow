@@ -20,7 +20,7 @@ admin_header('批量导入');
   <div class="main">
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0">批量导入文章</h1>
-      <a href="articles.php" class="btn btn-ghost ml-auto">← 返回列表</a>
+      <a href="/content-hub?tab=articles" class="btn btn-ghost ml-auto">← 返回列表</a>
     </div>
 
     <div class="card">

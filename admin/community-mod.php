@@ -19,7 +19,7 @@ if (isset($_GET['toggle_post'])) {
     unset($p);
     json_write($postsFile, $posts);
     flash('success', '帖子状态已更新');
-    header('Location: /xmp/community-mod');
+    header('Location: /community-mod');
     exit;
 }
 // 删除帖子
@@ -29,7 +29,7 @@ if (isset($_GET['delete_post'])) {
     json_write($postsFile, $posts);
     json_write($commentsFile, $comments);
     flash('success', '帖子已删除（含评论）');
-    header('Location: /xmp/community-mod');
+    header('Location: /community-mod');
     exit;
 }
 // 删除评论
@@ -37,7 +37,7 @@ if (isset($_GET['delete_comment'])) {
     $comments = array_values(array_filter($comments, fn($c) => $c['id'] !== $_GET['delete_comment']));
     json_write($commentsFile, $comments);
     flash('success', '评论已删除');
-    header('Location: /xmp/community-mod?tab=comments');
+    header('Location: /community-mod?tab=comments');
     exit;
 }
 // 保存话题
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_topics'])) {
     }
     json_write($topicsFile, $topics);
     flash('success', '话题已保存');
-    header('Location: /xmp/community-mod?tab=topics');
+    header('Location: /community-mod?tab=topics');
     exit;
 }
 
@@ -72,9 +72,9 @@ admin_header('社区管理');
     <p class="sub">管理话题、帖子与评论 · 前台展示于 /community.php</p>
 
     <div class="flex gap-2 mb-4">
-      <a href="community-mod.php?tab=posts" class="btn btn-sm <?=$tab==='posts'?'btn-primary':'btn-ghost'?>">📝 帖子 (<?=count($posts)?>)</a>
-      <a href="community-mod.php?tab=comments" class="btn btn-sm <?=$tab==='comments'?'btn-primary':'btn-ghost'?>">💬 评论 (<?=count($comments)?>)</a>
-      <a href="community-mod.php?tab=topics" class="btn btn-sm <?=$tab==='topics'?'btn-primary':'btn-ghost'?>">🗂️ 话题 (<?=count($topics)?>)</a>
+      <a href="/community-mod?tab=posts" class="btn btn-sm <?=$tab==='posts'?'btn-primary':'btn-ghost'?>">📝 帖子 (<?=count($posts)?>)</a>
+      <a href="/community-mod?tab=comments" class="btn btn-sm <?=$tab==='comments'?'btn-primary':'btn-ghost'?>">💬 评论 (<?=count($comments)?>)</a>
+      <a href="/community-mod?tab=topics" class="btn btn-sm <?=$tab==='topics'?'btn-primary':'btn-ghost'?>">🗂️ 话题 (<?=count($topics)?>)</a>
     </div>
 
     <?php if ($tab === 'posts'): ?>
@@ -82,7 +82,7 @@ admin_header('社区管理');
       <table>
         <thead><tr><th>标题</th><th>作者</th><th>话题</th><th>投票</th><th>评论</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($posts)): ?><tr><td colspan="7" class="empty"><?=empty_state('暂无帖子', '帖子来自社区；也可以先去社区配置里开启发帖。', '去社区配置', '/xmp/community-config')?></td></tr><?php endif; ?>
+          <?php if (empty($posts)): ?><tr><td colspan="7" class="empty"><?=empty_state('暂无帖子', '帖子来自社区；也可以先去社区配置里开启发帖。', '去社区配置', '/community-config')?></td></tr><?php endif; ?>
           <?php foreach ($posts as $p): ?>
           <tr>
             <td style="max-width:220px"><strong><?=htmlspecialchars($p['title'])?></strong></td>
@@ -92,7 +92,7 @@ admin_header('社区管理');
             <td><?=$p['comments']??0?></td>
             <td><span class="badge <?=($p['status']??'published')==='published'?'badge-green':'badge-gray'?>"><?=$p['status']??'published'?></span></td>
             <td style="white-space:nowrap">
-              <a href="../community-post.php?id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
+              <a href="/community-post.php?id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
               <a href="?toggle_post=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm"><?=($p['status']??'published')==='published'?'隐藏':'显示'?></a>
               <a href="?delete_post=<?=urlencode($p['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该帖及评论?">删除</a>
             </td>
@@ -106,7 +106,7 @@ admin_header('社区管理');
       <table>
         <thead><tr><th>评论</th><th>作者</th><th>时间</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($comments)): ?><tr><td colspan="4" class="empty"><?=empty_state('暂无评论', '评论来自社区帖子与文章。', '看文章列表', '/xmp/content-hub?tab=articles')?></td></tr><?php endif; ?>
+          <?php if (empty($comments)): ?><tr><td colspan="4" class="empty"><?=empty_state('暂无评论', '评论来自社区帖子与文章。', '看文章列表', '/content-hub?tab=articles')?></td></tr><?php endif; ?>
           <?php foreach (array_slice($comments, 0, 50) as $c): ?>
           <tr>
             <td style="max-width:400px"><?=htmlspecialchars($c['content'])?></td>

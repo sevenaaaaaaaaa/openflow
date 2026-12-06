@@ -32,12 +32,13 @@ json_write(DATA_DIR . '/roles.json', ['__audit_all' => ['label' => '审计全权
 $_SESSION = ['admin_login' => true, 'admin_role' => '__audit_all', 'admin_user' => 'audit'];
 
 // ── 1. 导航结构：areas → groups → items(±subs) ──
+require_once $ROOT . '/lib/AdminInventory.php';
 $navPaths = [];      // path => ['label'=>, 'depth'=>1|2, 'area'=>]
 foreach (admin_nav_build(true) as $area) {
     foreach ((array) ($area['groups'] ?? []) as $group) {
         foreach ((array) ($group['items'] ?? []) as $item) {
             $id = (string) ($item['id'] ?? '');
-            $href = (string) ($item['href'] ?? ($id !== '' ? '/xmp/' . $id : ''));
+            $href = (string) ($item['href'] ?? ($id !== '' ? admin_route_for($id) : ''));
             $path = (string) parse_url($href, PHP_URL_PATH);
             if ($path !== '' && !isset($navPaths[$path])) {
                 $navPaths[$path] = ['label' => (string) ($item['label'] ?? $id), 'depth' => 1, 'area' => (string) ($area['label'] ?? '')];
@@ -45,7 +46,7 @@ foreach (admin_nav_build(true) as $area) {
             foreach ((array) ($item['subs'] ?? []) as $sub) {
                 $sid = (string) ($sub['id'] ?? '');
                 if ($sid === '') continue;
-                $sp = '/xmp/' . $sid;
+                $sp = (string) parse_url((string) ($sub['href'] ?? admin_route_for($sid)), PHP_URL_PATH);
                 if (!isset($navPaths[$sp])) {
                     $navPaths[$sp] = ['label' => (string) ($sub['label'] ?? $sid), 'depth' => 2, 'area' => (string) ($area['label'] ?? '')];
                 }
@@ -57,7 +58,6 @@ foreach (admin_nav_build(true) as $area) {
 // 后台页 → 期望路径：口径来自 lib/AdminInventory.php（单一来源）
 // 301 别名（.htaccess）与被 include 的片段都不算"真实页面"——
 // 否则"⌘K 覆盖率"会因为别名而被虚高/虚低，指标就没意义了。
-require_once $ROOT . '/lib/AdminInventory.php';
 $inv = admin_page_inventory($ROOT);
 $pages = $inv['pages'];
 $aliases = $inv['alias_301'];
@@ -80,7 +80,7 @@ foreach (array_merge(glob($ROOT . '/admin/*.php') ?: [], glob($ROOT . '/includes
     $haystack .= "\n" . (string) @file_get_contents($f);
 }
 // 默认落地页
-$landing = ['/xmp/dashboard', '/xmp/today'];
+$landing = ['/dashboard', '/today', '/console'];
 
 $entry = [];   // page => [sources]
 foreach ($pages as $base => $path) {
@@ -218,7 +218,7 @@ $report = [
         'empty_primary_ranked' => (static function () use ($emptyPrimary, $haystack, $ROOT): array {
             $rows = [];
             foreach ($emptyPrimary as $b) {
-                $path = '/xmp/' . $b;
+                $path = admin_route_for($b);
                 $own = (string) @file_get_contents($ROOT . '/admin/' . $b . '.php');
                 $hay = $own !== '' ? str_replace($own, '', $haystack) : $haystack;
                 $rows[] = ['page' => $b, 'refs' => (int) preg_match_all('#' . preg_quote($path, '#') . '(?![-a-z0-9])#', $hay)];
@@ -229,7 +229,7 @@ $report = [
         'empty_without_action_ranked' => (static function () use ($emptyNoAction, $haystack, $ROOT): array {
             $rows = [];
             foreach ($emptyNoAction as $b) {
-                $path = '/xmp/' . $b;
+                $path = admin_route_for($b);
                 $own = (string) @file_get_contents($ROOT . '/admin/' . $b . '.php');
                 $hay = $own !== '' ? str_replace($own, '', $haystack) : $haystack;
                 $n = preg_match_all('#' . preg_quote($path, '#') . '(?![-a-z0-9])#', $hay);

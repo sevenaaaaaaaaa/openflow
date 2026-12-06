@@ -6,12 +6,12 @@
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/MatrixTicket.php';
 
-if (!is_logged_in()) { header('Location: /xmp/login'); exit; }
+if (!is_logged_in()) { header('Location: /login'); exit; }
 if (!has_perm('settings')) { http_response_code(403); exit('需要 settings 权限'); }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); exit; }
 
 $action = (string)($_POST['action'] ?? '');
-$back = '/xmp/matrix';
+$back = '/matrix';
 if ($action === 'issue') {
     $clientId = preg_replace('/[^a-z0-9-]/i', '', (string)($_POST['client_id'] ?? ''));
     $redirect = trim((string)($_POST['redirect_base'] ?? ''));

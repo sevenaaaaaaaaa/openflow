@@ -24,17 +24,14 @@ function ok(bool $c, string $n, string $d = ''): void
 
 echo "URL 别名契约\n";
 
-$aliases = [];
-if (preg_match_all('#^RewriteRule\s+\^xmp/([a-z0-9-]+)/\?\$\s+(\S+)\s+\[R=301#mi', $ht, $m, PREG_SET_ORDER)) {
-    foreach ($m as $x) $aliases[(string) $x[1]] = (string) $x[2];
-}
+require_once $ROOT . '/lib/AdminInventory.php';
+$aliases = admin_page_inventory($ROOT)['alias_301'];
 ok(count($aliases) >= 15, '解析出别名规则（≥15 个）', (string) count($aliases));
 
 /* 1. 目标不是别名本身（不许链式） */
 $chained = [];
 foreach ($aliases as $from => $to) {
-    $toPath = (string) parse_url($to, PHP_URL_PATH);
-    $toBase = ltrim(substr($toPath, 5), '/');          // 去掉 /xmp/
+    $toBase = admin_slug_from_route($to);
     if (isset($aliases[$toBase])) $chained[] = "{$from} → {$to}";
 }
 ok($chained === [], '不存在链式跳转（别名 → 别名）', implode('；', $chained));
@@ -42,8 +39,7 @@ ok($chained === [], '不存在链式跳转（别名 → 别名）', implode('；
 /* 2. 目标页真实存在 */
 $missing = [];
 foreach ($aliases as $from => $to) {
-    $toPath = (string) parse_url($to, PHP_URL_PATH);
-    $toBase = ltrim(substr($toPath, 5), '/');
+    $toBase = admin_slug_from_route($to);
     if ($toBase === '') { $missing[] = "{$from} → {$to}"; continue; }
     if (!is_file($ROOT . '/admin/' . $toBase . '.php')) $missing[] = "{$from} → {$to}";
 }
@@ -64,7 +60,7 @@ ok($offenders === [], '代码里没有指向别名地址的链接', implode('；
 
 /* 4. 别名页不应进入命令面板索引（否则用户会点到会跳走的地址） */
 $lib = (string) file_get_contents($ROOT . '/lib/CommandPalette.php');
-ok(str_contains($lib, 'R=301') || str_contains($lib, 'aliases'), '面板索引里排除别名的规则仍在（防回归）');
+ok(str_contains($lib, 'alias_301') || str_contains($lib, 'aliases'), '面板索引里排除别名的规则仍在（防回归）');
 
 echo "\n合计：{$pass} 通过，{$fail} 失败\n";
 exit($fail === 0 ? 0 : 1);

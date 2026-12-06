@@ -11,6 +11,10 @@ Allow: /
 # 后台与内部目录
 Disallow: /admin/
 Disallow: /xmp/
+Disallow: /console
+Disallow: /login
+Disallow: /manage-
+Disallow: /plugin-admin/
 Disallow: /api/
 Disallow: /data/
 Disallow: /uploads/

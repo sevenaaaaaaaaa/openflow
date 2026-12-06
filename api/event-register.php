@@ -69,7 +69,7 @@ switch ($action) {
         // 报名成功通知
         try {
             inbox_send($member['id'], '报名成功：' . ($event['title'] ?? ''), "你已成功报名「{$event['title']}」\n票种：{$ticket['name']}\n时间：{$event['start_date']}\n地点：" . ($event['location'] ?? '线上'));
-            notify('event', '活动报名', ($member['name'] ?? '') . ' 报名了活动「' . ($event['title'] ?? '') . '」', '/xmp/events');
+            notify('event', '活动报名', ($member['name'] ?? '') . ' 报名了活动「' . ($event['title'] ?? '') . '」', '/manage-events');
         } catch (Throwable $e) {}
         echo json_encode(['ok'=>true, 'message'=>'报名成功', 'status'=>$reg['status'], 'ticket'=>$ticket['name'], 'checkin_token'=>event_checkin_token($eventId, $reg['id'])], JSON_UNESCAPED_UNICODE);
         break;

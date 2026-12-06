@@ -54,7 +54,7 @@ if (isset($_POST['save_skill'])) {
 if (isset($_POST['del_skill'])) {
     skill_delete((string) $_POST['del_skill']);
     flash('success', '技能已删除');
-    header('Location: /xmp/marketplace');
+    header('Location: /manage-marketplace');
     exit;
 }
 // 复制 skill（基于示例）

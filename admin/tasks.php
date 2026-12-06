@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_task'])) {
         json_write($tasksFile, $tasks);
         notify('任务', '您有新任务：' . $title, ($desc ?: '请尽快处理'), 'tasks.php');
         flash('success', '任务已创建并通知 ' . ($users[$assignee]['name'] ?? $assignee));
-        header('Location: /xmp/tasks');
+        header('Location: /tasks');
         exit;
     }
 }
@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     unset($t);
     json_write($tasksFile, $tasks);
     flash('success', '任务状态已更新');
-    header('Location: /xmp/tasks');
+    header('Location: /tasks');
     exit;
 }
 
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_progress'])) {
     unset($t);
     json_write($tasksFile, $tasks);
     flash('success', '进度已更新');
-    header('Location: /xmp/tasks');
+    header('Location: /tasks');
     exit;
 }
 
@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_comment'])) {
         json_write($tasksFile, $tasks);
         flash('success', '评论已添加');
     }
-    header('Location: /xmp/tasks');
+    header('Location: /tasks');
     exit;
 }
 
@@ -122,7 +122,7 @@ if (isset($_GET['delete'])) {
     $tasks = array_values(array_filter($tasks, fn($t) => $t['id'] !== $_GET['delete']));
     json_write($tasksFile, $tasks);
     flash('success', '任务已删除');
-    header('Location: /xmp/tasks');
+    header('Location: /tasks');
     exit;
 }
 
@@ -180,13 +180,13 @@ admin_header('任务分配');
     <!-- 视图切换 -->
     <div class="flex gap-3 mb-4" style="align-items:center;flex-wrap:wrap">
       <?php if ($myRole === 'admin'): ?>
-      <a href="tasks.php?view=all<?=$filterStatus?'&status='.$filterStatus:''?>" class="btn btn-sm <?=$view==='all'?'btn-primary':'btn-ghost'?>">全部任务</a>
+      <a href="/tasks?view=all<?=$filterStatus?'&status='.$filterStatus:''?>" class="btn btn-sm <?=$view==='all'?'btn-primary':'btn-ghost'?>">全部任务</a>
       <?php endif; ?>
-      <a href="tasks.php?view=mine<?=$filterStatus?'&status='.$filterStatus:''?>" class="btn btn-sm <?=$view==='mine'?'btn-primary':'btn-ghost'?>">我的任务</a>
+      <a href="/tasks?view=mine<?=$filterStatus?'&status='.$filterStatus:''?>" class="btn btn-sm <?=$view==='mine'?'btn-primary':'btn-ghost'?>">我的任务</a>
       <?php foreach ($statusLabels as $sk => $sl): ?>
-      <a href="tasks.php?view=<?=$view?>&status=<?=$sk?>" class="btn btn-sm <?=$filterStatus===$sk?'btn-primary':'btn-ghost'?>"><?=$sl?></a>
+      <a href="/tasks?view=<?=$view?>&status=<?=$sk?>" class="btn btn-sm <?=$filterStatus===$sk?'btn-primary':'btn-ghost'?>"><?=$sl?></a>
       <?php endforeach; ?>
-      <?php if ($filterStatus): ?><a href="tasks.php?view=<?=$view?>" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
+      <?php if ($filterStatus): ?><a href="/tasks?view=<?=$view?>" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
       <span class="text-sm text-muted" style="margin-left:auto">共 <?=count($displayTasks)?> 个任务</span>
     </div>
 
@@ -196,7 +196,7 @@ admin_header('任务分配');
         <thead><tr><th>任务</th><th>负责人</th><th>优先级</th><th>截止</th><th>进度</th><th>操作</th></tr></thead>
         <tbody>
           <?php if (empty($displayTasks)): ?>
-          <tr><td colspan="6" class="empty"><?=empty_state('暂无任务','生产任务把内容排期变成待办；也可以从团队视角统一管理。','去 Teams+ 团队视角','/xmp/today?view=team')?></td></tr>
+          <tr><td colspan="6" class="empty"><?=empty_state('暂无任务','生产任务把内容排期变成待办；也可以从团队视角统一管理。','去 Teams+ 团队视角','/today?view=team')?></td></tr>
           <?php endif; ?>
           <?php foreach ($displayTasks as $t): $progress = (int)($t['progress'] ?? 0); $commentCount = count($t['comments'] ?? []); ?>
           <tr onclick="toggleTaskDetail('<?=htmlspecialchars($t['id'])?>')" style="cursor:pointer">
@@ -234,7 +234,7 @@ admin_header('任务分配');
               </form>
               <?php endif; ?>
               <?php if ($myRole === 'admin'): ?>
-              <a href="tasks.php?delete=<?=urlencode($t['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该任务?">删除</a>
+              <a href="/tasks?delete=<?=urlencode($t['id'])?>" class="btn btn-danger btn-sm" data-confirm="确认删除该任务?">删除</a>
               <?php endif; ?>
             </td>
           </tr>

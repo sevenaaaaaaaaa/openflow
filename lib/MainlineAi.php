@@ -187,14 +187,14 @@ function mainline_ai_execute(array $action): array {
             $r = copilot_create_flow((array)($action['flow'] ?? []));
             if (empty($r['ok'])) { mainline_ai_log($type, $label, ['error' => $r['error'] ?? ''], false, $traceId); return ['ok' => false, 'error' => $r['error'] ?? '创建失败']; }
             mainline_ai_log($type, $label, ['flow_id' => $r['flow_id'], 'name' => $r['flow']['name'] ?? ''], true, $traceId);
-            return ['ok' => true, 'kind' => 'create_flow', 'flow_id' => $r['flow_id'], 'url' => '/xmp/automation'];
+            return ['ok' => true, 'kind' => 'create_flow', 'flow_id' => $r['flow_id'], 'url' => '/automation'];
         }
         if ($type === 'set_goal') {
             require_once __DIR__ . '/GrowthGoal.php';
             $g = (array)($action['goal'] ?? []);
             growth_goal_set(['title' => $g['title'] ?? '增长目标', 'metric' => $g['metric'] ?? 'revenue', 'target' => (float)($g['target'] ?? 0)]);
             mainline_ai_log($type, $label, ['goal' => $g], true, $traceId);
-            return ['ok' => true, 'kind' => 'set_goal', 'url' => '/xmp/brain'];
+            return ['ok' => true, 'kind' => 'set_goal', 'url' => '/brain'];
         }
     } catch (\Throwable $e) {
         mainline_ai_log($type, $label, ['error' => $e->getMessage()], false, $traceId);

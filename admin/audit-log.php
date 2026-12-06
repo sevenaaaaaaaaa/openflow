@@ -8,7 +8,7 @@ require_perm('settings');
 if (isset($_GET['clear']) && $_GET['clear'] === '1') {
     csrf_verify();
     AuditLog::clear();
-    header('Location: /xmp/audit-log?msg=日志已清空');
+    header('Location: /audit-log?msg=日志已清空');
     exit;
 }
 
@@ -109,7 +109,7 @@ if ($__sub === 'self'):
           </tr>
           <?php endforeach; ?>
           <?php if (empty($logs)): ?>
-          <tr><td colspan="6" class="empty"><?=empty_state('暂无操作日志','日志记录谁在什么时候改了什么；有后台操作后自动产生。','去看用户与权限','/xmp/users')?></td></tr>
+          <tr><td colspan="6" class="empty"><?=empty_state('暂无操作日志','日志记录谁在什么时候改了什么；有后台操作后自动产生。','去看用户与权限','/users')?></td></tr>
           <?php endif; ?>
           </tbody>
         </table>

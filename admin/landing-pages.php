@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pages = array_values(array_filter($pages, fn($p) => $p['id'] !== $_POST['delete']));
         save_landing_pages($pages);
         $message = '聚合页已删除';
-        header('Location: /xmp/landing-pages');
+        header('Location: /landing-pages');
         exit;
     }
     $pages = get_landing_pages();
@@ -118,7 +118,7 @@ admin_header('聚合页管理');
       <table>
         <thead><tr><th>标题</th><th>URL</th><th>聚合方式</th><th>匹配文章</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', '用页面构建器建一个', '/xmp/page-builder')?></td></tr><?php endif; ?>
+          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', '用页面构建器建一个', '/page-builder')?></td></tr><?php endif; ?>
           <?php foreach ($pages as $p):
             $matchCount = $aggregateCounts[$p['id']] ?? 0;
             $pmode = $p['aggregate_mode'] ?? 'tag';
@@ -136,7 +136,7 @@ admin_header('聚合页管理');
             </td>
             <td><strong><?=$matchCount?></strong> 篇</td>
             <td><span class="badge <?=($p['status']??'draft')==='published'?'badge-green':'badge-yellow'?>"><?=$p['status']??'draft'?></span></td>
-            <td><a href="?edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="../content-preview.php?type=landing&id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
+            <td><a href="?edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">编辑</a><a href="/content-preview.php?type=landing&id=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm" target="_blank">👁</a>
               <form method="post" style="display:inline" data-confirm="删除落地页「<?=htmlspecialchars($p['title'] ?? '',ENT_QUOTES)?>」？">
                 <?= csrf_field() ?>
                 <button type="submit" name="delete" value="<?=htmlspecialchars($p['id'])?>" class="btn btn-ghost btn-sm" style="color:var(--danger)">删除</button>
@@ -247,7 +247,7 @@ admin_header('聚合页管理');
 
         <div class="flex gap-4">
           <button type="submit" class="btn btn-primary">保存聚合页</button>
-          <a href="landing-pages.php" class="btn btn-ghost">取消</a>
+          <a href="/landing-pages" class="btn btn-ghost">取消</a>
         </div>
       </form>
     </div>

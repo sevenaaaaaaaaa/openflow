@@ -37,7 +37,7 @@ if (isset($_POST['send'])) {
 if (isset($_GET['del'])) {
     inbox_delete($_GET['del']);
     flash('success', '消息已删除');
-    header('Location: /xmp/messages');
+    header('Location: /manage-messages');
     exit;
 }
 

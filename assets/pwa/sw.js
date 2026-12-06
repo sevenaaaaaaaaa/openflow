@@ -60,7 +60,7 @@ self.addEventListener('push', (e) => {
     body: data.body || '',
     icon: '/assets/pwa/icon-192.png',
     badge: '/assets/pwa/icon-192.png',
-    data: data.url || '/xmp/studio',
+    data: data.url || '/studio',
   }));
 });
 
@@ -68,8 +68,8 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) { if (c.url.includes('/xmp/')) return c.focus(); }
-      return clients.openWindow(e.notification.data || '/xmp/studio');
+      for (const c of list) { if (c.url.includes('/console')) return c.focus(); }
+      return clients.openWindow(e.notification.data || '/studio');
     })
   );
 });

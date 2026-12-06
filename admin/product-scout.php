@@ -69,7 +69,7 @@ admin_header('产品发现');
     <div class="card" style="margin-bottom:24px">
       <h2>待审草稿（<?=count($drafts)?>）</h2>
       <?php if (!$drafts): ?>
-      <?=empty_state('还没有发现结果', '产品发现会按种子匹配开源项目与新产品；也可以等每日 cron 自动跑一轮。', '立即运行一次', '/xmp/product-scout?run=1')?>
+      <?=empty_state('还没有发现结果', '产品发现会按种子匹配开源项目与新产品；也可以等每日 cron 自动跑一轮。', '立即运行一次', '/product-scout?run=1')?>
       <?php else: ?>
       <table class="tbl">
         <thead><tr><th>标题</th><th>生成时间</th><th>摘要</th><th>操作</th></tr></thead>
@@ -80,8 +80,8 @@ admin_header('产品发现');
             <td class="nowrap"><?=htmlspecialchars($d['created_at'] ?? '')?></td>
             <td class="hint"><?=htmlspecialchars(mb_substr($d['excerpt'] ?? '', 0, 80))?>…</td>
             <td class="nowrap">
-              <a href="/xmp/article-edit?id=<?=urlencode($d['id'])?>" class="btn btn-sm btn-primary">编辑 / 发布</a>
-              <a href="/xmp/content-hub?tab=articles?delete=<?=urlencode($d['id'])?>" class="btn btn-sm btn-ghost" data-confirm="丢弃这篇草稿？">丢弃</a>
+              <a href="/article-edit?id=<?=urlencode($d['id'])?>" class="btn btn-sm btn-primary">编辑 / 发布</a>
+              <a href="/content-hub?tab=articles?delete=<?=urlencode($d['id'])?>" class="btn btn-sm btn-ghost" data-confirm="丢弃这篇草稿？">丢弃</a>
             </td>
           </tr>
         <?php endforeach; ?>

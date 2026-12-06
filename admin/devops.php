@@ -55,7 +55,7 @@ if (isset($_GET['delete_backup'])) {
     $fp = DATA_DIR . '/backups/' . $f;
     if (file_exists($fp)) unlink($fp);
     $message = '已删除备份：' . $f;
-    header('Location: /xmp/devops');
+    header('Location: /devops');
     exit;
 }
 
@@ -188,7 +188,7 @@ admin_header('运维工具');
         <div style="padding:16px;background:var(--surface-2);border-radius:12px">
           <strong>📊 导出全部数据</strong>
           <p class="text-sm text-muted">导出所有内容为 JSON</p>
-          <a href="export-all.php" class="btn btn-ghost btn-sm" style="margin-top:8px">导出</a>
+          <a href="/export-all" class="btn btn-ghost btn-sm" style="margin-top:8px">导出</a>
         </div>
       </div>
     </div>
@@ -215,12 +215,12 @@ admin_header('运维工具');
         <div style="padding:16px;background:var(--surface-2);border-radius:12px">
           <strong>🧪 测试环境</strong>
           <p class="text-sm text-muted">启用后后台顶部显示测试环境标识</p>
-          <a href="settings.php" class="btn btn-ghost btn-sm" style="margin-top:8px">前往设置</a>
+          <a href="/settings" class="btn btn-ghost btn-sm" style="margin-top:8px">前往设置</a>
         </div>
         <div style="padding:16px;background:var(--surface-2);border-radius:12px">
           <strong>🌐 多语言</strong>
           <p class="text-sm text-muted">配置站点多语言支持</p>
-          <a href="settings.php" class="btn btn-ghost btn-sm" style="margin-top:8px">前往设置</a>
+          <a href="/settings" class="btn btn-ghost btn-sm" style="margin-top:8px">前往设置</a>
         </div>
       </div>
     </div>

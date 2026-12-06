@@ -43,9 +43,8 @@ foreach ($items as $it) {
 $root = dirname(__DIR__);
 
 /* 1. 覆盖：后台页面里绝大多数应可搜到 */
-$ht = (string) file_get_contents($root . '/.htaccess');
-$aliases = [];
-if (preg_match_all('#^RewriteRule\s+\^xmp/([a-z0-9-]+)/\?\$\s+\S+\s+\[R=301#mi', $ht, $am)) foreach ($am[1] as $a) $aliases[(string) $a] = true;
+require_once $root . '/lib/AdminInventory.php';
+$aliases = admin_page_inventory($root)['alias_301'];
 
 $pageCount = 0;
 $covered = 0;
@@ -57,17 +56,17 @@ foreach (glob($root . '/admin/*.php') ?: [] as $f) {
     $src = (string) file_get_contents($f);
     if (!str_contains($src, 'admin_header(')) continue;          // 片段不算页面
     $pageCount++;
-    $path = '/xmp/' . ($b === 'index' ? 'dashboard' : $b);
+    $path = $b === 'index' ? '/dashboard' : admin_route_for($b);
     if (isset($paths[$path])) $covered++; else $missing[] = $b;
 }
 $ratio = $pageCount > 0 ? $covered / $pageCount : 0;
 ok($ratio >= 0.95, '面板覆盖 ≥95% 的后台页面', sprintf('%d/%d = %.0f%%，缺：%s', $covered, $pageCount, $ratio * 100, implode(',', array_slice($missing, 0, 6))));
 
 /* 2. 不索引 301 别名（点进去会跳走）与片段文件 */
-ok(!isset($paths['/xmp/payment-settings']), '不索引 301 别名（payment-settings → shop-settings）');
-ok(!isset($paths['/xmp/tags']), '不索引 301 别名（tags → content-hub）');
-ok(!isset($paths['/xmp/ma-sync-lib']), '不索引被 include 的片段（ma-sync-lib）');
-ok(!isset($paths['/xmp/seo-functions']), '不索引被 include 的工具文件（seo-functions）');
+ok(!isset($paths['/payment-settings']), '不索引 301 别名（payment-settings → shop-settings）');
+ok(!isset($paths['/tags']), '不索引 301 别名（tags → content-hub）');
+ok(!isset($paths['/ma-sync-lib']), '不索引被 include 的片段（ma-sync-lib）');
+ok(!isset($paths['/seo-functions']), '不索引被 include 的工具文件（seo-functions）');
 
 /* 3. 策展项保留（原有手工条目不能丢） */
 $labels = array_map(static fn(array $i): string => (string) ($i['label'] ?? ''), $items);
@@ -99,15 +98,15 @@ foreach ($blindItems as $it) {
     if ($p3 !== '') $blindPaths[$p3] = true;
 }
 ok(count($blindPaths) < count($allPaths), '无权限时会话看到的面板条目更少（权限感知生效）', count($blindPaths) . ' vs ' . count($allPaths));
-ok(!isset($blindPaths['/xmp/users']), '无权限时看不到「权限管理」');
+ok(!isset($blindPaths['/users']), '无权限时看不到「权限管理」');
 $_SESSION['admin_role'] = '__all';
 
 /* 5. 搜索：能搜到深页；策展项同分优先 */
 $r1 = cp_search('系统体检', 5);
-ok(($r1[0]['url'] ?? '') === '/xmp/evolution', '按标题搜到深页（系统体检 → evolution）', json_encode(array_map(static fn($x) => $x['url'] ?? '', array_slice($r1, 0, 3))));
+ok(($r1[0]['url'] ?? '') === '/evolution', '按标题搜到深页（系统体检 → evolution）', json_encode(array_map(static fn($x) => $x['url'] ?? '', array_slice($r1, 0, 3))));
 $r2 = cp_search('重定向', 5);
 $r2urls = array_map(static fn($x) => (string) ($x['url'] ?? ''), $r2);
-ok(in_array('/xmp/seo-center?tab=redirects', $r2urls, true), '中文标题可搜（重定向 → seo-center 的 tab）', json_encode($r2urls));
+ok(in_array('/seo-center?tab=redirects', $r2urls, true), '中文标题可搜（重定向 → seo-center 的 tab）', json_encode($r2urls));
 $r3 = cp_search('observe', 5);
 ok(is_array($r3), '英文/拼音式输入不报错');
 $r4 = cp_search('文章', 12);

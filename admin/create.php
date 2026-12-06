@@ -8,8 +8,8 @@ require_login();
 require_perm('articles');
 
 // 删除历史
-if (isset($_GET['del_script'])) { csrf_verify(); $s = json_read(DATA_DIR . '/scripts.json'); unset($s[$_GET['del_script']]); json_write(DATA_DIR . '/scripts.json', $s); header('Location: /xmp/create?tab=script'); exit; }
-if (isset($_GET['del_deck'])) { csrf_verify(); $d = json_read(DATA_DIR . '/slide-decks.json'); unset($d[$_GET['del_deck']]); json_write(DATA_DIR . '/slide-decks.json', $d); header('Location: /xmp/create?tab=slides'); exit; }
+if (isset($_GET['del_script'])) { csrf_verify(); $s = json_read(DATA_DIR . '/scripts.json'); unset($s[$_GET['del_script']]); json_write(DATA_DIR . '/scripts.json', $s); header('Location: /create?tab=script'); exit; }
+if (isset($_GET['del_deck'])) { csrf_verify(); $d = json_read(DATA_DIR . '/slide-decks.json'); unset($d[$_GET['del_deck']]); json_write(DATA_DIR . '/slide-decks.json', $d); header('Location: /create?tab=slides'); exit; }
 
 $scripts = array_reverse(json_read(DATA_DIR . '/scripts.json'));
 $decks = array_reverse(json_read(DATA_DIR . '/slide-decks.json'));
@@ -25,7 +25,7 @@ admin_header('创作台');
     <p class="sub">一个入口产出三种深度内容：专栏文章 · 口播视频脚本 · 发布会级幻灯片</p>
 
     <?php if (!$aiReady): ?>
-    <?=msg('error', 'AI 未配置。请先到 <a href="/xmp/ai-config">设置 → AI Agent</a> 配置模型 Key，创作台全部功能依赖 AI。')?>
+    <?=msg('error', 'AI 未配置。请先到 <a href="/ai-config">设置 → AI Agent</a> 配置模型 Key，创作台全部功能依赖 AI。')?>
     <?php endif; ?>
 
     <div class="tabs" style="margin-bottom:20px">
@@ -98,7 +98,7 @@ admin_header('创作台');
 
     <div class="card">
       <h2>历史脚本（<?=count($scripts)?>）</h2>
-      <?php if (!$scripts): ?><?=empty_state('还没有脚本', '口播 / 短视频脚本可以先用 AI 起一版，再在编辑器里改。', '用 AI 生成脚本', '/xmp/create?tab=script')?><?php else: ?>
+      <?php if (!$scripts): ?><?=empty_state('还没有脚本', '口播 / 短视频脚本可以先用 AI 起一版，再在编辑器里改。', '用 AI 生成脚本', '/create?tab=script')?><?php else: ?>
       <table class="tbl"><thead><tr><th>标题</th><th>时长/风格</th><th>创建时间</th><th></th></tr></thead><tbody>
       <?php foreach (array_slice($scripts, 0, 20) as $s): ?>
         <tr>
@@ -156,7 +156,7 @@ admin_header('创作台');
 
     <div class="card">
       <h2>历史幻灯片（<?=count($decks)?>）</h2>
-      <?php if (!$decks): ?><?=empty_state('还没有幻灯片', '把一篇文章或一份大纲转成幻灯片，比从空白开始快得多。', '从文章生成幻灯片', '/xmp/create?tab=slides')?><?php else: ?>
+      <?php if (!$decks): ?><?=empty_state('还没有幻灯片', '把一篇文章或一份大纲转成幻灯片，比从空白开始快得多。', '从文章生成幻灯片', '/create?tab=slides')?><?php else: ?>
       <table class="tbl"><thead><tr><th>标题</th><th>风格</th><th>页数</th><th>创建时间</th><th></th></tr></thead><tbody>
       <?php foreach (array_slice($decks, 0, 20) as $d): ?>
         <tr>
@@ -227,7 +227,7 @@ if (colWrite) colWrite.onclick = async () => {
       outline: JSON.stringify(document.getElementById('col-outline').value.split('\n').map(s => s.trim()).filter(Boolean)),
     }, colWrite, ['解析大纲', '撰写引言', '逐节展开正文', '校对与润色', '存入草稿箱']);
     document.getElementById('col-done-title').textContent = '《' + j.title + '》';
-    document.getElementById('col-edit-link').href = '/xmp/article-edit?id=' + encodeURIComponent(j.id);
+    document.getElementById('col-edit-link').href = '/article-edit?id=' + encodeURIComponent(j.id);
     document.getElementById('col-done').style.display = '';
     document.getElementById('col-done').classList.add('ai-result');
     window.scrollTo({top: document.getElementById('col-done').offsetTop - 80, behavior: 'smooth'});

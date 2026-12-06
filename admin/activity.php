@@ -49,7 +49,7 @@ if (!defined('OF_EMBED')) admin_header('操作日志');
         <?php foreach ($targets as $t): ?><option value="<?=htmlspecialchars($t)?>" <?=$targetFilter===$t?'selected':''?>><?=htmlspecialchars($t)?></option><?php endforeach; ?>
       </select>
       <span class="text-sm text-muted"><?=count($log)?> 条</span>
-      <?php if ($actionFilter||$userFilter||$targetFilter): ?><a href="activity.php" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
+      <?php if ($actionFilter||$userFilter||$targetFilter): ?><a href="/activity" class="btn btn-ghost btn-sm">清除筛选</a><?php endif; ?>
     </div>
 
     <div class="card" style="padding:0;overflow:auto">

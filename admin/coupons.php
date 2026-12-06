@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         coupon_delete(trim($_POST['id'] ?? ''));
         $message = '优惠券已删除';
     }
-    header('Location: /xmp/coupons');
+    header('Location: /coupons');
     exit;
 }
 
@@ -61,7 +61,7 @@ admin_header('优惠券');
       </div>
       <div class="fld"><label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint)"><input type="checkbox" name="status" value="active" <?=($edit['status']??'')==='active'?'checked':''?> style="width:16px;height:16px"> 启用</label></div>
       <button class="btn btn-p btn-sm">保存</button>
-      <a href="/xmp/coupons" class="btn btn-s btn-sm">取消</a>
+      <a href="/coupons" class="btn btn-s btn-sm">取消</a>
     </form>
     <?php endif; ?>
 

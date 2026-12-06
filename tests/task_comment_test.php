@@ -89,7 +89,7 @@ check('通知 audience 是 user:<登录名>', count($GLOBALS['NOTIF']) === 2
     && ($GLOBALS['NOTIF'][1]['audience'] ?? []) === ['user:sales'], json_encode($GLOBALS['NOTIF']));
 check('通知带项目名与任务名', str_contains((string) ($GLOBALS['NOTIF'][0]['message'] ?? ''), '迭代')
     && str_contains((string) ($GLOBALS['NOTIF'][0]['message'] ?? ''), '改版首页'), (string) ($GLOBALS['NOTIF'][0]['message'] ?? ''));
-check('通知链接指向团队视角', str_contains((string) ($GLOBALS['NOTIF'][0]['link'] ?? ''), '/xmp/today?view=team'), (string) ($GLOBALS['NOTIF'][0]['link'] ?? ''));
+check('通知链接指向团队视角', str_contains((string) ($GLOBALS['NOTIF'][0]['link'] ?? ''), '/today?view=team'), (string) ($GLOBALS['NOTIF'][0]['link'] ?? ''));
 check('没有 @ 时不通知', ps_comment_notify($pid, $task, ['mentions' => []]) === []);
 
 /* 单任务评论上限 200 条 */

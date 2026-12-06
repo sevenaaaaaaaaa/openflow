@@ -80,8 +80,8 @@ admin_header('数据导出');
     <div class="card">
       <h2>导出线索</h2>
       <div class="flex gap-4">
-        <a href="export.php?format=csv" class="btn btn-primary">导出 CSV</a>
-        <a href="export.php?format=json" class="btn btn-primary">导出 JSON</a>
+        <a href="/export?format=csv" class="btn btn-primary">导出 CSV</a>
+        <a href="/export?format=json" class="btn btn-primary">导出 JSON</a>
         <a href="<?=SITE_URL?>/leads.csv" class="btn btn-ghost" target="_blank">查看原始 CSV</a>
       </div>
     </div>
@@ -101,7 +101,7 @@ admin_header('数据导出');
         </div>
         <div class="flex gap-2">
           <button type="submit" name="save_webhook" class="btn btn-primary">保存配置</button>
-          <button type="submit" name="test_webhook" class="btn btn-ghost" formaction="export.php?format=webhook-test">测试连接</button>
+          <button type="submit" name="test_webhook" class="btn btn-ghost" formaction="/export?format=webhook-test">测试连接</button>
         </div>
       </form>
     </div>

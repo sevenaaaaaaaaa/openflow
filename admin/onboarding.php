@@ -13,7 +13,7 @@ if (isset($_GET['done'])) {
     $onboard['completed'] = true;
     $onboard['completed_at'] = date('Y-m-d H:i:s');
     json_write($onboardFile, $onboard);
-    header('Location: /xmp/workspace');
+    header('Location: /workspace');
     exit;
 }
 
@@ -118,7 +118,7 @@ admin_header('欢迎使用');
     <?php endforeach; ?>
 
     <div style="text-align:center;margin-top:28px">
-      <a href="onboarding.php?done=1" class="btn btn-p" style="padding:12px 40px"><?=$doneCount===4?'进入工作台 →':'跳过引导，先看看 →'?></a>
+      <a href="/onboarding?done=1" class="btn btn-p" style="padding:12px 40px"><?=$doneCount===4?'进入工作台 →':'跳过引导，先看看 →'?></a>
     </div>
   </div>
 </div>

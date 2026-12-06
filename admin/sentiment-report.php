@@ -29,7 +29,7 @@ if (isset($_GET['export'])) {
   <div class="main">
     <div class="flex items-center gap-4 mb-2">
       <h1 style="margin-bottom:0"> 舆情报告</h1>
-      <a href="sentiment.php" class="btn btn-ghost btn-sm ml-auto">← 返回</a>
+      <a href="/sentiment" class="btn btn-ghost btn-sm ml-auto">← 返回</a>
       <a href="?report=<?=urlencode($topic['id'])?>&export=1" class="btn btn-primary btn-sm">📥 导出 CSV</a>
     </div>
     <p class="sub">主题：<?=htmlspecialchars($topic['name'])?> · 共 <?=$total?> 条数据</p>

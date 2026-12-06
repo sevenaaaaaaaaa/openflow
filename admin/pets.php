@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $r = pet_review((string) ($_POST['sub_id'] ?? ''), (string) ($_POST['decision'] ?? ''), (string) ($_POST['note'] ?? ''));
     $labels = ['approve' => '已通过并上架', 'reject' => '已驳回', 'unlist' => '已下架'];
     flash($r['ok'] ? 'success' : 'error', $r['ok'] ? ($labels[$_POST['decision'] ?? ''] ?? '已处理') : ($r['error'] ?? '操作失败'));
-    header('Location: /xmp/pets?tab=' . urlencode((string) ($_GET['tab'] ?? 'pending')));
+    header('Location: /pets?tab=' . urlencode((string) ($_GET['tab'] ?? 'pending')));
     exit;
 }
 
@@ -66,7 +66,7 @@ admin_header('桌宠审核');
       <table>
         <thead><tr><th>形象</th><th>作者</th><th>许可证 / 价格</th><th>版本</th><th>下载</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($rows)): ?><tr><td colspan="7" class="empty"><?=empty_state('这里还没有投稿', '认证开发者在会员中心「开发者中心」发布桌宠后会出现在这里；先确认有通过认证的开发者。', '开发者审核', '/xmp/developers')?></td></tr><?php endif; ?>
+          <?php if (empty($rows)): ?><tr><td colspan="7" class="empty"><?=empty_state('这里还没有投稿', '认证开发者在会员中心「开发者中心」发布桌宠后会出现在这里；先确认有通过认证的开发者。', '开发者审核', '/manage-developers')?></td></tr><?php endif; ?>
           <?php foreach ($rows as $it): $sid = htmlspecialchars((string) $it['sub_id']); ?>
           <tr>
             <td>

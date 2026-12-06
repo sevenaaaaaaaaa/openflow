@@ -245,7 +245,7 @@ admin_header('生态适配');
     <h2 style="margin-top:30px">人审队列（<?= count($entries) ?>）</h2>
 
     <?php if ($entries === []): ?>
-    <?=empty_state('还没有适配草稿','适配即服务：用 php scripts/forge-adapter.php &lt;owner/repo&gt; --complete 编译一条候选（模板兜底 + AI 补全），再跑验证闸门；批准后进生态市场。','看生态市场', '/xmp/marketplace')?>
+    <?=empty_state('还没有适配草稿','适配即服务：用 php scripts/forge-adapter.php &lt;owner/repo&gt; --complete 编译一条候选（模板兜底 + AI 补全），再跑验证闸门；批准后进生态市场。','看生态市场', '/manage-marketplace')?>
     <?php endif; ?>
 
     <?php foreach ($entries as $e): ?>
@@ -305,7 +305,7 @@ admin_header('生态适配');
     <h2 style="margin-top:26px">已上架适配（<?=count($published)?>）</h2>
     <p class="sub">这些是已经进入 <code>plugins/</code> 的官方适配插件：默认<b>未启用</b>，需要到「插件」页开启；同时会以「官方适配 · 免费」出现在生态市场。</p>
     <?php if ($published === []): ?>
-    <?=empty_state('还没有上架的适配插件','通过验证闸门并人审批准的适配会出现在这里，同时进入生态市场（带「官方适配·免费」标识）。','看生态市场', '/xmp/marketplace')?>
+    <?=empty_state('还没有上架的适配插件','通过验证闸门并人审批准的适配会出现在这里，同时进入生态市场（带「官方适配·免费」标识）。','看生态市场', '/manage-marketplace')?>
     <?php else: ?>
     <div class="card" style="padding:0;overflow:hidden">
       <table style="width:100%;border-collapse:collapse;font-size:13.5px">
@@ -321,7 +321,7 @@ admin_header('生态适配');
             <td style="padding:10px 14px"><code><?=htmlspecialchars((string) $pub['license']) ?: '—' ?></code></td>
             <td style="padding:10px 14px"><?= $pub['enabled'] ? '<span class="eco-badge passed">已启用</span>' : '<span class="eco-badge needs-review">未启用</span>' ?></td>
             <td style="padding:10px 14px;color:var(--muted)"><?=htmlspecialchars((string) $pub['installed_at']) ?></td>
-            <td style="padding:10px 14px;text-align:right"><a class="btn" href="/xmp/plugins">去启用 →</a></td>
+            <td style="padding:10px 14px;text-align:right"><a class="btn" href="/manage-plugins">去启用 →</a></td>
           </tr>
         <?php endforeach; ?>
         </tbody>

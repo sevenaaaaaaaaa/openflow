@@ -1,6 +1,6 @@
 <?php
 /**
- * 统一「人」详情 — /xmp/person?id=<email|member_id|uid|手机号>
+ * 统一「人」详情 — /person?id=<email|member_id|uid|手机号>
  *
  * 一等公民的"这个人"：把 CDP 画像、CRM 线索、会员、订单、课程学习、订阅、互动
  * 合并成一个对象 + 一条跨模块时间线。CDP / CRM / 客户 三个 360 页都可以跳到这里。
@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_followup'])) {
         $email = $person['emails'][0] ?? '';
         if ($email !== '' && function_exists('crm_add_followup')) { crm_add_followup($email, $content, $_SESSION['admin_name'] ?? ''); }
     }
-    header('Location: /xmp/person?id=' . urlencode($q));
+    header('Location: /person?id=' . urlencode($q));
     exit;
 }
 
@@ -87,10 +87,10 @@ admin_header('统一用户 · ' . ($person ? $name : '查找'));
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <?php if ($profile): ?><a class="btn btn-s btn-sm" href="/xmp/profile-detail?v=<?=urlencode($person['primary_uid'] ?: ($profile['visitor_id'] ?? ''))?>">CDP 画像</a><?php endif; ?>
-          <?php if ($lead): ?><a class="btn btn-s btn-sm" href="/xmp/crm-lead-detail?email=<?=urlencode($person['emails'][0] ?? '')?>">CRM 线索</a><?php endif; ?>
-          <a class="btn btn-s btn-sm" href="/xmp/orders">订单</a>
-          <?php if (!$lead && ($person['emails'][0] ?? '') !== ''): ?><a class="btn btn-s btn-sm" href="/xmp/crm?tab=pipeline">建线索</a><?php endif; ?>
+          <?php if ($profile): ?><a class="btn btn-s btn-sm" href="/profile-detail?v=<?=urlencode($person['primary_uid'] ?: ($profile['visitor_id'] ?? ''))?>">CDP 画像</a><?php endif; ?>
+          <?php if ($lead): ?><a class="btn btn-s btn-sm" href="/crm-lead-detail?email=<?=urlencode($person['emails'][0] ?? '')?>">CRM 线索</a><?php endif; ?>
+          <a class="btn btn-s btn-sm" href="/orders">订单</a>
+          <?php if (!$lead && ($person['emails'][0] ?? '') !== ''): ?><a class="btn btn-s btn-sm" href="/crm?tab=pipeline">建线索</a><?php endif; ?>
         </div>
       </div>
     </div>

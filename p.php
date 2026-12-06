@@ -256,7 +256,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <a class="pd-btn" href="<?= htmlspecialchars($rawUrl) ?>" target="_blank" rel="noopener">⛶ 纯净全屏</a>
     <?php endif; ?>
     <?php if ($rank >= 4): ?>
-    <a class="pd-btn" href="/xmp/prodeck?slug=<?= rawurlencode($slug) ?>">⚙ 管理</a>
+    <a class="pd-btn" href="/prodeck?slug=<?= rawurlencode($slug) ?>">⚙ 管理</a>
     <?php endif; ?>
   </div>
 </header>

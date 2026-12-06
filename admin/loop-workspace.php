@@ -15,7 +15,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){csrf_verify();
     $result=loop_lifecycle_start('loop_sandbox','sandbox:'.bin2hex(random_bytes(6)),['mode'=>'sandbox','production_write_enabled'=>false]);
   } elseif($command==='pause') $result=loop_lifecycle_pause((string)($_POST['run_id']??''),'operator_requested');
   elseif($command==='resume') $result=loop_lifecycle_resume((string)($_POST['run_id']??'')); else $result=['ok'=>false];
-  flash($result['ok']?'success':'error',$result['ok']?'Loop 状态已更新':'Loop 操作未完成');header('Location: /xmp/loop-workspace');exit;
+  flash($result['ok']?'success':'error',$result['ok']?'Loop 状态已更新':'Loop 操作未完成');header('Location: /loop-workspace');exit;
 }
 $lifecycle=loop_lifecycle_read(); $runtimeRuns=array_values($lifecycle['runs']); usort($runtimeRuns,fn($a,$b)=>strcmp((string)$b['updated_at'],(string)$a['updated_at']));
 $sandbox = golden_lead_sandbox_run();
@@ -34,7 +34,7 @@ admin_header('Loop 工作台 · 实验');
   <div class="main">
     <div class="v-head">
       <div><h1>Loop 工作台 <span class="st st-warn">实验 · 只读沙盘</span></h1><p class="v-sub">TIPS Agent 的受控验证入口。当前只运行合成数据，不调用模型、不执行生产动作、不计入真实经营指标。</p></div>
-      <div class="v-actions"><a class="btn btn-primary btn-sm" href="/xmp/demo-growth">运行完整 Demo 闭环</a><a class="btn btn-s btn-sm" href="/xmp/flow-workspace">查看 Flow 工作台</a></div>
+      <div class="v-actions"><a class="btn btn-primary btn-sm" href="/demo-growth">运行完整 Demo 闭环</a><a class="btn btn-s btn-sm" href="/flow-workspace">查看 Flow 工作台</a></div>
     </div>
     <div class="panel" style="margin-bottom:16px"><div class="p-head"><h3>受控运行时</h3><span class="p-sub mono">PERSISTENT · NO EXECUTOR</span></div><div class="p-body"><p class="text-sm text-muted">用于验证 Loop 的启动、暂停和恢复；该沙盘没有可调用生产 Flow、Skill 或写入执行器。</p><div class="v-actions"><form method="post"><?=csrf_field()?><input type="hidden" name="command" value="start_sandbox"><button class="btn btn-primary btn-sm">启动空白沙盘运行</button></form></div><?php if(!$runtimeRuns): ?><div class="of-empty" style="border:0;margin-top:12px">尚未启动持久化沙盘运行。</div><?php endif; ?><?php foreach(array_slice($runtimeRuns,0,5) as $run): ?><div class="todo-row" style="margin-top:10px"><span class="t-b"><span class="t-t mono"><?=htmlspecialchars($run['id'])?></span><span class="t-d"><?=htmlspecialchars($run['status'])?> · 更新于 <?=htmlspecialchars($run['updated_at'])?></span></span><span><?php if($run['status']==='observing'): ?><form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="command" value="pause"><input type="hidden" name="run_id" value="<?=htmlspecialchars($run['id'])?>"><button class="btn btn-s btn-sm">暂停</button></form><?php elseif($run['status']==='paused'): ?><form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="command" value="resume"><input type="hidden" name="run_id" value="<?=htmlspecialchars($run['id'])?>"><button class="btn btn-s btn-sm">恢复</button></form><?php endif; ?></span></div><?php endforeach; ?></div></div>
     <div class="kpi-grid">

@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    header('Location: /xmp/orgs' . ($orgId ? '?focus=' . urlencode($orgId) : ''));
+    header('Location: /orgs' . ($orgId ? '?focus=' . urlencode($orgId) : ''));
     exit;
 }
 
@@ -85,9 +85,9 @@ admin_header('企业客户');
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
-      <a href="/xmp/orgs" class="btn btn-s btn-sm <?=$statusFilter===''?'on':''?>" style="<?=$statusFilter===''?'border-color:var(--accent);color:var(--accent)':''?>">全部 (<?=count(org_get_all())?>)</a>
+      <a href="/orgs" class="btn btn-s btn-sm <?=$statusFilter===''?'on':''?>" style="<?=$statusFilter===''?'border-color:var(--accent);color:var(--accent)':''?>">全部 (<?=count(org_get_all())?>)</a>
       <?php foreach ($statuses as $k => $s): $n = count(array_filter(org_get_all(), fn($o) => ($o['status'] ?? '') === $k)); ?>
-      <a href="/xmp/orgs?status=<?=$k?>" class="btn btn-s btn-sm <?=$statusFilter===$k?'on':''?>" style="<?=$statusFilter===$k?'border-color:var(--accent);color:var(--accent)':''?>"><?=$s['label']?> (<?=$n?>)</a>
+      <a href="/orgs?status=<?=$k?>" class="btn btn-s btn-sm <?=$statusFilter===$k?'on':''?>" style="<?=$statusFilter===$k?'border-color:var(--accent);color:var(--accent)':''?>"><?=$s['label']?> (<?=$n?>)</a>
       <?php endforeach; ?>
     </div>
 
@@ -172,7 +172,7 @@ admin_header('企业客户');
         <span class="org-name"><?=htmlspecialchars($o['name'])?></span>
         <span class="st-badge" style="background:<?=($statuses[$o['status']]['color'] ?? '#888')?>"><?=org_status_label($o['status'])?></span>
         <span class="st-badge" style="background:oklch(52% .17 258)"><?=org_plan_label($o['plan_type'])?></span>
-        <a href="/xmp/orgs?focus=<?=urlencode($o['id'])?>" class="btn btn-s btn-sm" style="margin-left:auto">管理 →</a>
+        <a href="/orgs?focus=<?=urlencode($o['id'])?>" class="btn btn-s btn-sm" style="margin-left:auto">管理 →</a>
       </div>
       <div class="org-meta"><?=htmlspecialchars($o['industry'])?> / <?=htmlspecialchars($o['size'])?> / 预算:<?=htmlspecialchars($o['budget'])?> / 联系人:<?=htmlspecialchars($o['contact_name'])?> / <?=htmlspecialchars($o['contact_email'])?></div>
       <?php if (!empty($o['notes'])): ?><div class="org-desc"><?=htmlspecialchars(mb_substr($o['notes'], 0, 80))?></div><?php endif; ?>

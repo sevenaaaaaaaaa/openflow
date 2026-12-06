@@ -16,7 +16,7 @@ foreach ($tests as $t) if ($t['id'] === $currentId) { $current = $t; break; }
 if (!$current) {
     http_response_code(404);
     ?><!DOCTYPE html><html><head><meta charset="UTF-8"><title>未找到实验</title></head>
-    <body style="font-family:sans-serif;padding:40px;text-align:center">实验不存在<br><a href="abtests.php" style="color:var(--accent)">返回 A/B 测试</a></body></html><?php
+    <body style="font-family:sans-serif;padding:40px;text-align:center">实验不存在<br><a href="/abtests" style="color:var(--accent)">返回 A/B 测试</a></body></html><?php
     exit;
 }
 
@@ -93,13 +93,13 @@ admin_header('A/B 测试统计');
   <div class="main">
     <div class="flex items-center gap-4 mb-4" style="align-items:center">
       <h1 style="margin-bottom:0"> A/B 测试统计</h1>
-      <a href="abtests.php" class="btn btn-ghost btn-sm ml-auto">← 返回列表</a>
+      <a href="/abtests" class="btn btn-ghost btn-sm ml-auto">← 返回列表</a>
     </div>
 
     <!-- 实验切换 -->
     <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
       <?php foreach ($tests as $t): ?>
-      <a href="abtests-stats.php?id=<?=urlencode($t['id'])?>" class="btn btn-sm <?=$t['id']===$currentId?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars($t['name'])?></a>
+      <a href="/abtests-stats?id=<?=urlencode($t['id'])?>" class="btn btn-sm <?=$t['id']===$currentId?'btn-primary':'btn-ghost'?>"><?=htmlspecialchars($t['name'])?></a>
       <?php endforeach; ?>
     </div>
 
@@ -189,7 +189,7 @@ admin_header('A/B 测试统计');
           $allEvents = [];
           foreach (['A','B'] as $v) foreach (($stats[$current['id']][$v] ?? []) as $ev => $labels) { if (!in_array($ev, $allEvents)) $allEvents[] = $ev; }
           if (empty($allEvents)): ?>
-          <tr><td colspan="3" class="empty"><?=empty_state('还没有统计数据','启用实验后访问会自动记录曝光；也可以先看看已建的实验。','去看实验列表','/xmp/abtests')?></td></tr>
+          <tr><td colspan="3" class="empty"><?=empty_state('还没有统计数据','启用实验后访问会自动记录曝光；也可以先看看已建的实验。','去看实验列表','/abtests')?></td></tr>
           <?php else: ?>
           <?php foreach ($allEvents as $ev):
             $aSum = array_sum($result['A']['all'][$ev] ?? []);

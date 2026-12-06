@@ -206,7 +206,7 @@ if ($__pr['count'] > 0) $__ld['aggregateRating'] = ['@type' => 'AggregateRating'
         </div>
         <div class="dt-side">
           <span class="badge ok"><span class="dot"></span>已安装</span>
-          <a href="/xmp/plugins" class="btn primary">去后台管理</a>
+          <a href="/manage-plugins" class="btn primary">去后台管理</a>
         </div>
       </div>
       <?php $pluginIntro = trim((string)($mktIntros[$plugin['id']] ?? '')); if ($pluginIntro): ?>

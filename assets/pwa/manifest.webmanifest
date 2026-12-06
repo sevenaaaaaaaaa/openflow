@@ -2,14 +2,14 @@
     "name": "OpenFlow Studio",
     "short_name": "OpenFlow",
     "description": "OpenFlow \u589e\u957f\u64cd\u4f5c\u7cfb\u7edf \u00b7 TIPS \u89e6\u8fbe/\u6d1e\u5bdf/\u4e2a\u6027\u5316/\u9500\u552e \u56db\u529b\u5408\u4e00 \u00b7 \u753b\u5e03/Flow/Loop/\u81ea\u52a8\u5316/\u6a21\u5757\u5de5\u5382",
-    "start_url": "/xmp/studio",
+    "start_url": "/studio",
     "scope": "/",
     "display": "standalone",
     "orientation": "any",
     "background_color": "#1e1e1e",
     "theme_color": "#1e1e1e",
     "lang": "zh-CN",
-    "id": "/xmp/studio",
+    "id": "/studio",
     "icons": [
         {
             "src": "/assets/pwa/icon-192-v2.png",
@@ -39,7 +39,7 @@
     "shortcuts": [
         {
             "name": "\u753b\u5e03\u7f16\u6392",
-            "url": "/xmp/canvas",
+            "url": "/canvas",
             "icons": [
                 {
                     "src": "/assets/pwa/icon-192-v2.png",
@@ -49,7 +49,7 @@
         },
         {
             "name": "Flow \u5de5\u4f5c\u53f0",
-            "url": "/xmp/flow-workspace",
+            "url": "/flow-workspace",
             "icons": [
                 {
                     "src": "/assets/pwa/icon-192-v2.png",
@@ -59,7 +59,7 @@
         },
         {
             "name": "Loop \u5de5\u4f5c\u53f0",
-            "url": "/xmp/loop-workspace",
+            "url": "/loop-workspace",
             "icons": [
                 {
                     "src": "/assets/pwa/icon-192-v2.png",
@@ -69,7 +69,7 @@
         },
         {
             "name": "\u6a21\u5757\u5de5\u5382",
-            "url": "/xmp/modules",
+            "url": "/modules",
             "icons": [
                 {
                     "src": "/assets/pwa/icon-192-v2.png",

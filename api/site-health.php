@@ -69,10 +69,9 @@ function build_url_check_list(): array {
     }
 
     // 9. 后台页面（未登录 302→登录页 = 路由存在）
-    $cfg = file_get_contents(__DIR__ . '/../admin/config.php');
-    preg_match_all('#href="/xmp/([a-z0-9\-_]+)"#i', $cfg, $m);
-    foreach (array_unique($m[1] ?? []) as $page) {
-        $urls[] = ['url' => $base . '/xmp/' . $page, 'label' => '/xmp/' . $page, 'group' => '后台'];
+    require_once __DIR__ . '/../lib/AdminInventory.php';
+    foreach (admin_pages() as $slug => $route) {
+        $urls[] = ['url' => $base . $route, 'label' => $route, 'group' => '后台'];
     }
 
     return $urls;

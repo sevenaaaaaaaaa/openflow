@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['li_action'])) {
         li_guest_set($roomId, (string)($_POST['guest_id'] ?? ''), (string)($_POST['status'] ?? ''));
         flash('success', '嘉宾状态已更新');
     }
-    header('Location: /xmp/live?edit=' . urlencode($roomId));
+    header('Location: /manage-live?edit=' . urlencode($roomId));
     exit;
 }
 
@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['chat_action'])) {
     if ($chatAction === 'delete_msg') { live_chat_delete((string)($_POST['msg_id'] ?? '')); flash('success', '弹幕已删除'); }
     elseif ($chatAction === 'mute_user') { live_mute_user(trim((string)($_POST['mute_user'] ?? '')), '后台手动禁言'); flash('success', '已禁言'); }
     elseif ($chatAction === 'unmute_user') { live_unmute_user(trim((string)($_POST['unmute_user'] ?? ''))); flash('success', '已取消禁言'); }
-    header('Location: /xmp/live?tab=chat' . (!empty($_POST['room_id']) ? '&room=' . urlencode((string)$_POST['room_id']) : ''));
+    header('Location: /manage-live?tab=chat' . (!empty($_POST['room_id']) ? '&room=' . urlencode((string)$_POST['room_id']) : ''));
     exit;
 }
 
@@ -93,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_room'])) {
 if (isset($_GET['del_room'])) {
     live_rooms_save(array_values(array_filter($rooms, fn($r) => $r['id'] !== $_GET['del_room'])));
     flash('success', '房间已删除');
-    header('Location: /xmp/live');
+    header('Location: /manage-live');
     exit;
 }
 // 切换直播状态
@@ -109,7 +109,7 @@ if (isset($_GET['toggle_live'])) {
             if ($notified) flash('success', "已开播，并通知了 {$notified} 位预约观众");
         }
     }
-    header('Location: /xmp/live');
+    header('Location: /manage-live');
     exit;
 }
 // 保存设置
@@ -147,7 +147,7 @@ if (isset($_GET['push'], $_GET['room'])) {
         }
         live_room_save($r);
     }
-    header('Location: /xmp/live');
+    header('Location: /manage-live');
     exit;
 }
 

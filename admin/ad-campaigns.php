@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 if (isset($_GET['delete'])) {
     $campaigns = array_values(array_filter($campaigns, fn($c) => ($c['id'] ?? '') !== $_GET['delete']));
     adc_save($campaigns);
-    header('Location: /xmp/ad-campaigns');
+    header('Location: /ad-campaigns');
     exit;
 }
 
@@ -99,7 +99,7 @@ admin_header('投放管理');
         <div class="field"><label>转化数</label><input type="number" name="conversions" value="<?=htmlspecialchars($edit['metrics']['conversions'] ?? 0)?>" min="0"></div>
       </div>
       <div class="field"><label>备注</label><textarea name="note" rows="2" placeholder="投放策略 / 人群定向 / 备注…"><?=htmlspecialchars($edit['note'] ?? '')?></textarea></div>
-      <div style="display:flex;gap:12px;align-items:center"><button class="btn btn-s btn-sm">保存计划</button><a href="ad-campaigns.php" class="btn btn-ghost btn-sm">取消</a></div>
+      <div style="display:flex;gap:12px;align-items:center"><button class="btn btn-s btn-sm">保存计划</button><a href="/ad-campaigns" class="btn btn-ghost btn-sm">取消</a></div>
     </form>
     <?php else: ?>
 

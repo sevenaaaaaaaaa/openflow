@@ -160,23 +160,23 @@ function prov_apply(string $itemId): array {
                 if (!class_exists('CopilotActions')) require_once __DIR__ . '/CopilotActions.php';
                 $r = copilot_create_flow($a['flow']);
                 if (empty($r['ok'])) return ['ok' => false, 'error' => $r['error'] ?? '创建失败'];
-                $created = ['type' => 'flow', 'id' => $r['flow_id'], 'url' => '/xmp/automation'];
+                $created = ['type' => 'flow', 'id' => $r['flow_id'], 'url' => '/automation'];
                 break;
             case 'growth_goal':
                 require_once __DIR__ . '/GrowthGoal.php';
                 growth_goal_set($a['goal']);
-                $created = ['type' => 'growth_goal', 'url' => '/xmp/brain'];
+                $created = ['type' => 'growth_goal', 'url' => '/brain'];
                 break;
             case 'conversion_goal':
                 require_once __DIR__ . '/ConversionGoal.php';
                 $r = cg_save($a['goal']);
                 if (empty($r['ok'])) return ['ok' => false, 'error' => $r['error'] ?? '创建失败'];
-                $created = ['type' => 'conversion_goal', 'id' => $r['goal']['id'], 'url' => '/xmp/conversion-goals'];
+                $created = ['type' => 'conversion_goal', 'id' => $r['goal']['id'], 'url' => '/conversion-goals'];
                 break;
             case 'segment':
                 $r = prov_create_segment($a['segment']);
                 if (empty($r['ok'])) return ['ok' => false, 'error' => $r['error'] ?? '创建失败'];
-                $created = ['type' => 'segment', 'id' => $r['id'], 'url' => '/xmp/segments'];
+                $created = ['type' => 'segment', 'id' => $r['id'], 'url' => '/segments'];
                 break;
             case 'landing':
                 require_once __DIR__ . '/BuilderPages.php';
@@ -185,19 +185,19 @@ function prov_apply(string $itemId): array {
                 $data['goal_id'] = '';
                 $pid = save_builder_page('', $data);
                 if ($pid === '') return ['ok' => false, 'error' => '落地页创建失败'];
-                $created = ['type' => 'landing', 'id' => $pid, 'url' => '/xmp/page-builder?edit=' . urlencode($pid)];
+                $created = ['type' => 'landing', 'id' => $pid, 'url' => '/page-builder?edit=' . urlencode($pid)];
                 break;
             case 'content':
                 $r = prov_create_content($a['content']);
                 if (empty($r['ok'])) return ['ok' => false, 'error' => $r['error'] ?? '生成失败'];
-                $created = ['type' => 'content', 'id' => $r['id'], 'url' => '/xmp/article-edit?id=' . urlencode($r['id'])];
+                $created = ['type' => 'content', 'id' => $r['id'], 'url' => '/article-edit?id=' . urlencode($r['id'])];
                 break;
             case 'task':
                 $tasks = json_read(DATA_DIR . '/tasks.json'); if (!is_array($tasks)) $tasks = [];
                 $tid = 'task_' . date('Ymd_His') . '_' . substr(bin2hex(random_bytes(4)), 0, 6);
                 $tasks[] = ['id' => $tid, 'title' => $a['task']['title'], 'description' => $a['task']['description'], 'assignee' => $a['task']['assignee'], 'assigner' => 'provisioner', 'priority' => $a['task']['priority'], 'status' => 'pending', 'progress' => 0, 'due_date' => '', 'comments' => [], 'created_at' => date('Y-m-d H:i:s'), 'completed_at' => ''];
                 json_write(DATA_DIR . '/tasks.json', $tasks);
-                $created = ['type' => 'task', 'id' => $tid, 'url' => '/xmp/tasks'];
+                $created = ['type' => 'task', 'id' => $tid, 'url' => '/tasks'];
                 break;
             default:
                 return ['ok' => false, 'error' => '未知装配类型'];

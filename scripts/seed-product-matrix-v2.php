@@ -50,7 +50,7 @@ upsert_page('inflow', [
     'seo_title' => 'inFlow — 外部数据驱动的增长情报站 | 林下 Understory',
     'seo_desc' => 'Insight Flow：不需要 CMS/CDP，输入关键词与竞品，替你盯外部世界——趋势、舆情、竞品动态、选题情报。',
     'blocks' => [
-        ['_type' => 'hero', '_key' => $k(), 'title' => '替你盯着外部世界，<br>情报变成每天的动作', 'subtitle' => 'INSIGHT FLOW', 'content' => 'inFlow 不需要你部署 CMS 或 CDP：输入关键词、竞品和行业，它替你采集媒体、社媒、搜索趋势与舆情，变成晨报、周报和可执行的选题。', 'button_text' => '进入情报后台', 'button_url' => '/xmp/geo'],
+        ['_type' => 'hero', '_key' => $k(), 'title' => '替你盯着外部世界，<br>情报变成每天的动作', 'subtitle' => 'INSIGHT FLOW', 'content' => 'inFlow 不需要你部署 CMS 或 CDP：输入关键词、竞品和行业，它替你采集媒体、社媒、搜索趋势与舆情，变成晨报、周报和可执行的选题。', 'button_text' => '进入情报后台', 'button_url' => '/geo'],
         ['_type' => 'proof', '_key' => $k(), 'content' => <<<HTML
 <div><b>0</b><span>CMS/CDP 依赖</span></div>
 <div><b>5+</b><span>数据源类型</span></div>
@@ -93,7 +93,7 @@ HTML],
 <details><summary>和 OpenFlow 的洞察功能有什么区别？</summary><p>OpenFlow 洞察看你自己的站点数据；inFlow 看外部世界的情报。两者 API 互通、互为增益，互不依赖。</p></details>
 <details><summary>数据源覆盖哪些？</summary><p>搜索引擎 API（Google/Bing/百度）、RSS 订阅、社媒平台、行业媒体。供应商可配置扩展。</p></details>
 HTML],
-        ['_type' => 'cta', '_key' => $k(), 'title' => '外部世界在发生什么，每天早上三分钟知道', 'subtitle' => 'INFLOW', 'content' => '输入你的关键词和竞品，明天的晨报就开始了。', 'button_text' => '开始订阅情报', 'button_url' => '/xmp/geo'],
+        ['_type' => 'cta', '_key' => $k(), 'title' => '外部世界在发生什么，每天早上三分钟知道', 'subtitle' => 'INFLOW', 'content' => '输入你的关键词和竞品，明天的晨报就开始了。', 'button_text' => '开始订阅情报', 'button_url' => '/geo'],
     ],
 ]);
 
@@ -103,7 +103,7 @@ upsert_page('mflow', [
     'seo_title' => 'MFlow — 轻量内容生产、分发与触达引擎 | 林下 Understory',
     'seo_desc' => '轻量版增长引擎：专门解决内容生产、多平台分发与轻触达。不强依赖 CDP/CMS，兼容现成的网站、公众号与商城。',
     'blocks' => [
-        ['_type' => 'hero', '_key' => $k(), 'title' => '内容写完，分发出去，触达回来', 'subtitle' => 'MARKETING FLOW · 轻量版', 'content' => 'MFlow 专门解决内容生产、分发与触达——不强依赖 CDP，不要求换 CMS。你现有的网站、公众号、商城照常用，它补上生成与分发这块最重的活。', 'button_text' => '进入 MFlow 后台', 'button_url' => '/xmp/automation'],
+        ['_type' => 'hero', '_key' => $k(), 'title' => '内容写完，分发出去，触达回来', 'subtitle' => 'MARKETING FLOW · 轻量版', 'content' => 'MFlow 专门解决内容生产、分发与触达——不强依赖 CDP，不要求换 CMS。你现有的网站、公众号、商城照常用，它补上生成与分发这块最重的活。', 'button_text' => '进入 MFlow 后台', 'button_url' => '/automation'],
         ['_type' => 'proof', '_key' => $k(), 'content' => <<<HTML
 <div><b>低</b><span>CMS/CDP 依赖</span></div>
 <div><b>多平台</b><span>分发适配器</span></div>
@@ -148,7 +148,7 @@ HTML],
 <details><summary>生成用谁的模型？</summary><p>你的模型你选：OpenAI 兼容协议全接（DeepSeek/GLM/Kimi/Claude 等），在设置里随时切换。</p></details>
 <details><summary>触达要做复杂工作流怎么办？</summary><p>MFlow 的轻触达覆盖邮件与通知。需要复杂自动化旅程时，接 UserLoop 分群与 MFlow 工作流（API 互通，不强制）。</p></details>
 HTML],
-        ['_type' => 'cta', '_key' => $k(), 'title' => '写作交给模型，分发交给适配器，判断留给你', 'subtitle' => 'MFLOW', 'content' => '不换 CMS、不建 CDP、不锁模型——今天就开始你的轻量内容流。', 'button_text' => '开始生产内容', 'button_url' => '/xmp/automation'],
+        ['_type' => 'cta', '_key' => $k(), 'title' => '写作交给模型，分发交给适配器，判断留给你', 'subtitle' => 'MFLOW', 'content' => '不换 CMS、不建 CDP、不锁模型——今天就开始你的轻量内容流。', 'button_text' => '开始生产内容', 'button_url' => '/automation'],
     ],
 ]);
 
@@ -209,7 +209,7 @@ upsert_page('userloop', [
     'seo_title' => 'UserLoop — 独立的全域营销数据中枢 | 林下 Understory',
     'seo_desc' => '独立运行的全域营销工具：一行 JS 埋点 + 外部数据打通（广告/电商/社媒）+ 对接你现有的任何 MA。不依赖任何特定 CMS/CDP。',
     'blocks' => [
-        ['_type' => 'hero', '_key' => $k(), 'title' => '全域数据一处清，<br>MA 随便接', 'subtitle' => 'USER LOOP · 独立全域', 'content' => 'UserLoop 是独立的全域营销数据中枢，不依赖任何特定 CMS/CDP：打通广告、电商、社媒等外部数据，对接你现有的任何 MA 平台。', 'button_text' => '开始接入', 'button_url' => '/xmp/cdp'],
+        ['_type' => 'hero', '_key' => $k(), 'title' => '全域数据一处清，<br>MA 随便接', 'subtitle' => 'USER LOOP · 独立全域', 'content' => 'UserLoop 是独立的全域营销数据中枢，不依赖任何特定 CMS/CDP：打通广告、电商、社媒等外部数据，对接你现有的任何 MA 平台。', 'button_text' => '开始接入', 'button_url' => '/cdp'],
         ['_type' => 'proof', '_key' => $k(), 'content' => <<<HTML
 <div><b>独立</b><span>不依赖特定 CMS/CDP</span></div>
 <div><b>多源</b><span>广告/电商/社媒数据</span></div>
@@ -258,7 +258,7 @@ HTML],
 <details><summary>外部平台数据怎么接？</summary><p>广告平台（转化回传）、电商平台（订单流）、社媒平台（粉丝/互动）通过 API 与导入通道接入，统一进身份图谱。</p></details>
 <details><summary>想换平台怎么办？</summary><p>档案随时导出：身份、行为、标签、分群全部带走，数据主权在你。</p></details>
 HTML],
-        ['_type' => 'cta', '_key' => $k(), 'title' => '数据主权在你手里', 'subtitle' => 'USERLOOP', 'content' => '一行代码接入，档案永远可迁移，MA 随便换。', 'button_text' => '开始接入全域数据', 'button_url' => '/xmp/cdp'],
+        ['_type' => 'cta', '_key' => $k(), 'title' => '数据主权在你手里', 'subtitle' => 'USERLOOP', 'content' => '一行代码接入，档案永远可迁移，MA 随便换。', 'button_text' => '开始接入全域数据', 'button_url' => '/cdp'],
     ],
 ]);
 

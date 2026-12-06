@@ -1,18 +1,65 @@
 <?php
 declare(strict_types=1);
 /**
- * 后台页面清单（单一来源）
+ * 后台页面清单与无前缀路由真源（单一来源）
  *
- * 【为什么要单独抽出来】"后台有多少个页面"这个数字被至少三个地方用到：
- * 可用性审计、使用埋点（算"从没被打开过的页"）、对外文档。此前各算各的，
- * 于是同一周里出现过 226 / 222 / 192 三个版本——数字一旦能各说各话，
- * 基于它的结论就不可信了。这里给出唯一口径，其它地方一律引用。
- *
- * 口径（三类文件，只有第一类算"真实页面"）：
- *   1. 真实页面   admin/<name>.php 且调用了 admin_header()/admin_footer()
- *   2. 301 别名   .htaccess 里 ^xmp/<name>/?$ → [R=301] 的旧地址（同一屏的第二个地址）
- *   3. 片段/工具  _ 开头、config/login/logout、以及不渲染页面的被 include 文件
+ * 所有后台页已移除冗余的 /xmp/ 前缀，直接挂载到根路径：
+ *   - 常规后台页：admin/<name>.php → /<name>
+ *   - 首页/登录/插件：admin/index.php → /console，admin/login.php → /login，admin/plugin-page.php → /plugin-admin/{id}
+ *   - 与前台页面或根目录同名的 16 个后台页：admin/<name>.php → /manage-<name>（确保前后端 URL 零重合）
+ *   - 已归并进中心页的 3 个同名旧页（articles / downloads / podcasts）：原 /xmp/<name> 301 到 /content-hub?tab=<name>
  */
+
+if (!defined('ADMIN_COLLISION_SLUGS')) {
+    define('ADMIN_COLLISION_SLUGS', [
+        'authors',
+        'consultation',
+        'courses',
+        'developers',
+        'events',
+        'live',
+        'marketplace',
+        'messages',
+        'navigation',
+        'nps',
+        'plugins',
+        'qr',
+        'reviews',
+        'scripts',
+        'survey',
+        'topics',
+    ]);
+}
+
+/** 根据 admin/<slug>.php 的脚本名返回对外无前缀路由（带前导 /） */
+function admin_route_for(string $slug): string
+{
+    $slug = strtolower(trim($slug));
+    $slug = preg_replace('/\.php$/', '', $slug) ?? $slug;
+    if ($slug === '' || $slug === 'index') return '/console';
+    if ($slug === 'login') return '/login';
+    if (in_array($slug, ADMIN_COLLISION_SLUGS, true)) return '/manage-' . $slug;
+    return '/' . $slug;
+}
+
+/** 把对外无前缀路由（或旧 /xmp/ 路径）还原成 admin/<slug>.php 的脚本名 */
+function admin_slug_from_route(string $hrefOrPath): string
+{
+    $p = (string) parse_url($hrefOrPath, PHP_URL_PATH);
+    $p = trim($p, '/');
+    if ($p === '' || $p === 'xmp' || $p === 'console') return 'index';
+    if (str_starts_with($p, 'xmp/')) $p = substr($p, 4);
+    if (str_starts_with($p, 'admin/')) $p = substr($p, 6);
+    $p = preg_replace('/\.php$/i', '', $p) ?? $p;
+    $p = strtolower($p);
+    if ($p === '' || $p === 'console') return 'index';
+    if (str_starts_with($p, 'plugin-admin/') || str_starts_with($p, 'plugin/')) return 'plugin-page';
+    if (str_starts_with($p, 'manage-')) {
+        $orig = substr($p, 7);
+        if (in_array($orig, ADMIN_COLLISION_SLUGS, true)) return $orig;
+    }
+    return $p;
+}
 
 /**
  * @return array{pages: array<string,string>, alias_301: array<string,string>,
@@ -25,9 +72,10 @@ function admin_page_inventory(?string $root = null): array
     if (isset($cache[$root])) return $cache[$root];
 
     // 301 别名：从 .htaccess 读，避免另维护一份名单造成漂移
+    // 识别：B1/B2/B3 归并旧页（^xmp/<name>/?$ → /content-hub?... 或 /seo-center?... 等带 ? 的归并目标）
     $alias = [];
     $ht = (string) @file_get_contents($root . '/.htaccess');
-    if ($ht !== '' && preg_match_all('#^RewriteRule\s+\^xmp/([a-z0-9-]+)/\?\$\s+(\S+)\s+\[R=301#mi', $ht, $m)) {
+    if ($ht !== '' && preg_match_all('#^RewriteRule\s+\^(?:\(\?:xmp/\)\?|xmp/)([a-z0-9-]+)/\?\$\s+(/\S+\?\S+)\s+\[R=301#mi', $ht, $m)) {
         foreach ($m[1] as $i => $a) $alias[(string) $a] = (string) ($m[2][$i] ?? '');
     }
 
@@ -42,7 +90,7 @@ function admin_page_inventory(?string $root = null): array
         if (!str_contains($src, 'admin_header(') && !str_contains($src, 'admin_footer(')) {
             $fragments[] = $base; continue;                        // 被 include 的片段，不是页面
         }
-        $pages[$base] = '/xmp/' . ($base === 'index' ? 'dashboard' : $base);
+        $pages[$base] = $base === 'index' ? '/dashboard' : admin_route_for($base);
     }
     ksort($pages);
     sort($fragments);
@@ -55,26 +103,21 @@ function admin_page_inventory(?string $root = null): array
     ];
 }
 
-/** 只要页面清单（slug => /xmp/路径） @return array<string,string> */
+/** 只要页面清单（slug => 无前缀路径） @return array<string,string> */
 function admin_pages(?string $root = null): array
 {
     return admin_page_inventory($root)['pages'];
 }
 
-/** 把 /xmp/foo 这样的请求路径还原成页面 slug（找不到返回 ''） */
+/** 把 /foo 或 /manage-courses 或 /xmp/foo 还原成页面 slug（找不到返回 ''） */
 function admin_page_slug_from_path(string $path, ?string $root = null): string
 {
     $p = (string) parse_url($path, PHP_URL_PATH);
-    if ($p === '') return '';
-    $base = basename(rtrim($p, '/'));
-    if ($base === '') return '';                  // '/' 是前台首页，不是后台
+    if ($p === '' || $p === '/') return '';
     $inv = admin_page_inventory($root);
-    // /xmp 与 /xmp/ 都是后台首页（admin/index.php）
-    if ($base === 'xmp') return isset($inv['pages']['index']) ? 'index' : '';
-    $base = preg_replace('/\.php$/', '', $base) ?? $base;
-    if (!preg_match('/^[a-z0-9-]{1,64}$/i', $base)) return '';
-    $base = strtolower($base);
-    if (isset($inv['pages'][$base])) return $base;
-    if (isset($inv['alias_301'][$base])) return '';   // 旧地址会 301，不重复计数
+    $slug = admin_slug_from_route($p);
+    if ($slug === '' || !preg_match('/^[a-z0-9-]{1,64}$/', $slug)) return '';
+    if (isset($inv['pages'][$slug])) return $slug;
+    if (isset($inv['alias_301'][$slug])) return '';   // 旧地址会 301，不重复计数
     return '';
 }

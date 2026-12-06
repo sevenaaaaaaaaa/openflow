@@ -56,7 +56,7 @@ $kindMeta = ['promote'=>['🚀','#2563eb'],'spotlight'=>['✨','#7c3aed'],'demot
         <div style="font-weight:700;font-size:14px"><?=htmlspecialchars($c['title'] ?: $c['product_id'])?></div>
         <div style="font-size:12.5px;color:var(--text-soft,#475569)"><?=htmlspecialchars($c['reason'])?></div>
       </div>
-      <a href="/xmp/commerce" class="btn btn-ghost btn-sm"><?=htmlspecialchars($c['suggest'])?> →</a>
+      <a href="/commerce" class="btn btn-ghost btn-sm"><?=htmlspecialchars($c['suggest'])?> →</a>
     </div>
     <?php endforeach; ?>
   </div>

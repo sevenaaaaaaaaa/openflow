@@ -27,20 +27,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = cpt_type_save(['name' => $_POST['name'] ?? '', 'name_plural' => $_POST['name_plural'] ?? '',
             'slug' => $_POST['slug'] ?? '', 'icon' => $_POST['icon'] ?? '📄',
             'public' => isset($_POST['public']), 'menu' => isset($_POST['menu']), 'fields' => $fields]);
-        if ($r['ok']) { audit('保存内容类型 ' . $r['type']['slug'], 'cpt'); header('Location: /xmp/cpt?type=' . $r['type']['slug'] . '&ok=1'); exit; }
+        if ($r['ok']) { audit('保存内容类型 ' . $r['type']['slug'], 'cpt'); header('Location: /cpt?type=' . $r['type']['slug'] . '&ok=1'); exit; }
         $err = $r['error'] ?? '保存失败';
     } elseif ($act === 'delete_type') {
         cpt_type_delete($_POST['slug'] ?? ''); audit('删除内容类型 ' . ($_POST['slug'] ?? ''), 'cpt');
-        header('Location: /xmp/cpt?deleted=1'); exit;
+        header('Location: /cpt?deleted=1'); exit;
     } elseif ($act === 'save_entry') {
         $r = cpt_entry_save($curType, ['id' => $_POST['id'] ?? '', 'title' => $_POST['title'] ?? '',
             'slug' => $_POST['slug'] ?? '', 'status' => $_POST['status'] ?? 'draft',
             'author' => $_SESSION['admin_name'] ?? '', 'fields' => $_POST['fields'] ?? []]);
-        if ($r['ok']) { audit('保存条目 ' . $r['entry']['id'] . ' @' . $curType, 'cpt'); header('Location: /xmp/cpt?type=' . $curType . '&ok=1'); exit; }
+        if ($r['ok']) { audit('保存条目 ' . $r['entry']['id'] . ' @' . $curType, 'cpt'); header('Location: /cpt?type=' . $curType . '&ok=1'); exit; }
         $err = !empty($r['errors']) ? implode('；', $r['errors']) : ($r['error'] ?? '保存失败');
     } elseif ($act === 'delete_entry') {
         cpt_entry_delete($curType, $_POST['id'] ?? ''); audit('删除条目 ' . ($_POST['id'] ?? '') . ' @' . $curType, 'cpt');
-        header('Location: /xmp/cpt?type=' . $curType); exit;
+        header('Location: /cpt?type=' . $curType); exit;
     }
 }
 
@@ -62,7 +62,7 @@ admin_header('自定义内容类型');
       <div style="font-weight:700;margin-bottom:8px">内容类型（<?=count($types)?>）</div>
       <?php if (!$types): ?><div class="v-sub" style="font-size:13px;margin-bottom:8px">还没有。右侧新建一个。</div><?php endif; ?>
       <?php foreach ($types as $t): $active = ($t['slug'] === $curType); ?>
-      <a href="/xmp/cpt?type=<?=urlencode($t['slug'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin-bottom:6px;<?=$active?'border-left:3px solid var(--accent,#4f46e5)':''?>">
+      <a href="/cpt?type=<?=urlencode($t['slug'])?>" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin-bottom:6px;<?=$active?'border-left:3px solid var(--accent,#4f46e5)':''?>">
         <span><?=htmlspecialchars($t['icon'] ?? '📄')?> <strong><?=htmlspecialchars($t['name'])?></strong> <span style="color:var(--faint);font-size:12px">/c/<?=htmlspecialchars($t['slug'])?></span></span>
         <span style="font-size:12px;color:var(--faint)"><?=count(cpt_entries($t['slug']))?> 条<?=!empty($t['public'])?' · 公开':''?></span>
       </a>
@@ -141,7 +141,7 @@ admin_header('自定义内容类型');
           <?php if ($bits): ?><div class="text-xs text-muted" style="margin-top:2px"><?=htmlspecialchars(implode(' · ', $bits))?></div><?php endif; ?>
         </div>
         <div style="display:flex;gap:6px">
-          <a href="/xmp/cpt?type=<?=urlencode($type['slug'])?>&edit=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+          <a href="/cpt?type=<?=urlencode($type['slug'])?>&edit=<?=urlencode($e['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
           <form method="post" data-confirm="删除?" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="delete_entry"><input type="hidden" name="id" value="<?=htmlspecialchars($e['id'])?>"><button class="btn btn-ghost btn-sm" style="color:#dc2626">×</button></form>
         </div>
       </div>
@@ -201,17 +201,17 @@ admin_header('自定义内容类型');
             <?php if ($refs): ?>
             <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px">
               <?php foreach ($refs as $rf): $tk = (array) $rf['task']; ?>
-              <li><a href="/xmp/today?view=team&project=<?=urlencode((string) $rf['project'])?>"><?=htmlspecialchars((string) ($tk['title'] ?? ''))?></a>
+              <li><a href="/today?view=team&project=<?=urlencode((string) $rf['project'])?>"><?=htmlspecialchars((string) ($tk['title'] ?? ''))?></a>
                 <span class="text-xs text-muted">· <?=htmlspecialchars((string) $rf['project_name'])?> · <?=htmlspecialchars(ps_task_statuses()[(string) ($tk['status'] ?? 'todo')] ?? (string) ($tk['status'] ?? ''))?>
                 <?=!empty($tk['assignee']) ? '· @' . htmlspecialchars((string) $tk['assignee']) : ''?></span></li>
               <?php endforeach; ?>
             </ul>
             <?php else: ?>
-            <p class="text-xs text-muted" style="margin:6px 0 0">还没有任务引用它。在 <a href="/xmp/today?view=team">团队视角</a> 新增任务时，关联选这个内容类型、ID 填本记录即可。</p>
+            <p class="text-xs text-muted" style="margin:6px 0 0">还没有任务引用它。在 <a href="/today?view=team">团队视角</a> 新增任务时，关联选这个内容类型、ID 填本记录即可。</p>
             <?php endif; ?>
           </div>
           <?php endif; ?>
-          <?php if ($editEntry): ?><a href="/xmp/cpt?type=<?=urlencode($type['slug'])?>" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
+          <?php if ($editEntry): ?><a href="/cpt?type=<?=urlencode($type['slug'])?>" class="btn btn-ghost btn-sm">取消</a><?php endif; ?>
         </form>
       </div>
     </div>

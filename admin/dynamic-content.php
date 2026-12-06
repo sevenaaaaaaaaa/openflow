@@ -18,24 +18,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'create') {
         $rule = DynamicContent::create($_POST);
         flash('success', '规则已创建：' . $rule['name']);
-        header('Location: /xmp/dynamic-content');
+        header('Location: /dynamic-content');
         exit;
     } elseif ($action === 'update') {
         $id = $_POST['rule_id'] ?? '';
         DynamicContent::update($id, $_POST);
         flash('success', '规则已更新');
-        header('Location: /xmp/dynamic-content');
+        header('Location: /dynamic-content');
         exit;
     } elseif ($action === 'delete') {
         $id = $_POST['rule_id'] ?? '';
         DynamicContent::delete($id);
         flash('success', '规则已删除');
-        header('Location: /xmp/dynamic-content');
+        header('Location: /dynamic-content');
         exit;
     } elseif ($action === 'toggle') {
         $id = $_POST['rule_id'] ?? '';
         DynamicContent::toggle($id);
-        header('Location: /xmp/dynamic-content');
+        header('Location: /dynamic-content');
         exit;
     } elseif ($action === 'ai_cta_toggle') {
         // AI 个性化文案开关
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $s['personalize']['ai_cta'] = isset($_POST['ai_cta']);
         json_write(DATA_DIR . '/settings.json', $s);
         flash('success', '已' . (isset($_POST['ai_cta']) ? '开启' : '关闭') . ' AI 个性化文案');
-        header('Location: /xmp/dynamic-content');
+        header('Location: /dynamic-content');
         exit;
     }
 }
@@ -81,7 +81,7 @@ if (isset($_GET['preset']) && isset($DC_PRESETS[$_GET['preset']])) {
     csrf_verify();
     DynamicContent::create($DC_PRESETS[$_GET['preset']]['rule']); // create 默认停用
     flash('success', '已从模板创建「' . $DC_PRESETS[$_GET['preset']]['name'] . '」（默认停用，确认选择器后启用）');
-    header('Location: /xmp/dynamic-content');
+    header('Location: /dynamic-content');
     exit;
 }
 
@@ -165,7 +165,7 @@ admin_header('Dynamic Content 动态内容');
     <div class="card">
       <div class="flex items-center gap-4 mb-4">
         <h2 style="margin-bottom:0"><?=htmlspecialchars($viewRule['name'])?></h2>
-        <a href="dynamic-content.php" class="btn btn-ghost btn-sm ml-auto">← 返回列表</a>
+        <a href="/dynamic-content" class="btn btn-ghost btn-sm ml-auto">← 返回列表</a>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">

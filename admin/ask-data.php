@@ -43,10 +43,10 @@ admin_header('问数据 · BI');
 <script>
 const BI_CSRF = <?=json_encode(csrf_token())?>;
 const BI_DRILL = {
-  revenue_by_day: '/xmp/orders', orders_by_day: '/xmp/orders', revenue_by_source: '/xmp/orders',
-  leads_by_stage: '/xmp/crm', leads_by_source: '/xmp/crm',
-  content_by_day: '/xmp/content-hub', traffic_by_day: '/xmp/cdp',
-  funnel: '/xmp/cdp?tab=funnel', kpis: '/xmp/dashboard'
+  revenue_by_day: '/orders', orders_by_day: '/orders', revenue_by_source: '/orders',
+  leads_by_stage: '/crm', leads_by_source: '/crm',
+  content_by_day: '/content-hub', traffic_by_day: '/cdp',
+  funnel: '/cdp?tab=funnel', kpis: '/dashboard'
 };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 

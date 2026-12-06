@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'claim_raw') {
         // 原始提交 → 跟进线索（CSV 表头是中文：时间/来源页面/姓名/电话/公司/邮箱/职位/需求留言/其他字段）
         $rEmail = mb_strtolower(trim($_POST['raw_email'] ?? '')); $rPhone = trim($_POST['raw_phone'] ?? ''); $rName = trim($_POST['raw_name'] ?? '');
-        if ($rEmail === '' && $rPhone === '') { flash('error', '这条提交没有邮箱也没有电话，无法建线索'); header('Location: /xmp/crm?tab=raw'); exit; }
+        if ($rEmail === '' && $rPhone === '') { flash('error', '这条提交没有邮箱也没有电话，无法建线索'); header('Location: /crm?tab=raw'); exit; }
         $lead = crm_ensure_lead($rEmail ?: $rPhone, $rName, $rPhone);
         $d = crm_get(); $k = mb_strtolower($rEmail ?: $rPhone);
         if (isset($d['leads'][$k])) {
@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             crm_save($d);
         }
         flash('success', '已转为跟进线索');
-        header('Location: /xmp/crm?tab=pipeline&focus=' . urlencode($rEmail ?: $rPhone)); exit;
+        header('Location: /crm?tab=pipeline&focus=' . urlencode($rEmail ?: $rPhone)); exit;
     } elseif ($action === 'import' && !empty($_FILES['csv_file']['tmp_name'])) {
         $imported = 0; $skipped = 0; $duplicated = 0;
         $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         flash('success', "导入完成：新增 {$imported} 条，跳过 {$skipped} 条（缺联系），跳过 {$duplicated} 条（重复/撞单）");
     }
-    header('Location: /xmp/crm' . (isset($_POST['focus']) ? '?focus=' . urlencode($email) : ''));
+    header('Location: /crm' . (isset($_POST['focus']) ? '?focus=' . urlencode($email) : ''));
     exit;
 }
 
@@ -201,8 +201,8 @@ admin_header('CRM 线索管理');
       <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
         <span class="badge badge-gray"><?=count($data['leads'] ?? [])?> 跟进线索</span>
         <span class="badge badge-gray"><?=count($rawLeads)?> 原始提交</span>
-        <a href="export.php?format=csv" class="btn btn-ghost btn-sm">导出 CSV</a>
-        <a href="export.php?format=json" class="btn btn-ghost btn-sm">导出 JSON</a>
+        <a href="/export?format=csv" class="btn btn-ghost btn-sm">导出 CSV</a>
+        <a href="/export?format=json" class="btn btn-ghost btn-sm">导出 JSON</a>
         <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('csvFile').click()">导入 CSV</button>
         <form method="post" enctype="multipart/form-data" style="display:inline">
           <?= csrf_field() ?>
@@ -437,7 +437,7 @@ admin_header('CRM 线索管理');
             <td><?=($l['value'] ?? 0) ? '¥'.number_format($l['value'],0) : '—'?></td>
             <td class="text-sm text-muted"><?=!empty($l['follow_ups']) ? htmlspecialchars($l['follow_ups'][count($l['follow_ups'])-1]['time'] ?? '') : '—'?></td>
              <td>
-               <a href="crm-lead-detail.php?email=<?=urlencode($l['email'])?>" class="btn btn-s btn-sm">👁 详情</a>
+               <a href="/crm-lead-detail?email=<?=urlencode($l['email'])?>" class="btn btn-s btn-sm">👁 详情</a>
                <a href="?tab=pipeline&focus=<?=urlencode($l['email'])?>" class="btn btn-ghost btn-sm">认领跟进</a>
              </td>
           </tr>
@@ -461,7 +461,7 @@ admin_header('CRM 线索管理');
           <?php if (empty($customers)): ?><tr><td colspan="7" class="empty">暂无客户。将「商机」阶段的线索转为客户后，在这里管理合同与续费。</td></tr><?php endif; ?>
           <?php foreach ($customers as $c): ?>
           <tr>
-            <td><strong><a href="customer-detail.php?c=<?=urlencode($c['id'])?>" style="color:var(--accent);text-decoration:none"><?=htmlspecialchars($c['name'] ?: '—')?></a></strong><div class="text-sm text-muted" style="font-size:11px"><?=htmlspecialchars($c['company'] ?: $c['email'])?></div></td>
+            <td><strong><a href="/customer-detail?c=<?=urlencode($c['id'])?>" style="color:var(--accent);text-decoration:none"><?=htmlspecialchars($c['name'] ?: '—')?></a></strong><div class="text-sm text-muted" style="font-size:11px"><?=htmlspecialchars($c['company'] ?: $c['email'])?></div></td>
             <td><span class="stage-pill" style="background:var(--accent-soft);color:var(--accent)"><?=htmlspecialchars($c['plan_type'])?></span></td>
             <td style="color:var(--ok);font-weight:600">¥<?=number_format($c['arr'] ?? 0,0)?></td>
             <td class="text-sm text-muted"><?=htmlspecialchars($c['contract_start'] ?? '')?> ~ <?=htmlspecialchars($c['contract_end'] ?? '')?></td>
@@ -539,7 +539,7 @@ admin_header('CRM 线索管理');
 
     <!-- 阶段筛选 -->
     <div class="crm-stages" role="tablist" aria-label="按阶段筛选">
-      <a href="crm.php" class="crm-stage <?=!$stageFilter?'on':''?>"><span class="n"><?=count($data['leads'] ?? [])?></span><span class="l">全部</span></a>
+      <a href="/crm" class="crm-stage <?=!$stageFilter?'on':''?>"><span class="n"><?=count($data['leads'] ?? [])?></span><span class="l">全部</span></a>
       <?php $__sc=['new'=>'var(--faint)','contacted'=>'var(--accent)','qualified'=>'var(--warn)','opportunity'=>'var(--accent)','won'=>'var(--ok)','lost'=>'var(--danger)']; foreach ($stages as $k => $label): ?>
       <a href="?stage=<?=$k?>" class="crm-stage <?=$stageFilter===$k?'on':''?>" style="--c:<?=$__sc[$k]?>"><span class="n"><?=$stageCounts[$k] ?? 0?></span><span class="l"><?=htmlspecialchars($label)?><em>赢率 <?=round($rates[$k]*100)?>%</em></span></a>
       <?php endforeach; ?>
@@ -551,7 +551,7 @@ admin_header('CRM 线索管理');
         <table class="lst-table">
           <thead><tr><th class="c-title">线索</th><th style="width:96px">阶段</th><th style="width:70px">评分</th><th style="width:110px">跟进人</th><th style="width:100px">商机</th><th class="c-act" style="width:80px"></th></tr></thead>
           <tbody>
-            <?php if (empty($leads)): ?><tr><td colspan="6"><div class="of-empty" style="border:0;margin:0">暂无线索。网站表单提交会自动进来；也可以右上角「导入 CSV」，或从<a href="segments.php">用户分群</a>导入。</div></td></tr><?php endif; ?>
+            <?php if (empty($leads)): ?><tr><td colspan="6"><div class="of-empty" style="border:0;margin:0">暂无线索。网站表单提交会自动进来；也可以右上角「导入 CSV」，或从<a href="/segments">用户分群</a>导入。</div></td></tr><?php endif; ?>
             <?php foreach ($leads as $l): ?>
             <tr>
               <td>

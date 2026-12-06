@@ -45,7 +45,7 @@ admin_header('会话回放');
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <span style="font-size:13px;color:var(--muted)">选择会话：</span>
         <?php foreach (array_slice($sessions, 0, 20) as $s): ?>
-        <a href="session-replay.php?session=<?=urlencode($s['id'])?>" style="padding:5px 12px;border-radius:999px;font-size:11px;border:1.5px solid <?=$currentSession===$s['id']?'var(--accent)':'var(--border)'?>;<?=$currentSession===$s['id']?'background:var(--accent);color:var(--on-accent)':''?>"><?=htmlspecialchars(substr($s['id'], 0, 10))?> · <?=$s['clicks']?>次</a>
+        <a href="/session-replay?session=<?=urlencode($s['id'])?>" style="padding:5px 12px;border-radius:999px;font-size:11px;border:1.5px solid <?=$currentSession===$s['id']?'var(--accent)':'var(--border)'?>;<?=$currentSession===$s['id']?'background:var(--accent);color:var(--on-accent)':''?>"><?=htmlspecialchars(substr($s['id'], 0, 10))?> · <?=$s['clicks']?>次</a>
         <?php endforeach; ?>
         <?php if (empty($sessions)): ?><span class="text-sm text-muted">暂无带坐标点击的会话数据。</span><?php endif; ?>
       </div>
