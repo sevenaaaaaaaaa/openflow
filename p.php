@@ -25,7 +25,7 @@ if ($rest === '') {
     exit('Not found');
 }
 
-$segments = explode('/', $rest);
+$segments = array_map('rawurldecode', explode('/', $rest));
 $slug = array_shift($segments) ?: '';
 $project = rh_project($slug);
 if (!$project) {
@@ -54,9 +54,18 @@ if (!$versionRow) {
 // ── 鉴权与角色解析 ──
 $vis = (string)$project['visibility'];
 $token = (string)($_GET['t'] ?? '');
+$tokenFromQuery = $token !== '';
+if ($token === '' && !empty($_SESSION['rh_share'][$slug])) {
+    $token = (string)$_SESSION['rh_share'][$slug];
+}
 $share = rh_share_valid($token);
 if ($share && (int)$share['project_id'] !== (int)$project['id']) {
     $share = null;
+}
+if ($share) {
+    $_SESSION['rh_share'][$slug] = (string)$share['token'];
+} elseif (!$tokenFromQuery && isset($_SESSION['rh_share'][$slug])) {
+    unset($_SESSION['rh_share'][$slug]);
 }
 
 if ($vis === 'password' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pw'])) {
@@ -102,10 +111,11 @@ if (!$isRaw) {
     }
 
     $entry = (string)($versionRow['entry'] ?: 'index.html');
+    $entryEncoded = implode('/', array_map('rawurlencode', explode('/', ltrim($entry, '/'))));
     $verSeg = $explicitVer > 0 ? "v{$explicitVer}/" : '';
     $qsParts = ['raw=1'];
     if ($token !== '') $qsParts[] = 't=' . rawurlencode($token);
-    $rawUrl = $prefix . rawurlencode($slug) . '/' . $verSeg . $entry . '?' . implode('&', $qsParts);
+    $rawUrl = $prefix . rawurlencode($slug) . '/' . $verSeg . $entryEncoded . '?' . implode('&', $qsParts);
 
     $rank = pd_role_rank($actorCtx['role']);
     $versions = $rank >= 4 ? rh_versions($pid) : [];
@@ -131,7 +141,9 @@ if (!$isRaw) {
 
     header('Content-Type: text/html; charset=utf-8');
     header('X-Content-Type-Options: nosniff');
-    header('Cache-Control: private, no-store');
+    header('Cache-Control: private, no-store, no-cache, must-revalidate');
+    header('Pragma: no-cache');
+    header('Vary: Cookie');
     ?>
 <!doctype html>
 <html lang="zh-CN">
@@ -266,7 +278,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <?php if ($kind === 'dynamic'): ?>
     <div class="pd-dyn-wrap"><div id="pdDynamicRoot"></div></div>
     <?php else: ?>
-    <iframe class="pd-iframe" sandbox="allow-scripts allow-same-origin"
+    <iframe class="pd-iframe" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
             src="<?= htmlspecialchars($rawUrl) ?>" title="<?= $title ?>"></iframe>
     <?php endif; ?>
   </div>
@@ -348,8 +360,14 @@ $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 header('Content-Type: ' . rh_mime($file));
 header('X-Content-Type-Options: nosniff');
 if (in_array($ext, ['html', 'htm', 'svg'], true)) {
-    header('Content-Security-Policy: sandbox allow-scripts allow-same-origin');
+    header('Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
 }
-header($ext === 'html' || $ext === 'htm' ? 'Cache-Control: private, max-age=300' : 'Cache-Control: public, max-age=86400');
+if ($vis === 'public') {
+    header($ext === 'html' || $ext === 'htm' ? 'Cache-Control: public, max-age=300' : 'Cache-Control: public, max-age=86400');
+} else {
+    header('Cache-Control: private, no-store, no-cache, must-revalidate');
+    header('Pragma: no-cache');
+    header('Vary: Cookie');
+}
 header('Content-Length: ' . (string)filesize($file));
 readfile($file);

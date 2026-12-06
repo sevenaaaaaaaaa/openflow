@@ -25,7 +25,7 @@ if (!defined('RH_ALLOWED_KINDS')) {
     define('RH_ALLOWED_EXTS', [
         'html', 'htm', 'css', 'js', 'mjs', 'json',
         'svg', 'png', 'jpg', 'jpeg', 'webp', 'gif',
-        'woff2', 'ttf', 'csv', 'md', 'txt',
+        'woff2', 'ttf', 'csv', 'md', 'txt', 'pdf',
     ]);
     define('RH_BLOCK_TYPES', ['kpi', 'text', 'table', 'chart', 'filter', 'checklist', 'form', 'board']);
     define('PD_ROLES', ['viewer', 'commenter', 'editor', 'owner']);
@@ -203,8 +203,9 @@ function rh_write_dir_index(string $dir): void {
     sort($files);
     $lis = '';
     foreach ($files as $rel) {
+        $href = implode('/', array_map('rawurlencode', explode('/', $rel)));
         $esc = htmlspecialchars($rel, ENT_QUOTES, 'UTF-8');
-        $lis .= '<li><a href="' . $esc . '">' . $esc . "</a></li>\n";
+        $lis .= '<li><a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '">' . $esc . "</a></li>\n";
     }
     if ($lis === '') $lis = '<li>暂无文件</li>';
     $html = "<!doctype html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>文件目录</title>"

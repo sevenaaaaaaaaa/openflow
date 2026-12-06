@@ -69,8 +69,26 @@ final class ReportHubTest extends TestCase
 
         $this->assertTrue(rh_ext_allowed('index.html'));
         $this->assertTrue(rh_ext_allowed('chart.svg'));
+        $this->assertTrue(rh_ext_allowed('deck.pdf'));
         $this->assertFalse(rh_ext_allowed('shell.php'));
         $this->assertFalse(rh_ext_allowed('run.sh'));
+    }
+
+    public function testUnicodePathsAndPdfInZipArchive(): void
+    {
+        $slug = $this->slug('ut-cn-zip');
+        rh_create_project($slug, '中文与PDF测试', '', 'members', 'tester', 'archive');
+
+        $zipPath = $this->makeZip([
+            'index.html' => '<!doctype html><title>中文项目</title><a href="00-总说明书/手册.md">doc</a>',
+            '00-总说明书/手册.md' => "# 标题\n内容",
+            '方案.pdf' => "%PDF-1.4\n%%EOF\n",
+        ]);
+        $r = rh_publish_zip($slug, $zipPath, 'cn+pdf', 'tester');
+        $this->assertTrue($r['ok'], (string)($r['error'] ?? ''));
+        $this->assertSame(3, $r['files']);
+        $this->assertFileExists(rh_root() . '/' . $slug . '/1/00-总说明书/手册.md');
+        $this->assertFileExists(rh_root() . '/' . $slug . '/1/方案.pdf');
     }
 
     public function testStaticFilesAndAutoDirectoryIndex(): void
