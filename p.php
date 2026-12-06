@@ -1,0 +1,355 @@
+<?php
+declare(strict_types=1);
+/**
+ * ProDeck（Project Deck）统一项目展示与协作入口：/p/{slug}[/{path...}]（兼容 /r/{slug}）
+ *
+ * 两种模式：
+ * 1) 项目根路径（无子文件且无 ?raw=1）：呈现 ProDeck 通用协作壳
+ *    - static / archive：全高 <iframe sandbox> 承载静态项目 + 顶栏版本切换 + 右侧评论/批注抽屉 + 纯净全屏开关
+ *    - dynamic         ：前台可交互、可协作动态工作区（8 种块 + 在线编辑 + 乐观锁 + 准实时同步）
+ * 2) 子文件或 ?raw=1：严格 realpath 防穿越安全出流，HTML/SVG 强制 CSP sandbox 隔离
+ */
+
+$root = __DIR__;
+require_once $root . '/admin/config.php';
+require_once $root . '/lib/ProDeck.php';
+
+$uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
+$path = (string)parse_url($uri, PHP_URL_PATH);
+$prefix = str_starts_with($path, '/r/') ? '/r/' : '/p/';
+$rest = preg_replace('~^/[pr]/~', '', $path);
+$rest = trim((string)$rest, '/');
+
+if ($rest === '') {
+    http_response_code(404);
+    exit('Not found');
+}
+
+$segments = explode('/', $rest);
+$slug = array_shift($segments) ?: '';
+$project = rh_project($slug);
+if (!$project) {
+    http_response_code(404);
+    echo '<h1>404</h1><p>项目不存在。</p>';
+    exit;
+}
+
+// ── 版本：/p/slug/v3/... 显式指定，否则用 active ──
+$versionRow = rh_active_version((int)$project['id']);
+$explicitVer = 0;
+if ($segments && preg_match('/^v(\d+)$/', $segments[0], $m)) {
+    if (empty($_SESSION['admin_login'])) { http_response_code(403); exit('指定版本需要登录'); }
+    $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [(int)$project['id'], (int)$m[1]]);
+    if (!$vr) { http_response_code(404); exit('版本不存在'); }
+    $versionRow = $vr[0];
+    $explicitVer = (int)$m[1];
+    array_shift($segments);
+}
+if (!$versionRow) {
+    http_response_code(404);
+    echo '<h1>还没有发布内容</h1>';
+    exit;
+}
+
+// ── 鉴权与角色解析 ──
+$vis = (string)$project['visibility'];
+$token = (string)($_GET['t'] ?? '');
+$share = rh_share_valid($token);
+if ($share && (int)$share['project_id'] !== (int)$project['id']) {
+    $share = null;
+}
+
+if ($vis === 'password' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pw'])) {
+    if (!empty($project['password_hash']) && password_verify((string)$_POST['pw'], (string)$project['password_hash'])) {
+        $_SESSION['rh_unlock'][$slug] = true;
+    }
+}
+
+$actorCtx = pd_resolve_actor($project, $share);
+if (!$actorCtx['allowed']) {
+    if ($vis === 'password') {
+        http_response_code(401);
+        echo '<!doctype html><meta charset="utf-8"><title>需要口令 · ProDeck</title>'
+           . '<div style="font:15px -apple-system,system-ui;max-width:360px;margin:18vh auto;padding:0 20px">'
+           . '<h2 style="font-size:18px">' . htmlspecialchars((string)$project['name']) . '</h2>'
+           . '<p style="color:#888">该项目需要访问口令。</p>'
+           . '<form method="post"><input name="pw" type="password" placeholder="口令" autofocus '
+           . 'style="width:100%;padding:9px 11px;border:1px solid #ccc;border-radius:8px;margin:8px 0;box-sizing:border-box">'
+           . '<button style="padding:9px 16px;border:0;border-radius:8px;background:#111;color:#fff;cursor:pointer">打开</button>'
+           . '</form></div>';
+        exit;
+    }
+    http_response_code(403);
+    echo '<h1>无权访问</h1><p>请用有效分享链接，或先登录。</p>';
+    exit;
+}
+
+$kind = (string)($project['kind'] ?: 'static');
+$pid = (int)$project['id'];
+$verNum = (int)$versionRow['version'];
+$isRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && !empty($segments));
+
+// ═══════════════════════════════════════════════════════════════════════
+// 模式 A：ProDeck 通用协作壳（项目根路径，static/archive/dynamic 统一协作体验）
+// ═══════════════════════════════════════════════════════════════════════
+if (!$isRaw) {
+    rh_log_view($pid, $verNum, $kind === 'dynamic' ? '/dynamic' : '/deck');
+    $state = null;
+    if ($kind === 'dynamic') {
+        $sf = rh_root() . '/' . $slug . '/' . $verNum . '/state.json';
+        $state = is_file($sf) ? json_decode((string)file_get_contents($sf), true) : null;
+        if (!is_array($state)) $state = rh_default_dynamic_state((string)$project['name']);
+    }
+
+    $entry = (string)($versionRow['entry'] ?: 'index.html');
+    $verSeg = $explicitVer > 0 ? "v{$explicitVer}/" : '';
+    $qsParts = ['raw=1'];
+    if ($token !== '') $qsParts[] = 't=' . rawurlencode($token);
+    $rawUrl = $prefix . rawurlencode($slug) . '/' . $verSeg . $entry . '?' . implode('&', $qsParts);
+
+    $rank = pd_role_rank($actorCtx['role']);
+    $versions = $rank >= 4 ? rh_versions($pid) : [];
+    $collabsSafe = array_map(static function (array $c) use ($rank): array {
+        $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
+        if ($rank >= 4) $row['identity'] = (string)$c['identity'];
+        return $row;
+    }, pd_collaborators($pid));
+    $boot = [
+        'slug' => $slug,
+        'name' => (string)$project['name'],
+        'kind' => $kind,
+        'version' => $verNum,
+        'token' => $token,
+        'me' => ['actor' => $actorCtx['actor'], 'role' => $actorCtx['role']],
+        'state' => $state,
+        'comments' => pd_comments($pid),
+        'records' => $rank >= 2 ? pd_records($pid, '', 100) : [],
+        'collaborators' => $collabsSafe,
+    ];
+    $bootJson = json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+    $title = htmlspecialchars((string)$project['name'], ENT_QUOTES, 'UTF-8');
+
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store');
+    ?>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title><?= $title ?> · ProDeck</title>
+<style>
+:root{--bg:#f8fafc;--fg:#0f172a;--muted:#64748b;--border:#e2e8f0;--surface:#ffffff;--accent:#2563eb;--accent-soft:#eff6ff;--danger:#dc2626}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.pd-bar{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 14px;gap:10px;flex-shrink:0}
+.pd-bar-l,.pd-bar-r{display:flex;align-items:center;gap:8px;min-width:0}
+.pd-brand{font-weight:800;font-size:13px;padding:3px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);letter-spacing:.3px;flex-shrink:0}
+.pd-name{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pd-badge{font-size:11.5px;padding:2px 7px;border-radius:999px;background:#f1f5f9;color:var(--muted);flex-shrink:0}
+.pd-btn{border:1px solid var(--border);background:var(--surface);color:var(--fg);padding:5px 11px;border-radius:7px;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pd-btn:hover{background:#f1f5f9}
+.pd-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pd-btn.primary:hover{filter:brightness(.95)}
+.pd-btn.sm{padding:4px 9px;font-size:12px}
+.pd-dot{background:#ef4444;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;font-weight:700}
+.pd-live{font-size:12px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;padding:3px 9px;border-radius:999px;cursor:pointer}
+.pd-main{flex:1;display:flex;min-height:0;position:relative}
+.pd-stage{flex:1;min-width:0;height:100%;overflow:auto}
+.pd-iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+.pd-dyn-wrap{max-width:980px;margin:0 auto;padding:24px 20px 60px}
+.pd-dyn-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.pd-dyn-title{margin:0;font-size:24px}
+.pd-dyn-sub{font-size:12.5px;color:var(--muted);margin-top:4px}
+.pd-title-input{font-size:22px;font-weight:700;border:1px solid var(--accent);border-radius:8px;padding:4px 10px;width:360px;max-width:100%}
+.pd-edit-bar{display:flex;gap:8px}
+.pd-filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.pd-filter-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pd-filter-key{font-size:12px;color:var(--muted);font-weight:600}
+.pd-chip{padding:4px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--fg);font-size:12.5px;cursor:pointer}
+.pd-chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pd-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+.pd-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+.pd-kpi-label{font-size:12.5px;color:var(--muted)}.pd-kpi-val{font-size:28px;font-weight:800;margin-top:4px}
+.pd-kpi-delta{font-size:12.5px;margin-top:4px}.pd-kpi-delta.up{color:#16a34a}.pd-kpi-delta.down{color:#dc2626}.pd-kpi-delta.flat{color:var(--muted)}
+.pd-blk-title{font-weight:650;font-size:14.5px;margin-bottom:10px}
+.pd-blk-ctrl{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed var(--border)}
+.pd-bar-row{display:grid;grid-template-columns:120px 1fr 72px;gap:10px;align-items:center;margin-bottom:8px;font-size:13px}
+.pd-bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.pd-bar-track{height:10px;border-radius:999px;background:#f1f5f9;overflow:hidden}.pd-bar-fill{height:100%;background:var(--accent);border-radius:999px}
+.pd-bar-val{text-align:right;font-variant-numeric:tabular-nums}
+.pd-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.pd-table th,.pd-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left}
+.pd-table th{color:var(--muted);font-weight:600}
+.pd-chk-list{display:flex;flex-direction:column;gap:8px}
+.pd-chk-item{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;padding:6px 8px;border-radius:8px;border:1px solid var(--border)}
+.pd-chk-item.done span:first-of-type{text-decoration:line-through;color:var(--muted)}
+.pd-chk-meta{margin-left:auto;font-size:11.5px;color:#16a34a}
+.pd-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.pd-bcol{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.pd-bcol-h{font-size:13px;font-weight:700;display:flex;justify-content:space-between;color:var(--muted)}
+.pd-bcard{background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.pd-bcard-t{font-size:13.5px;font-weight:600}
+.pd-bcard-m{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--muted)}
+.pd-bcard-a{display:flex;gap:8px;justify-content:space-between;padding-top:4px;border-top:1px solid #f1f5f9}
+.pd-bcol-add{display:flex;gap:6px;margin-top:auto}
+.pd-form{display:grid;gap:10px;max-width:560px}
+.pd-field{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.pd-in,.pd-ta{width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:inherit;background:#fff}
+.pd-inline-row{display:grid;grid-template-columns:1fr 1fr 100px;gap:8px}
+.pd-recs{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.pd-recs-h{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.pd-rec-row{padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12.5px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pd-add-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.pd-drawer{width:340px;max-width:92vw;background:var(--surface);border-left:1px solid var(--border);display:none;flex-direction:column;height:100%;flex-shrink:0}
+.pd-drawer.open{display:flex}
+.pd-drawer-h{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:14px}
+.pd-drawer-tabs{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--border)}
+.pd-tab{border:0;background:transparent;font-size:12px;color:var(--muted);padding:4px 8px;border-radius:6px;cursor:pointer}
+.pd-tab.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.pd-drawer-body{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.pd-drawer-foot{padding:12px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+.pd-cmt{border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.pd-cmt.resolved{opacity:.65;background:#f8fafc}
+.pd-cmt-head{display:flex;align-items:center;gap:6px;font-size:12px}
+.pd-cmt-time{margin-left:auto;color:var(--muted)}
+.pd-cmt-body{line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.pd-cmt-foot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted)}
+.pd-cmt-res{color:#16a34a}
+.pd-tag{font-size:11px;padding:1px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent)}
+.pd-pill{display:inline-flex;gap:4px;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#f1f5f9;margin:2px}
+.pd-pill em{font-style:normal;color:var(--accent)}
+.pd-link-btn{border:0;background:none;color:var(--accent);font-size:12px;cursor:pointer;padding:0}
+.pd-link-btn.err{color:var(--danger)}
+.pd-muted{color:var(--muted);font-size:12px}
+.pd-empty{color:var(--muted);font-size:12.5px;text-align:center;padding:14px}
+.pd-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+.pd-toast.show{opacity:1}.pd-toast.err{background:#b91c1c}
+</style>
+</head>
+<body>
+<header class="pd-bar">
+  <div class="pd-bar-l">
+    <span class="pd-brand">ProDeck</span>
+    <span class="pd-name" title="<?= $title ?>"><?= $title ?></span>
+    <span class="pd-badge"><?= htmlspecialchars($kind) ?> · v<?= $verNum ?></span>
+    <span class="pd-live" id="pdLiveNote" hidden></span>
+  </div>
+  <div class="pd-bar-r">
+    <?php if ($rank >= 4 && count($versions) > 1): ?>
+    <select class="pd-btn sm" onchange="if(this.value)location.href=this.value" aria-label="切换版本">
+      <?php foreach ($versions as $v):
+        $vUrl = $prefix . rawurlencode($slug) . '/v' . (int)$v['version'] . ($token !== '' ? '?t=' . rawurlencode($token) : '');
+      ?>
+      <option value="<?= htmlspecialchars($vUrl) ?>" <?= (int)$v['version'] === $verNum ? 'selected' : '' ?>>
+        v<?= (int)$v['version'] ?><?= $v['status'] === 'active' ? ' (active)' : '' ?>
+      </option>
+      <?php endforeach; ?>
+    </select>
+    <?php endif; ?>
+    <?php if ($kind === 'dynamic' && $rank >= 3): ?>
+    <button type="button" class="pd-btn primary" id="pdEditToggle">✏️ 编辑模式</button>
+    <?php endif; ?>
+    <button type="button" class="pd-btn" id="pdDrawerToggle">💬 协作 <span class="pd-dot" id="pdOpenCount" hidden></span></button>
+    <?php if ($kind !== 'dynamic'): ?>
+    <a class="pd-btn" href="<?= htmlspecialchars($rawUrl) ?>" target="_blank" rel="noopener">⛶ 纯净全屏</a>
+    <?php endif; ?>
+    <?php if ($rank >= 4): ?>
+    <a class="pd-btn" href="/xmp/prodeck?slug=<?= rawurlencode($slug) ?>">⚙ 管理</a>
+    <?php endif; ?>
+  </div>
+</header>
+
+<div class="pd-main">
+  <div class="pd-stage">
+    <?php if ($kind === 'dynamic'): ?>
+    <div class="pd-dyn-wrap"><div id="pdDynamicRoot"></div></div>
+    <?php else: ?>
+    <iframe class="pd-iframe" sandbox="allow-scripts allow-same-origin"
+            src="<?= htmlspecialchars($rawUrl) ?>" title="<?= $title ?>"></iframe>
+    <?php endif; ?>
+  </div>
+
+  <aside class="pd-drawer" id="pdDrawer">
+    <div class="pd-drawer-h">
+      <span>协作与批注</span>
+      <button type="button" class="pd-link-btn" id="pdDrawerClose">收起</button>
+    </div>
+    <div style="padding:8px 14px;border-bottom:1px solid var(--border)">
+      <div class="pd-muted" style="margin-bottom:4px">项目协作者（你的角色：<b><?= htmlspecialchars($actorCtx['role']) ?></b>）</div>
+      <div id="pdCollabList"></div>
+    </div>
+    <div class="pd-drawer-tabs">
+      <button type="button" class="pd-tab on" data-cmt-tab="open">待处理</button>
+      <button type="button" class="pd-tab" data-cmt-tab="resolved">已解决</button>
+      <button type="button" class="pd-tab" data-cmt-tab="all">全部</button>
+    </div>
+    <div class="pd-drawer-body" id="pdCommentList"></div>
+    <?php if ($rank >= 2): ?>
+    <form class="pd-drawer-foot" id="pdCommentForm">
+      <input class="pd-in" id="pdCommentAnchor" placeholder="关联区块 / 页面（可选，如：首页 KPI）">
+      <textarea class="pd-ta" id="pdCommentBody" rows="3" placeholder="发表评论、批注或修改建议…" required></textarea>
+      <button type="submit" class="pd-btn primary" style="justify-content:center">发送评论</button>
+    </form>
+    <?php else: ?>
+    <div class="pd-drawer-foot pd-muted">当前为只读访客；登录后可参与评论与协作。</div>
+    <?php endif; ?>
+  </aside>
+</div>
+
+<div class="pd-toast" id="pdToast"></div>
+<script src="/assets/prodeck-app.js"></script>
+<script>createProDeck(<?= $bootJson ?>);</script>
+</body>
+</html>
+<?php
+    exit;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// 模式 B：原始文件安全出流（子资源或 ?raw=1，严格防穿越 + CSP sandbox）
+// ═══════════════════════════════════════════════════════════════════════
+$base = rh_root() . '/' . $slug . '/' . $verNum;
+$baseReal = realpath($base);
+if ($baseReal === false) {
+    http_response_code(404);
+    echo '<h1>404</h1><p>版本目录不存在。</p>';
+    exit;
+}
+
+$rel = $segments ? implode('/', $segments) : (string)($versionRow['entry'] ?: 'index.html');
+$relNorm = rh_normalize_rel($rel);
+if ($relNorm === null) {
+    http_response_code(404);
+    echo '<h1>404</h1><p>非法路径。</p>';
+    exit;
+}
+
+$inBase = static function (string $target, string $rootDir): bool {
+    return $target === $rootDir || str_starts_with($target, $rootDir . DIRECTORY_SEPARATOR);
+};
+
+$file = realpath($baseReal . '/' . $relNorm);
+if ($file === false || !$inBase($file, $baseReal) || is_dir($file)) {
+    $try = realpath($baseReal . '/' . $relNorm . '/index.html');
+    if ($try !== false && $inBase($try, $baseReal) && is_file($try)) {
+        $file = $try;
+    } else {
+        http_response_code(404);
+        echo '<h1>404</h1><p>文件不存在。</p>';
+        exit;
+    }
+}
+
+rh_log_view($pid, $verNum, '/' . $relNorm);
+
+$ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+header('Content-Type: ' . rh_mime($file));
+header('X-Content-Type-Options: nosniff');
+if (in_array($ext, ['html', 'htm', 'svg'], true)) {
+    header('Content-Security-Policy: sandbox allow-scripts allow-same-origin');
+}
+header($ext === 'html' || $ext === 'htm' ? 'Cache-Control: private, max-age=300' : 'Cache-Control: public, max-age=86400');
+header('Content-Length: ' . (string)filesize($file));
+readfile($file);

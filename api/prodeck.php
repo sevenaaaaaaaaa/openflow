@@ -1,0 +1,240 @@
+<?php
+declare(strict_types=1);
+/**
+ * ProDeck 前台协作与交互 API：/api/prodeck
+ *
+ * 供 /p/{slug}（及 /r/{slug}）项目页直接调用，支撑：
+ *  - GET  action=sync              拉取最新版本、评论、表单提交、动态状态（准实时同步）
+ *  - POST action=comment           发表评论/批注（commenter+）
+ *  - POST action=comment_resolve   解决/重开评论（commenter+）
+ *  - POST action=checklist_toggle  勾选/取消动态待办项（commenter+）
+ *  - POST action=board_move        看板卡片状态流转（editor+）
+ *  - POST action=board_add         看板新增卡片（editor+）
+ *  - POST action=form_submit       交互表单提交（所有有访问权限者）
+ *  - POST action=state_save        前台编辑模式保存状态（editor+，带乐观锁 expected_version）
+ *  - POST action=collab_add        添加/更新协作者角色（owner）
+ *  - POST action=collab_rm         移除协作者（owner）
+ */
+require_once __DIR__ . '/../admin/config.php';
+require_once __DIR__ . '/../lib/ProDeck.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: private, no-store');
+
+$rawBody = (string)file_get_contents('php://input');
+$jsonBody = json_decode($rawBody, true);
+$input = is_array($jsonBody) ? $jsonBody : $_POST;
+
+$action = (string)($_GET['action'] ?? ($input['action'] ?? 'sync'));
+$slug = strtolower(trim((string)($_GET['slug'] ?? ($input['slug'] ?? ''))));
+$token = (string)($_GET['t'] ?? ($input['t'] ?? ''));
+
+$project = $slug !== '' ? rh_project($slug) : null;
+if (!$project) {
+    http_response_code(404);
+    echo json_encode(['ok' => false, 'error' => '项目不存在'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$share = rh_share_valid($token);
+$ctx = pd_resolve_actor($project, $share);
+if (!$ctx['allowed']) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => '无权访问该项目'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$pid = (int)$project['id'];
+$role = $ctx['role'];
+$actor = $ctx['actor'];
+$rank = pd_role_rank($role);
+
+$needRank = static function (int $minRank, string $msg) use ($rank): void {
+    if ($rank < $minRank) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+};
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' || $action === 'sync') {
+    $act = rh_active_version($pid);
+    $comments = pd_comments($pid);
+    // 数据隔离：匿名访客不返回他人提交的表单明细，且协作者列表脱敏隐藏邮箱/内部标识
+    $records = $rank >= 2 ? pd_records($pid, '', 100) : [];
+    $collabsSafe = array_map(static function (array $c) use ($rank): array {
+        $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
+        if ($rank >= 4) $row['identity'] = (string)$c['identity'];
+        return $row;
+    }, pd_collaborators($pid));
+    $out = [
+        'ok' => true,
+        'project' => [
+            'id' => $pid,
+            'slug' => $project['slug'],
+            'name' => $project['name'],
+            'kind' => $project['kind'] ?: 'static',
+            'updated_at' => $project['updated_at'],
+        ],
+        'me' => ['actor' => $actor, 'role' => $role],
+        'version' => (int)($act['version'] ?? 0),
+        'updated_by' => (string)($act['created_by'] ?? ''),
+        'versions' => $rank >= 3 ? array_map(fn($v) => [
+            'version' => (int)$v['version'],
+            'note' => (string)$v['note'],
+            'status' => (string)$v['status'],
+            'created_by' => (string)$v['created_by'],
+            'created_at' => (string)$v['created_at'],
+        ], rh_versions($pid)) : [],
+        'comments' => $comments,
+        'records' => $records,
+        'collaborators' => $collabsSafe,
+    ];
+    if (($project['kind'] ?? 'static') === 'dynamic') {
+        $out['state'] = rh_get_state($slug);
+    }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['ok' => false, 'error' => '仅支持 GET/POST'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+switch ($action) {
+    case 'comment': {
+        $needRank(2, '当前角色为只读，无法发表评论');
+        $act = rh_active_version($pid);
+        $res = pd_add_comment(
+            $pid,
+            (int)($act['version'] ?? 0),
+            $actor,
+            $role,
+            (string)($input['body'] ?? ''),
+            (string)($input['anchor'] ?? '')
+        );
+        if (!$res['ok']) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'comment_resolve': {
+        $needRank(2, '当前角色无法操作评论状态');
+        $res = pd_toggle_comment($pid, (int)($input['comment_id'] ?? 0), $actor);
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'form_submit': {
+        $blockId = (string)($input['block_id'] ?? '');
+        $payload = is_array($input['payload'] ?? null) ? $input['payload'] : [];
+        $authorName = trim((string)($input['author'] ?? '')) ?: $actor;
+        $res = pd_add_record($pid, $blockId, $authorName, $payload);
+        if (!$res['ok']) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'checklist_toggle': {
+        $needRank(2, '当前角色为只读，无法勾选待办');
+        $state = rh_get_state($slug);
+        if (!$state) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '非动态项目'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $blockIdx = (int)($input['block_index'] ?? -1);
+        $itemIdx = (int)($input['item_index'] ?? -1);
+        if (!isset($state['blocks'][$blockIdx]['items'][$itemIdx]) || ($state['blocks'][$blockIdx]['type'] ?? '') !== 'checklist') {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => '待办项不存在'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $cur = !empty($state['blocks'][$blockIdx]['items'][$itemIdx]['done']);
+        $state['blocks'][$blockIdx]['items'][$itemIdx]['done'] = !$cur;
+        $state['blocks'][$blockIdx]['items'][$itemIdx]['done_by'] = !$cur ? $actor : '';
+        $state['blocks'][$blockIdx]['items'][$itemIdx]['done_at'] = !$cur ? date('Y-m-d H:i') : '';
+        $res = rh_save_state($slug, $state, $actor . (!$cur ? ' 完成待办' : ' 取消待办'), $actor);
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'board_move': {
+        $needRank(3, '需要编辑权限才能移动看板卡片');
+        $state = rh_get_state($slug);
+        $bIdx = (int)($input['block_index'] ?? -1);
+        $cIdx = (int)($input['card_index'] ?? -1);
+        $toCol = trim((string)($input['to_column'] ?? ''));
+        if (!$state || !isset($state['blocks'][$bIdx]['cards'][$cIdx]) || ($state['blocks'][$bIdx]['type'] ?? '') !== 'board') {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => '卡片不存在'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        if (!in_array($toCol, (array)($state['blocks'][$bIdx]['columns'] ?? []), true)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '目标列不存在'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $state['blocks'][$bIdx]['cards'][$cIdx]['column'] = $toCol;
+        $res = rh_save_state($slug, $state, $actor . ' 移动卡片到 ' . $toCol, $actor);
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'board_add': {
+        $needRank(3, '需要编辑权限才能新增看板卡片');
+        $state = rh_get_state($slug);
+        $bIdx = (int)($input['block_index'] ?? -1);
+        $title = trim((string)($input['title'] ?? ''));
+        $col = trim((string)($input['column'] ?? ''));
+        $tag = trim((string)($input['tag'] ?? ''));
+        if (!$state || ($state['blocks'][$bIdx]['type'] ?? '') !== 'board' || $title === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '参数无效'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
+        $cols = (array)($state['blocks'][$bIdx]['columns'] ?? []);
+        if (!in_array($col, $cols, true)) $col = (string)($cols[0] ?? '待办');
+        $state['blocks'][$bIdx]['cards'][] = [
+            'id' => 'c_' . bin2hex(random_bytes(3)),
+            'title' => mb_substr($title, 0, 120),
+            'column' => $col,
+            'assignee' => $actor,
+            'tag' => mb_substr($tag, 0, 24),
+        ];
+        $res = rh_save_state($slug, $state, $actor . ' 新增卡片：' . mb_substr($title, 0, 30), $actor);
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'state_save': {
+        $needRank(3, '需要编辑权限才能保存项目内容');
+        $expectedVer = (int)($input['expected_version'] ?? 0);
+        $note = trim((string)($input['note'] ?? ($actor . ' 在线编辑')));
+        $res = rh_save_state($slug, $input['state'] ?? null, $note, $actor, $expectedVer);
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'collab_add': {
+        $needRank(4, '仅项目所有者可管理协作者');
+        $res = pd_set_collaborator(
+            $pid,
+            (string)($input['identity'] ?? ''),
+            (string)($input['display_name'] ?? ''),
+            (string)($input['role'] ?? 'commenter')
+        );
+        if (!$res['ok']) http_response_code(400);
+        echo json_encode($res + ['collaborators' => pd_collaborators($pid)], JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'collab_rm': {
+        $needRank(4, '仅项目所有者可移除协作者');
+        pd_remove_collaborator($pid, (string)($input['identity'] ?? ''));
+        echo json_encode(['ok' => true, 'collaborators' => pd_collaborators($pid)], JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    default:
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => '未知 action'], JSON_UNESCAPED_UNICODE);
+}

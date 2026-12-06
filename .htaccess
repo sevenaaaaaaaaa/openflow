@@ -28,7 +28,8 @@ RedirectMatch 410 ^/wp-includes/.*$
 RedirectMatch 410 ^/wp-json/.*$
 RewriteRule ^$ index.php [L,QSA]
 
-# 报告中心：/r/{slug}[/{path}] 出流（lib/ReportHub.php + r.php）
+# ProDeck 项目展示与协作空间：/p/{slug}[/{path}]（兼容 /r/{slug}）
+RewriteRule ^p/(.*)$ p.php [L,QSA]
 RewriteRule ^r/(.*)$ r.php [L,QSA]
 
 # /index.php → / 301：首页 .php 孪生地址永久归并（配合 canonical 消除重复内容，
