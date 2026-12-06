@@ -26,6 +26,7 @@ if (!defined('RH_ALLOWED_KINDS')) {
         'html', 'htm', 'css', 'js', 'mjs', 'json',
         'svg', 'png', 'jpg', 'jpeg', 'webp', 'gif',
         'woff2', 'ttf', 'csv', 'md', 'txt', 'pdf',
+        'docx', 'xlsx', 'pptx',
     ]);
     define('RH_BLOCK_TYPES', ['kpi', 'text', 'table', 'chart', 'filter', 'checklist', 'form', 'board']);
     define('PD_ROLES', ['viewer', 'commenter', 'editor', 'owner']);
@@ -1066,6 +1067,9 @@ function rh_mime(string $path): string {
         'gif' => 'image/gif', 'webp' => 'image/webp', 'ico' => 'image/x-icon',
         'woff' => 'font/woff', 'woff2' => 'font/woff2', 'ttf' => 'font/ttf',
         'pdf' => 'application/pdf', 'txt' => 'text/plain; charset=utf-8',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
         'md' => 'text/markdown; charset=utf-8',
         'csv' => 'text/csv; charset=utf-8', 'mp4' => 'video/mp4', 'webm' => 'video/webm',
     ][$ext] ?? 'application/octet-stream';
