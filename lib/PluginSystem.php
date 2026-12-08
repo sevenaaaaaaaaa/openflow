@@ -78,43 +78,165 @@ class PluginSystem {
         } catch (\Throwable $ignore) {}
     }
 
-    // ─── Plugin Loading ───
+    // ─── Registry & Directory Helpers (Platform v3) ───
+    public static function plugins_dir(): string {
+        $env = getenv('OF_PLUGINS_DIR');
+        if (is_string($env) && trim($env) !== '' && is_dir(trim($env))) {
+            return rtrim(trim($env), '/');
+        }
+        return __DIR__ . '/../plugins';
+    }
+
+    public static function registry_file(): string {
+        $dataDir = defined('DATA_DIR') ? DATA_DIR : (__DIR__ . '/../data');
+        return rtrim($dataDir, '/') . '/plugins.json';
+    }
+
+    /** 仅测试隔离用：重置静态注册表，便于在临时目录重复加载 */
+    public static function reset_for_test(): void {
+        self::$actions = [];
+        self::$filters = [];
+        self::$plugins = [];
+        self::$blocks = [];
+        self::$cli = [];
+        self::$mcp = [];
+        self::$apiRoutes = [];
+        self::$adminMenus = [];
+        self::$adminPages = [];
+        self::$frontSlots = [];
+        self::$frontAssets = [];
+        self::$schedules = [];
+        self::$initialized = false;
+    }
+
+    // ─── Plugin Loading (v2 plugin.json + v3 openflow-plugin.json) ───
     public static function load_plugins(): void {
         if (self::$initialized) return;
         self::$initialized = true;
 
-        $pluginsDir = __DIR__ . '/../plugins';
-        $registry = json_read(__DIR__ . '/../data/plugins.json');
+        $pluginsDir = self::plugins_dir();
+        $registry = function_exists('json_read') ? json_read(self::registry_file()) : [];
 
         if (!is_dir($pluginsDir)) return;
-        $dirs = glob($pluginsDir . '/*', GLOB_ONLYDIR);
+        $dirs = glob($pluginsDir . '/*', GLOB_ONLYDIR) ?: [];
         foreach ($dirs as $dir) {
             $pluginId = basename($dir);
-            $manifest = $dir . '/plugin.json';
-            $entry = $dir . '/plugin.php';
-            if (!file_exists($manifest) || !file_exists($entry)) continue;
+            // v3 优先读 openflow-plugin.json，向下兼容 v2 plugin.json
+            $v3Manifest = $dir . '/openflow-plugin.json';
+            $v2Manifest = $dir . '/plugin.json';
+            $manifest = is_file($v3Manifest) ? $v3Manifest : (is_file($v2Manifest) ? $v2Manifest : '');
+            if ($manifest === '') continue;
 
-            $meta = json_decode(file_get_contents($manifest), true);
-            if (!$meta || empty($meta['id'])) continue;
+            $meta = json_decode((string)file_get_contents($manifest), true);
+            if (!is_array($meta) || empty($meta['id'])) continue;
+
+            $runtime = strtolower(trim((string)($meta['runtime'] ?? 'php-inproc')));
+            if (!in_array($runtime, ['php-inproc', 'service', 'client'], true)) {
+                $runtime = 'php-inproc';
+            }
+            $entry = $dir . '/plugin.php';
+            // php-inproc 必须有 plugin.php；service / client 允许纯声明式清单零 PHP 启动
+            if ($runtime === 'php-inproc' && !is_file($entry)) continue;
+
+            $category = strtolower(trim((string)($meta['category'] ?? 'community')));
+            if (!in_array($category, ['core_module', 'flow', 'studio', 'community'], true)) {
+                $category = 'community';
+            }
 
             // 权限声明：manifest 未声明 permissions 的插件按「最小权限集」从严处理
-            // （只能用钩子观察 + 自身配置/日志；读写数据/HTTP/CDP/邮件等能力须显式声明）
             $meta['permissions'] = self::normalize_permissions($meta['permissions'] ?? null);
+            $meta['schema_version'] = (int)($meta['schema_version'] ?? ($manifest === $v3Manifest ? 3 : 2));
+            $meta['runtime'] = $runtime;
+            $meta['category'] = $category;
+            $meta['bundled'] = !isset($registry['installed'][$pluginId]);
+            $meta['dir'] = $dir;
 
             // Check if plugin is enabled in registry
-            $enabled = $registry['enabled'][$pluginId] ?? ($meta['enabled_by_default'] ?? true);
+            $enabled = (bool)($registry['enabled'][$pluginId] ?? ($meta['enabled_by_default'] ?? true));
+            $meta['enabled'] = $enabled;
 
             self::$plugins[$pluginId] = $meta;
             if ($enabled) {
-                require_once $entry;
+                if (is_file($entry)) {
+                    require_once $entry;
+                }
+                self::boot_declarative_v3($pluginId, $meta);
                 self::do_action('plugin_loaded', $pluginId, $meta);
+            }
+        }
+    }
+
+    /**
+     * Platform v3 声明式能力自动挂载（供纯 service / client 插件零样板代码接入后台与事件总线）
+     */
+    private static function boot_declarative_v3(string $pluginId, array $meta): void {
+        // 1) 自动按 mount 声明挂载 TIPS 侧栏菜单与默认嵌入/状态页
+        $mount = is_array($meta['mount'] ?? null) ? $meta['mount'] : [];
+        if ($mount && !isset(self::$adminMenus[$pluginId])) {
+            self::register_admin_menu([
+                'id'    => $pluginId,
+                'label' => (string)($mount['label'] ?? $meta['name'] ?? $pluginId),
+                'area'  => (string)($mount['area'] ?? ''),
+                'group' => (string)($mount['group'] ?? ''),
+                'badge' => (string)($mount['badge'] ?? ($meta['category'] === 'flow' ? 'Flow' : ($meta['category'] === 'studio' ? 'Studio' : ''))),
+                'subs'  => is_array($mount['subs'] ?? null) ? $mount['subs'] : [],
+                'sort'  => (int)($mount['sort'] ?? 50),
+            ]);
+        }
+        if ($mount && !isset(self::$adminPages[$pluginId])) {
+            self::register_admin_page($pluginId, function () use ($pluginId, $meta, $mount): void {
+                require_once __DIR__ . '/FamilyBridge.php';
+                $subs = is_array($mount['subs'] ?? null) ? $mount['subs'] : [];
+                $activeSub = (string)($_GET['sub'] ?? ($subs[0]['id'] ?? ''));
+                $currentSpec = null;
+                foreach ($subs as $s) {
+                    if (is_array($s) && (string)($s['id'] ?? '') === $activeSub) { $currentSpec = $s; break; }
+                }
+                if ($subs && count($subs) > 1) {
+                    echo '<nav class="of-ctabs">';
+                    foreach ($subs as $s) {
+                        $sid = (string)($s['id'] ?? '');
+                        $on = $sid === $activeSub;
+                        echo '<a class="of-ctab' . ($on ? ' on' : '') . '" href="/plugin/' . urlencode($pluginId) . '?sub=' . urlencode($sid) . '">'
+                            . htmlspecialchars((string)($s['label'] ?? $sid), ENT_QUOTES, 'UTF-8') . '</a>';
+                    }
+                    echo '</nav>';
+                }
+                if (is_array($currentSpec) && ($currentSpec['ui'] ?? '') === 'embedded' && !empty($currentSpec['path'])) {
+                    echo FamilyBridge::renderEmbeddedHost($pluginId, (string)$currentSpec['path'], [
+                        'title' => (string)($meta['name'] ?? $pluginId) . ' · ' . (string)($currentSpec['label'] ?? ''),
+                    ]);
+                    return;
+                }
+                echo '<div class="card"><h2>' . htmlspecialchars((string)($meta['name'] ?? $pluginId), ENT_QUOTES, 'UTF-8') . '</h2>'
+                    . '<p class="hint">' . htmlspecialchars((string)($meta['description'] ?? ''), ENT_QUOTES, 'UTF-8') . '</p>'
+                    . '<p class="hint">运行时：<code>' . htmlspecialchars((string)($meta['runtime'] ?? 'service'), ENT_QUOTES, 'UTF-8') . '</code> · 版本 '
+                    . htmlspecialchars((string)($meta['version'] ?? '0.1.0'), ENT_QUOTES, 'UTF-8') . '</p></div>';
+            });
+        }
+
+        // 2) 自动将 service 插件的 events.subscribes 注册到 EventBus
+        $events = is_array($meta['events'] ?? null) ? $meta['events'] : [];
+        $subscribes = is_array($events['subscribes'] ?? null) ? $events['subscribes'] : [];
+        if ($subscribes && self::plugin_can($pluginId, 'events.sub')) {
+            require_once __DIR__ . '/EventBus.php';
+            require_once __DIR__ . '/FamilyBridge.php';
+            $cfg = FamilyBridge::config($pluginId);
+            $upstream = rtrim((string)($cfg['upstream'] ?? ($meta['service']['default_upstream'] ?? '')), '/');
+            $webhookPath = (string)($events['webhook_path'] ?? '/api/openflow/events');
+            $secret = (string)($cfg['secret'] ?? '');
+            if ($upstream !== '') {
+                $targetUrl = $upstream . '/' . ltrim($webhookPath, '/');
+                foreach ($subscribes as $pattern) {
+                    EventBus::subscribeRemote($pluginId, (string)$pattern, $targetUrl, $secret);
+                }
             }
         }
     }
 
     /** 权限清单归一化：null（未声明）→ 基础集；数组 → 白名单交集 */
     public static function normalize_permissions($perms): array {
-        $known = ['hooks','config','log','data.read','data.write','http','cdp','email','notify','schedule','api','menu','page','slot','asset','block','cli','mcp'];
+        $known = ['hooks','config','log','data.read','data.write','http','cdp','email','notify','schedule','api','menu','page','slot','asset','block','cli','mcp','events.pub','events.sub','ai.proxy'];
         if (!is_array($perms)) {
             // 未声明：只给基础能力（钩子观察/配置/日志）——老插件兼容，写能力需补声明
             return ['hooks','config','log'];
@@ -125,6 +247,20 @@ class PluginSystem {
             if (in_array($p, $known, true)) $out[] = $p;
         }
         return array_values(array_unique($out)) ?: ['hooks','config','log'];
+    }
+
+    /** 插件是否已启用 */
+    public static function is_enabled(string $pluginId): bool {
+        if (isset(self::$plugins[$pluginId])) {
+            return !empty(self::$plugins[$pluginId]['enabled']);
+        }
+        $registry = function_exists('json_read') ? json_read(self::registry_file()) : [];
+        return !empty($registry['enabled'][$pluginId]);
+    }
+
+    /** 按分类筛选已注册插件（flow / studio / core_module / community） */
+    public static function get_plugins_by_category(string $category): array {
+        return array_filter(self::$plugins, fn(array $m) => ($m['category'] ?? 'community') === $category);
     }
 
     /** 插件是否被授予某权限（SDK 层能力闸门用） */
@@ -266,11 +402,11 @@ class PluginSystem {
         unlink($tmp);
 
         // Save to registry
-        $manifest = json_decode(file_get_contents($targetDir . '/plugin.json'), true);
-        $registry = json_read(__DIR__ . '/../data/plugins.json');
+        $manifest = json_decode((string)file_get_contents($targetDir . '/plugin.json'), true);
+        $registry = json_read(self::registry_file());
         $registry['installed'][$pluginId] = ['id' => $pluginId, 'name' => $manifest['name'] ?? $pluginId, 'version' => $manifest['version'] ?? '1.0.0', 'installed_at' => date('Y-m-d H:i:s')];
         $registry['enabled'][$pluginId] = true;
-        json_write(__DIR__ . '/../data/plugins.json', $registry);
+        json_write(self::registry_file(), $registry);
 
         return ['ok' => true, 'plugin_id' => $pluginId, 'name' => $manifest['name'] ?? $pluginId];
     }
@@ -300,9 +436,9 @@ class PluginSystem {
             @rmdir($dataDir);
         }
 
-        $registry = json_read(__DIR__ . '/../data/plugins.json');
+        $registry = json_read(self::registry_file());
         unset($registry['installed'][$pluginId], $registry['enabled'][$pluginId]);
-        json_write(__DIR__ . '/../data/plugins.json', $registry);
+        json_write(self::registry_file(), $registry);
         return true;
     }
 
@@ -371,7 +507,7 @@ class PluginSystem {
         }
         // 更新注册表版本
         $m = is_file($targetDir . '/plugin.json') ? (json_decode((string)file_get_contents($targetDir . '/plugin.json'), true) ?: []) : [];
-        $regFile = __DIR__ . '/../data/plugins.json';
+        $regFile = self::registry_file();
         $registry = function_exists('json_read') ? json_read($regFile) : (is_file($regFile) ? (json_decode((string)file_get_contents($regFile), true) ?: []) : []);
         if (is_array($registry) && isset($registry['installed'][$pluginId])) {
             $registry['installed'][$pluginId]['version'] = (string)($m['version'] ?? '0');
@@ -393,10 +529,26 @@ class PluginSystem {
     }
 
     public static function toggle_plugin(string $pluginId, bool $enabled): bool {
-        $registry = json_read(__DIR__ . '/../data/plugins.json');
-        if (!isset($registry['installed'][$pluginId])) return false;
-        $registry['enabled'][$pluginId] = $enabled;
-        json_write(__DIR__ . '/../data/plugins.json', $registry);
+        $regFile = self::registry_file();
+        $dir = self::plugins_dir() . '/' . $pluginId;
+        $exists = isset(self::$plugins[$pluginId])
+            || is_file($dir . '/openflow-plugin.json')
+            || is_file($dir . '/plugin.json');
+        $registry = function_exists('json_read') ? json_read($regFile) : [];
+        if (!$exists && !isset($registry['installed'][$pluginId])) return false;
+
+        $mutate = function (array $reg) use ($pluginId, $enabled): array {
+            if (!isset($reg['enabled']) || !is_array($reg['enabled'])) $reg['enabled'] = [];
+            $reg['enabled'][$pluginId] = $enabled;
+            return $reg;
+        };
+        if (function_exists('json_update')) json_update($regFile, $mutate);
+        elseif (function_exists('json_write')) json_write($regFile, $mutate($registry));
+
+        if (isset(self::$plugins[$pluginId])) {
+            self::$plugins[$pluginId]['enabled'] = $enabled;
+        }
+        self::do_action('plugin_toggled', $pluginId, $enabled);
         return true;
     }
 
@@ -501,15 +653,35 @@ class PluginSystem {
      */
     public static function register_admin_menu(array $item): void {
         if (empty($item['id']) || empty($item['label'])) return;
-        $item['icon'] = $item['icon'] ?? 'puzzle';
-        $item['sort'] = (int)($item['sort'] ?? 50);
-        $item['href'] = $item['href'] ?? ('/plugin/' . $item['id']);
+        $area = strtolower(trim((string)($item['area'] ?? '')));
+        if (!in_array($area, ['touch', 'insight', 'personalize', 'sales', 'studio', 'system'], true)) {
+            $area = '';
+        }
+        $item['icon']  = $item['icon'] ?? 'puzzle';
+        $item['sort']  = (int)($item['sort'] ?? ($item['order'] ?? 50));
+        $item['href']  = $item['href'] ?? ('/plugin/' . $item['id']);
+        $item['area']  = $area;
+        $item['group'] = (string)($item['group'] ?? '');
+        $item['badge'] = (string)($item['badge'] ?? '');
+        $item['subs']  = is_array($item['subs'] ?? null) ? $item['subs'] : [];
         self::$adminMenus[$item['id']] = $item;
     }
 
-    /** 排序后的后台插件菜单（admin-nav.php 渲染用） */
+    /** 排序后的后台插件菜单（全部） */
     public static function get_admin_menus(): array {
         $items = array_values(self::$adminMenus);
+        usort($items, fn($a, $b) => $a['sort'] <=> $b['sort']);
+        return $items;
+    }
+
+    /**
+     * 按目标 TIPS 区域筛选插件菜单：
+     *   - 传 'touch'|'insight'|'personalize'|'sales'|'studio' → 返回挂入该区的扩展模块
+     *   - 传 null 或 '' → 返回未指定区域、留在侧栏底部「插件」区的传统插件
+     */
+    public static function get_admin_menus_for_area(?string $area): array {
+        $want = $area === null ? '' : strtolower(trim($area));
+        $items = array_values(array_filter(self::$adminMenus, fn(array $m) => ($m['area'] ?? '') === $want));
         usort($items, fn($a, $b) => $a['sort'] <=> $b['sort']);
         return $items;
     }
@@ -686,7 +858,7 @@ class PluginApiResponse {
         return new self(['error' => $msg], $status, true);
     }
     public function send(): void {
-        http_response_code($this->status);
+        if (!headers_sent()) http_response_code($this->status);
         if ($this->isRaw) { echo json_encode($this->data, JSON_UNESCAPED_UNICODE); return; }
         if ($this->isError) echo json_encode(['ok' => false, 'error' => $this->data['error'] ?? 'error'], JSON_UNESCAPED_UNICODE);
         else echo json_encode(['ok' => true, 'data' => $this->data], JSON_UNESCAPED_UNICODE);

@@ -22,14 +22,14 @@ try { RateLimiter::throttle('matrix:' . md5((string)($_SERVER['REMOTE_ADDR'] ?? 
 
 switch ($action) {
     case 'enter':
-        $member = member_current();
-        if (!$member) {
+        $actor = matrix_current_actor();
+        if (!$actor) {
             // 未登录 → 先去登录,登录后回到 enter
             $back = $base . '/api/matrix.php?action=enter&app=' . urlencode((string)($_GET['app'] ?? '')) . '&next=' . urlencode((string)($_GET['next'] ?? ''));
             header('Location: ' . $base . '/member.php?view=login&next=' . urlencode($back));
             exit;
         }
-        $r = matrix_enter((string)($_GET['app'] ?? ''), (string)($_GET['next'] ?? ''));
+        $r = matrix_enter((string)($_GET['app'] ?? ''), (string)($_GET['next'] ?? ''), $actor);
         if (!empty($r['ok']) && !empty($r['redirect'])) { header('Location: ' . $r['redirect']); exit; }
         http_response_code(400);
         echo json_encode($r, JSON_UNESCAPED_UNICODE);

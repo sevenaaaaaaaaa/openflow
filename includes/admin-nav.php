@@ -515,13 +515,23 @@ function admin_nav_render(string $current, string $script = ''): void {
       <?php foreach ($g['items'] as $it): $act = $on && $it['id'] === $loc['item']; ?>
       <a href="<?=htmlspecialchars($it['href'])?>" class="sb-link<?=$act ? ' active' : ''?>" data-nav="<?=htmlspecialchars($it['id'])?>"<?=$act ? ' aria-current="page"' : ''?>><span><?=htmlspecialchars(__a($it['label']))?><?php if (count($it['subs']) > 1): ?><i class="sb-n"><?=count($it['subs'])?></i><?php endif; ?></span><?php if (!empty($it['hint'])): ?><small><?=htmlspecialchars(__a($it['hint']))?></small><?php endif; ?></a>
       <?php endforeach; endforeach; ?>
+      <?php
+      // Platform v3：已启用且声明了目标 TIPS area 的 Flow / Studio 插件直接融入对应区域
+      $__areaPlugs = class_exists('PluginSystem')
+          ? PluginSystem::get_admin_menus_for_area((string)$area['id'])
+          : [];
+      if ($__areaPlugs): ?>
+      <div class="sb-group"><?=htmlspecialchars(__a('扩展能力'))?></div>
+      <?php foreach ($__areaPlugs as $__ap): $apAct = ($current === 'plugin-' . $__ap['id']); ?>
+      <a href="<?=htmlspecialchars($__ap['href'])?>" class="sb-link<?=$apAct ? ' active' : ''?>" data-nav="plugin-<?=htmlspecialchars($__ap['id'])?>"<?=$apAct ? ' aria-current="page"' : ''?>><span><?=htmlspecialchars(__a($__ap['label']))?><?php if (!empty($__ap['badge'])): ?><i class="sb-n"><?=htmlspecialchars($__ap['badge'])?></i><?php endif; ?></span><?php if (!empty($__ap['group'])): ?><small><?=htmlspecialchars(__a($__ap['group']))?></small><?php endif; ?></a>
+      <?php endforeach; endif; ?>
     </div>
     <?php endforeach; ?>
     <div class="sb-panel-h" style="margin-top:14px"><?=htmlspecialchars(__a('最近打开'))?></div>
     <div id="sbRecent" class="sb-recent" data-current="<?=htmlspecialchars($current)?>" data-current-label="<?=htmlspecialchars($loc['label'])?>"></div>
     <?php
-    // 插件菜单：结构化注册（register_admin_menu）优先渲染为原生导航项；旧的 admin_sidebar_menu 原始 HTML 钩子保留兼容
-    $__plugMenus = class_exists('PluginSystem') ? PluginSystem::get_admin_menus() : [];
+    // 未指定 TIPS area 的传统插件继续留在侧栏底部「插件」区（零破坏向后兼容）
+    $__plugMenus = class_exists('PluginSystem') ? PluginSystem::get_admin_menus_for_area(null) : [];
     $__plugRaw = '';
     if (class_exists('PluginSystem')) { ob_start(); PluginSystem::do_action('admin_sidebar_menu', $current); $__plugRaw = trim((string)ob_get_clean()); }
     if ($__plugMenus || $__plugRaw !== ''): ?>

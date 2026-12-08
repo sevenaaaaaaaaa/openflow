@@ -38,8 +38,8 @@ function of_metrics(string $ROOT): array
         'lib_files'       => [count(glob($ROOT . '/lib/*.php') ?: []), 'lib/ 下的核心类库文件'],
         'php_tests'       => [count(glob($ROOT . '/tests/*_test.php') ?: []), 'tests/*_test.php 测试文件数'],
         'plugins'         => [count(array_filter(glob($ROOT . '/plugins/*') ?: [],
-                          static fn(string $d): bool => is_dir($d) && is_file($d . '/plugin.json'))),
-                      'plugins/ 下带 plugin.json 的目录（草稿/素材目录不算）'],
+                          static fn(string $d): bool => is_dir($d) && (is_file($d . '/plugin.json') || is_file($d . '/openflow-plugin.json')))),
+                      'plugins/ 下带 plugin.json 或 openflow-plugin.json 的目录（草稿/素材目录不算）'],
         'frontend_pages'  => [count(glob($ROOT . '/*.php') ?: []), '仓库根目录的前台 PHP 页'],
     ];
 }

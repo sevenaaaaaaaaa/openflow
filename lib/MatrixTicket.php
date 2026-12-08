@@ -64,33 +64,104 @@ function matrix_client_issue_secret(string $clientId, string $redirectBase = '')
     return ['ok' => true, 'secret' => $secret];   // 明文只出现这一次
 }
 
-/** 用户点「进入 XX」:签发一次性短票,返回带票跳转 URL */
-function matrix_enter(string $clientId, string $next = ''): array {
-    $member = member_current();
-    if (!$member) return ['ok' => false, 'error' => '请先登录 OpenFlow'];
+/**
+ * 统一主体解析（解 B1：admin_user 与 member_current 账号分裂）。
+ * 优先级：后台管理员会话 > 前台会员会话。
+ *
+ * @return array{actor_type:string,id:string,email:string,name:string,role:string,level:string,tenant:string,permissions:array}|null
+ */
+function matrix_current_actor(): ?array {
+    $tenant = defined('OF_TENANT_ID') && (string)OF_TENANT_ID !== '' ? (string)OF_TENANT_ID : 'default';
+
+    if (function_exists('is_logged_in') && is_logged_in()) {
+        $username = (string)($_SESSION['admin_user'] ?? 'admin');
+        $role = (string)($_SESSION['admin_role'] ?? 'admin');
+        $perms = function_exists('role_perms') ? (array)(role_perms()[$role] ?? []) : [];
+        // 尽量从 users.json 取真实邮箱与展示名
+        $email = '';
+        $displayName = $username;
+        if (function_exists('json_read') && defined('DATA_DIR')) {
+            $users = json_read(DATA_DIR . '/users.json');
+            foreach ($users as $u) {
+                if (is_array($u) && (string)($u['username'] ?? '') === $username) {
+                    $email = (string)($u['email'] ?? '');
+                    $displayName = (string)($u['name'] ?? $username);
+                    break;
+                }
+            }
+        }
+        return [
+            'actor_type'  => 'admin',
+            'id'          => 'admin:' . $username,
+            'email'       => $email !== '' ? $email : ($username . '@openflow.local'),
+            'name'        => $displayName,
+            'role'        => $role,
+            'level'       => 'admin',
+            'tenant'      => $tenant,
+            'permissions' => $perms,
+        ];
+    }
+
+    if (function_exists('member_current')) {
+        $member = member_current();
+        if (is_array($member) && !empty($member['id'])) {
+            return [
+                'actor_type'  => 'member',
+                'id'          => (string)$member['id'],
+                'email'       => (string)($member['email'] ?? ''),
+                'name'        => (string)($member['name'] ?? ''),
+                'role'        => 'member',
+                'level'       => (string)($member['level'] ?? 'free'),
+                'tenant'      => $tenant,
+                'permissions' => [],
+            ];
+        }
+    }
+
+    return null;
+}
+
+/** 用户点「进入 XX」:签发一次性短票,返回带票跳转 URL（兼容后台管理员与前台会员） */
+function matrix_enter(string $clientId, string $next = '', ?array $actorOverride = null): array {
+    $actor = $actorOverride ?? matrix_current_actor();
+    if (!$actor) return ['ok' => false, 'error' => '请先登录 OpenFlow'];
     $c = matrix_client($clientId);
     if (!$c) return ['ok' => false, 'error' => '未知应用'];
     if (empty($c['secret_hash']) || empty($c['redirect_base'])) return ['ok' => false, 'error' => '该应用尚未启用互通(缺 secret 或回跳地址)'];
 
     $ticket = 'mkt_' . bin2hex(random_bytes(20));
-    $tickets = json_read(matrix_tickets_file());
-    if (!is_array($tickets)) $tickets = [];
-    // 顺手清理过期票(签发超过 120 秒的)
-    $tickets = array_values(array_filter($tickets, fn($t) => (int)($t['exp'] ?? 0) > time()));
-    $tickets[] = [
-        'ticket'    => hash('sha256', $ticket),          // 落库存的是哈希,文件泄露也换不走
-        'client_id' => $clientId,
-        'member_id' => (string)($member['id'] ?? ''),
-        'email'     => (string)($member['email'] ?? ''),
-        'name'      => (string)($member['name'] ?? ''),
-        'level'     => (string)($member['level'] ?? 'free'),
-        'exp'       => time() + 60,
-        'used'      => false,
-        'created_at'=> date('Y-m-d H:i:s'),
-    ];
     $dir = dirname(matrix_tickets_file());
     if (!is_dir($dir)) mkdir($dir, 0755, true);
-    json_write(matrix_tickets_file(), array_slice($tickets, -200));
+
+    $record = [
+        'ticket'      => hash('sha256', $ticket),          // 落库存的是哈希,文件泄露也换不走
+        'client_id'   => $clientId,
+        'actor_type'  => (string)($actor['actor_type'] ?? 'member'),
+        'member_id'   => (string)($actor['id'] ?? ''),
+        'email'       => (string)($actor['email'] ?? ''),
+        'name'        => (string)($actor['name'] ?? ''),
+        'role'        => (string)($actor['role'] ?? 'member'),
+        'level'       => (string)($actor['level'] ?? 'free'),
+        'tenant'      => (string)($actor['tenant'] ?? 'default'),
+        'permissions' => (array)($actor['permissions'] ?? []),
+        'exp'         => time() + 60,
+        'used'        => false,
+        'created_at'  => date('Y-m-d H:i:s'),
+    ];
+
+    if (function_exists('json_update')) {
+        json_update(matrix_tickets_file(), function (array $tickets) use ($record): array {
+            $tickets = array_values(array_filter($tickets, fn($t) => is_array($t) && (int)($t['exp'] ?? 0) > time()));
+            $tickets[] = $record;
+            return array_slice($tickets, -200);
+        });
+    } else {
+        $tickets = json_read(matrix_tickets_file());
+        if (!is_array($tickets)) $tickets = [];
+        $tickets = array_values(array_filter($tickets, fn($t) => is_array($t) && (int)($t['exp'] ?? 0) > time()));
+        $tickets[] = $record;
+        json_write(matrix_tickets_file(), array_slice($tickets, -200));
+    }
 
     $nextPath = $next !== '' ? $next : '/';
     return ['ok' => true, 'redirect' => $c['redirect_base'] . '/auth/matrix?ticket=' . urlencode($ticket) . '&next=' . urlencode($nextPath)];
@@ -103,21 +174,47 @@ function matrix_redeem(string $ticket, string $clientId, string $clientSecret): 
     if (!$c || empty($c['secret_hash'])) return ['ok' => false, 'error' => '未知应用或未启用'];
     if (!password_verify($clientSecret, $c['secret_hash'])) return ['ok' => false, 'error' => 'client_secret 校验失败'];
 
-    $tickets = json_read(matrix_tickets_file());
-    if (!is_array($tickets)) return ['ok' => false, 'error' => '票据不存在'];
     $hash = hash('sha256', $ticket);
-    foreach ($tickets as $i => $t) {
-        if (($t['ticket'] ?? '') !== $hash || ($t['client_id'] ?? '') !== $clientId) continue;
-        if (!empty($t['used'])) return ['ok' => false, 'error' => '票据已被使用'];
-        if ((int)($t['exp'] ?? 0) < time()) return ['ok' => false, 'error' => '票据已过期'];
-        $tickets[$i]['used'] = true;
-        $tickets[$i]['used_at'] = date('Y-m-d H:i:s');
-        json_write(matrix_tickets_file(), array_slice($tickets, -200));
-        return ['ok' => true, 'user' => [
-            'id' => (string)($t['member_id'] ?? ''), 'email' => (string)($t['email'] ?? ''),
-            'name' => (string)($t['name'] ?? ''), 'level' => (string)($t['level'] ?? 'free'),
-            'iss' => 'openflow', 'iat' => time(),
-        ]];
+    $result = ['ok' => false, 'error' => '票据不存在'];
+
+    $consume = function (array $tickets) use ($hash, $clientId, &$result): array {
+        foreach ($tickets as $i => $t) {
+            if (!is_array($t)) continue;
+            if (($t['ticket'] ?? '') !== $hash || ($t['client_id'] ?? '') !== $clientId) continue;
+            if (!empty($t['used'])) {
+                $result = ['ok' => false, 'error' => '票据已被使用'];
+                return $tickets;
+            }
+            if ((int)($t['exp'] ?? 0) < time()) {
+                $result = ['ok' => false, 'error' => '票据已过期'];
+                return $tickets;
+            }
+            $tickets[$i]['used'] = true;
+            $tickets[$i]['used_at'] = date('Y-m-d H:i:s');
+            $result = ['ok' => true, 'user' => [
+                'id'          => (string)($t['member_id'] ?? ''),
+                'email'       => (string)($t['email'] ?? ''),
+                'name'        => (string)($t['name'] ?? ''),
+                'level'       => (string)($t['level'] ?? 'free'),
+                'actor_type'  => (string)($t['actor_type'] ?? 'member'),
+                'role'        => (string)($t['role'] ?? 'member'),
+                'tenant'      => (string)($t['tenant'] ?? 'default'),
+                'permissions' => (array)($t['permissions'] ?? []),
+                'iss'         => 'openflow',
+                'iat'         => time(),
+            ]];
+            return array_slice($tickets, -200);
+        }
+        return $tickets;
+    };
+
+    if (function_exists('json_update')) {
+        json_update(matrix_tickets_file(), $consume);
+    } else {
+        $tickets = json_read(matrix_tickets_file());
+        if (!is_array($tickets)) return ['ok' => false, 'error' => '票据不存在'];
+        $nextTickets = $consume($tickets);
+        if (!empty($result['ok'])) json_write(matrix_tickets_file(), $nextTickets);
     }
-    return ['ok' => false, 'error' => '票据不存在'];
+    return $result;
 }

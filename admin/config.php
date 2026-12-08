@@ -703,7 +703,11 @@ function user_send_reset_email(string $username): array {
 
 // ─── JSON helpers ──────────────────────────────────
 function json_read(string $path): array {
-    return file_exists($path) ? (json_decode(file_get_contents($path), true) ?: []) : [];
+    if (!is_file($path)) return [];
+    $raw = @file_get_contents($path);
+    if ($raw === false || $raw === '') return [];
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : [];
 }
 
 function json_write(string $path, array $data): bool {
@@ -718,7 +722,59 @@ function json_write(string $path, array $data): bool {
         @error_log('[json_write] 编码失败，已跳过写入：' . $path . '（' . json_last_error_msg() . '）');
         return false;
     }
-    return file_put_contents($path, $json) !== false;
+    // 原子落盘（解 B3 并发写穿/截断风险）：先写临时文件（带 LOCK_EX），成功后再 rename 替换目标文件。
+    try {
+        $suffix = bin2hex(random_bytes(4));
+    } catch (\Throwable $e) {
+        $suffix = (string)mt_rand(100000, 999999);
+    }
+    $tmp = $path . '.tmp.' . getmypid() . '.' . $suffix;
+    $written = @file_put_contents($tmp, $json, LOCK_EX);
+    if ($written === false) {
+        @unlink($tmp);
+        // 极端权限回退：若目录不可建新文件但目标文件可写，退回带 LOCK_EX 直写
+        return @file_put_contents($path, $json, LOCK_EX) !== false;
+    }
+    if (!@rename($tmp, $path)) {
+        @unlink($tmp);
+        return @file_put_contents($path, $json, LOCK_EX) !== false;
+    }
+    return true;
+}
+
+/**
+ * 并发安全的读-改-写原语（flock 独占锁 + 原子落盘，用于多插件/Webhook 并发更新同一 JSON 文件）。
+ *
+ * @param callable(array): array $mutator 接收当前数组，返回新数组
+ * @return array{ok:bool, data:array}
+ */
+function json_update(string $path, callable $mutator): array {
+    $dir = dirname($path);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $lockFile = $path . '.lock';
+    $fh = @fopen($lockFile, 'c+');
+    if ($fh === false) {
+        $cur = json_read($path);
+        $next = $mutator($cur);
+        if (!is_array($next)) $next = $cur;
+        return ['ok' => json_write($path, $next), 'data' => $next];
+    }
+    $ok = false;
+    $next = [];
+    try {
+        if (flock($fh, LOCK_EX)) {
+            $cur = json_read($path);
+            $next = $mutator($cur);
+            if (!is_array($next)) $next = $cur;
+            $ok = json_write($path, $next);
+            flock($fh, LOCK_UN);
+        }
+    } finally {
+        fclose($fh);
+    }
+    return ['ok' => $ok, 'data' => $next];
 }
 
 /**

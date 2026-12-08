@@ -1,0 +1,67 @@
+# ═══════════════════════════════════════════════════════════════════════
+# OpenFlow Platform v3 · 统一跨语言插件网关参考配置（Caddy v2）
+#
+# 作用：
+#   1. 消灭手工拼接 Apache .htaccess Alias 的多会话冲突（解 B5）
+#   2. 所有 /p/{plugin_id}/* 插件路径自动经 OpenFlow ForwardAuth 统一鉴权，
+#      将签名身份头 X-OpenFlow-* 透传给下游 Python/Node/Go/Rust/PHP 服务（解 B1/B4）
+#   3. 插件未开启时由 /api/internal-auth.php 直接返回 403 拦截
+#
+# 使用方式：
+#   将 {$OPENFLOW_DOMAIN} 与上游主机/端口替换成你的环境后启动 Caddy：
+#     caddy run --config deploy/Caddyfile.platform
+# ═══════════════════════════════════════════════════════════════════════
+
+{$OPENFLOW_DOMAIN::8080} {
+    encode zstd gzip
+
+    # ── 1. WebsFlow 落地页工场（Node 22 Service 插件）──
+    handle_path /p/websflow/* {
+        forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
+            uri /api/internal-auth.php?require=admin&plugin=websflow-builder
+            copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
+        }
+        reverse_proxy {$WEBSFLOW_UPSTREAM:websflow:3001}
+    }
+
+    # ── 2. UserLoop 全域 CDP & AI MA（Python FastAPI Service 插件）──
+    handle_path /p/userloop/* {
+        forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
+            uri /api/internal-auth.php?require=admin&plugin=userloop-engine
+            copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
+        }
+        reverse_proxy {$USERLOOP_UPSTREAM:userloop:8600}
+    }
+
+    # ── 3. inFlow 外部情报站（Python FastAPI Service 插件）──
+    handle_path /p/inflow/* {
+        forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
+            uri /api/internal-auth.php?require=admin&plugin=insight-flow
+            copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
+        }
+        reverse_proxy {$INFLOW_UPSTREAM:inflow:8400}
+    }
+
+    # ── 4. MFlow GEO 内容工厂（Python Service 插件）──
+    handle_path /p/mflow/* {
+        forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
+            uri /api/internal-auth.php?require=admin&plugin=mflow-geo
+            copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
+        }
+        reverse_proxy {$MFLOW_UPSTREAM:mflow:8088}
+    }
+
+    # ── 5. ConFlow 视频内容引擎（Python Service 插件）──
+    handle_path /p/conflow/* {
+        forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
+            uri /api/internal-auth.php?require=admin&plugin=conflow-bridge
+            copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
+        }
+        reverse_proxy {$CONFLOW_UPSTREAM:conflow:8500}
+    }
+
+    # ── 6. OpenFlow 主站与统一后台外壳（默认兜底）──
+    handle {
+        reverse_proxy {$OPENFLOW_CORE_UPSTREAM:openflow:80}
+    }
+}

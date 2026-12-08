@@ -84,6 +84,7 @@ if (!function_exists('api_policy_defaults')) {
             'webhook'        => ['tier' => 'token', 'perm' => '', 'note' => '入站 webhook，自带校验'],
             'wechat'         => ['tier' => 'token', 'perm' => '', 'note' => '公众号服务器验证（微信要求可匿名访问）'],
             'wecom'          => ['tier' => 'token', 'perm' => '', 'note' => '企业微信服务器验证（同上）'],
+            'internal-auth'  => ['tier' => 'token', 'perm' => '', 'note' => '网关 ForwardAuth 内部鉴权端点（自带会话与插件启停校验）'],
         ];
     }
 
