@@ -96,22 +96,22 @@ function http_get(int $port, string $path, array $headers = []): array {
 }
 
 if ($ready) {
-    // 1) 浏览器访问 /p/redir-demo -> 302 跳转 /login?redirect=%2Fp%2Fredir-demo
+    // 1) 浏览器访问 /p/redir-demo -> 302 跳转 /login/?redirect=%2Fp%2Fredir-demo
     $r1 = http_get($port, "/p/{$slug}", ['Accept' => 'text/html,application/xhtml+xml']);
     check('浏览器未登录访问 /p/<slug> 返回 302', $r1['status'] === 302, 'got ' . $r1['status']);
-    check('Location 指向 /login?redirect=/p/<slug>', ($r1['headers']['location'] ?? '') === '/login?redirect=' . rawurlencode("/p/{$slug}"), $r1['headers']['location'] ?? '');
+    check('Location 指向 /login/?redirect=/p/<slug>', ($r1['headers']['location'] ?? '') === '/login/?redirect=' . rawurlencode("/p/{$slug}"), $r1['headers']['location'] ?? '');
     check('带 private no-store 防缓存头', str_contains(strtolower($r1['headers']['cache-control'] ?? ''), 'no-store'), $r1['headers']['cache-control'] ?? '');
     check('带 Vary: Cookie, Accept', str_contains(strtolower($r1['headers']['vary'] ?? ''), 'accept'), $r1['headers']['vary'] ?? '');
 
     // 2) 无效 share token -> 302 且剥离死 token
     $r2 = http_get($port, "/p/{$slug}?t=expired_dead_token", ['Accept' => 'text/html']);
     check('无效 ?t= 浏览器访问仍 302', $r2['status'] === 302, 'got ' . $r2['status']);
-    check('无效 ?t= 已从 redirect 中剥离', ($r2['headers']['location'] ?? '') === '/login?redirect=' . rawurlencode("/p/{$slug}"), $r2['headers']['location'] ?? '');
+    check('无效 ?t= 已从 redirect 中剥离', ($r2['headers']['location'] ?? '') === '/login/?redirect=' . rawurlencode("/p/{$slug}"), $r2['headers']['location'] ?? '');
 
     // 3) 显式版本 /p/redir-demo/v1 -> 302 跳转带 v1
     $r3 = http_get($port, "/p/{$slug}/v1", ['Accept' => 'text/html']);
     check('显式版本 /p/<slug>/v1 未登录返回 302', $r3['status'] === 302, 'got ' . $r3['status']);
-    check('显式版本保留 /v1 回跳路径', ($r3['headers']['location'] ?? '') === '/login?redirect=' . rawurlencode("/p/{$slug}/v1"), $r3['headers']['location'] ?? '');
+    check('显式版本保留 /v1 回跳路径', ($r3['headers']['location'] ?? '') === '/login/?redirect=' . rawurlencode("/p/{$slug}/v1"), $r3['headers']['location'] ?? '');
 
     // 4) CLI / 非 HTML 请求 -> 保持 403（兼容 prodeck.py verify）
     $r4 = http_get($port, "/p/{$slug}", ['User-Agent' => 'ProDeck-CLI/1.0', 'Accept' => '*/*']);
@@ -125,14 +125,14 @@ if ($ready) {
     $r6 = http_get($port, "/p/{$slug}?t={$validToken}", ['Accept' => 'text/html']);
     check('有效分享链接直接 200 放行', $r6['status'] === 200 && str_contains($r6['body'], 'ProDeck'), 'got ' . $r6['status']);
 
-    // 7) /login?redirect=/p/redir-demo 渲染透传字段与提示
-    $r7 = http_get($port, '/login?redirect=' . rawurlencode("/p/{$slug}"), ['Accept' => 'text/html']);
-    check('/login 渲染 200', $r7['status'] === 200, 'got ' . $r7['status']);
-    check('/login 含隐藏 redirect 字段', str_contains($r7['body'], 'name="redirect" value="/p/' . $slug . '"'));
-    check('/login 显示 ProDeck 回跳提示', str_contains($r7['body'], 'ProDeck 项目访问登录'));
+    // 7) /login/?redirect=/p/redir-demo 渲染透传字段与提示
+    $r7 = http_get($port, '/login/?redirect=' . rawurlencode("/p/{$slug}"), ['Accept' => 'text/html']);
+    check('/login/ 渲染 200', $r7['status'] === 200, 'got ' . $r7['status']);
+    check('/login/ 含隐藏 redirect 字段', str_contains($r7['body'], 'name="redirect" value="/p/' . $slug . '"'));
+    check('/login/ 显示 ProDeck 回跳提示', str_contains($r7['body'], 'ProDeck 项目访问登录'));
 
     // 8) 恶意 redirect 不得写入隐藏字段
-    $r8 = http_get($port, '/login?redirect=' . rawurlencode('//evil.com/phish'), ['Accept' => 'text/html']);
+    $r8 = http_get($port, '/login/?redirect=' . rawurlencode('//evil.com/phish'), ['Accept' => 'text/html']);
     check('恶意 //evil.com redirect 被过滤', !str_contains($r8['body'], 'evil.com'));
 }
 

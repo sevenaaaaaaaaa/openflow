@@ -51,7 +51,7 @@ $buildLoginUrl = static function (bool $stripInvalidToken = false) use ($uri, $p
     }
     $safe = of_safe_redirect($target);
     if ($safe === '') $safe = $prefix . rawurlencode($slug);
-    return '/login?redirect=' . rawurlencode($safe);
+    return '/login/?redirect=' . rawurlencode($safe);
 };
 
 // ── 版本：/p/slug/v3/... 显式指定，否则用 active ──

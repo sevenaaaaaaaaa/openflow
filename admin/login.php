@@ -212,7 +212,7 @@ admin_header('登录');
         </div>
       </details>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">验证并登录</button>
-      <a href="/login<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
+      <a href="/login/<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
     </form>
     <?php elseif (isset($_GET['forgot']) || isset($resetMsg)): ?>
     <!-- 忘记密码：用户名 + 绑定邮箱双因子核验 -->
@@ -230,7 +230,7 @@ admin_header('登录');
         <input type="email" name="email" class="inp" placeholder="账号资料里设置的邮箱" required autocomplete="email">
       </div>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">发送重置邮件</button>
-      <a href="/login<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
+      <a href="/login/<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
     </form>
     <?php else: ?>
     <form method="post">

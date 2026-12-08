@@ -451,7 +451,7 @@ function require_login(): void {
         header('X-Robots-Tag: noindex, nofollow');
     }
     if (!is_logged_in()) {
-        $to = '/login';
+        $to = '/login/';
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
             $req = of_safe_redirect((string)($_SERVER['REQUEST_URI'] ?? ''));
             if ($req !== '' && $req !== '/' && $req !== '/workspace') {
