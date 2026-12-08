@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../sdk/schema/openflow-plugin.v3.schema.json",
+  "schema_version": 3,
+  "id": "hello-python-service",
+  "name": "Hello Python Service · 示例微服务插件",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "license": "MIT",
+  "description": "Platform v3 零依赖 Python Service 插件官方模板：演示 ForwardAuth 身份验签、CloudEvents 异步事件消费与 openflow-bridge.js 微前端嵌入。",
+  "category": "community",
+  "runtime": "service",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "insight",
+    "group": "生态扩展",
+    "label": "Python 示例插件",
+    "badge": "Service",
+    "sort": 80,
+    "subs": [
+      { "id": "console", "label": "插件控制台", "ui": "embedded", "path": "/p/hello-python-service/" }
+    ]
+  },
+  "service": {
+    "health": "/api/health",
+    "default_upstream": "http://127.0.0.1:8710",
+    "compose_profile": "hello-python",
+    "auth_mode": "forward_auth"
+  },
+  "events": {
+    "subscribes": ["commerce.order.paid", "clip.captured"],
+    "publishes": [],
+    "webhook_path": "/api/openflow/events"
+  },
+  "permissions": ["menu", "page", "events.sub", "api"]
+}

@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nownexts.com/schemas/openflow-plugin.v3.schema.json",
+  "title": "OpenFlow Platform v3 Plugin Manifest",
+  "description": "Declarative manifest (openflow-plugin.json) for php-inproc, service, and client plugins on OpenFlow Platform v3.",
+  "type": "object",
+  "required": ["schema_version", "id", "name", "version", "runtime", "permissions"],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference for IDE autocompletion."
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 3,
+      "description": "Must be 3 for Platform v3 manifests."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,62}$",
+      "description": "Unique plugin identifier; must match the plugins/<id>/ directory name."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Human-readable plugin display name."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$",
+      "description": "Semantic version (e.g. 1.0.0)."
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "license": {
+      "type": "string",
+      "description": "SPDX license identifier (e.g. MIT, Apache-2.0, BSD-3-Clause)."
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "category": {
+      "type": "string",
+      "enum": ["core_module", "flow", "studio", "community"],
+      "default": "community",
+      "description": "Ecosystem Hub grouping: flow (Flow family engines), studio (desktop/browser connectors), core_module, or community."
+    },
+    "runtime": {
+      "type": "string",
+      "enum": ["service", "client", "php-inproc"],
+      "description": "Execution model. Third-party plugins should default to 'service' (isolated HTTP/container process) or 'client' (desktop/browser connector); 'php-inproc' is reserved for reviewed/signed PHP modules."
+    },
+    "enabled_by_default": {
+      "type": "boolean",
+      "default": false,
+      "description": "Third-party plugins MUST default to false (zero intrusion until admin enables)."
+    },
+    "mount": {
+      "type": "object",
+      "description": "TIPS sidebar mounting and declarative admin page tabs.",
+      "properties": {
+        "area": {
+          "type": "string",
+          "enum": ["", "touch", "insight", "personalize", "sales", "studio", "system"],
+          "description": "TIPS navigation section. Omit or leave empty to place under the bottom Plugins section."
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "sort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "default": 50
+        },
+        "subs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,40}$" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+              "ui": { "type": "string", "enum": ["native", "embedded", "schema"] },
+              "path": { "type": "string", "description": "Embedded iframe path (e.g. /p/my-plugin/) when ui=embedded." },
+              "endpoint": { "type": "string", "description": "JSON Schema UI endpoint when ui=schema." }
+            }
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "description": "Required when runtime='service'. Declares health check, default upstream, Compose profile, and gateway auth mode.",
+      "required": ["health", "default_upstream"],
+      "properties": {
+        "health": {
+          "type": "string",
+          "pattern": "^/",
+          "default": "/api/health"
+        },
+        "default_upstream": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "compose_profile": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$"
+        },
+        "auth_mode": {
+          "type": "string",
+          "enum": ["forward_auth", "bearer", "hmac", "none"],
+          "default": "forward_auth"
+        }
+      }
+    },
+    "client": {
+      "type": "object",
+      "description": "Optional metadata when runtime='client'.",
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9+.-]{1,30}$",
+          "description": "Deep-link URI scheme (e.g. litmus, linkto, zerozen)."
+        },
+        "scopes": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "provides": {
+      "type": "array",
+      "description": "CapabilityProvider slots taken over by this plugin.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "billing",
+          "landing",
+          "ma_cdp",
+          "intelligence",
+          "geo_content",
+          "courses",
+          "video_content",
+          "notify_approval",
+          "knowledge_sync",
+          "web_clip"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "events": {
+      "type": "object",
+      "description": "CloudEvents 1.0 EventBus subscriptions and publications.",
+      "properties": {
+        "subscribes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(\\*|[a-z][a-z0-9_]*(\\.[a-z0-9_*]+)*)$"
+          },
+          "uniqueItems": true
+        },
+        "publishes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"
+          },
+          "uniqueItems": true
+        },
+        "webhook_path": {
+          "type": "string",
+          "pattern": "^/",
+          "default": "/api/openflow/events"
+        }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "description": "Optional MCP tool exposure metadata.",
+      "properties": {
+        "transport": { "type": "string", "enum": ["inproc", "http", "stdio"] },
+        "endpoint": { "type": "string" }
+      }
+    },
+    "ai_gateway": {
+      "type": "object",
+      "properties": {
+        "use_platform_proxy": { "type": "boolean", "default": false }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Explicit capability permissions enforced at runtime (fail-closed).",
+      "items": {
+        "type": "string",
+        "enum": [
+          "hooks",
+          "config",
+          "log",
+          "data.read",
+          "data.write",
+          "http",
+          "cdp",
+          "email",
+          "notify",
+          "schedule",
+          "api",
+          "menu",
+          "page",
+          "slot",
+          "asset",
+          "block",
+          "cli",
+          "mcp",
+          "events.pub",
+          "events.sub",
+          "ai.proxy"
+        ]
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "platform": {
+      "type": "string",
+      "description": "Minimum OpenFlow platform version constraint (e.g. >=3.0.0)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "runtime": { "const": "service" } },
+        "required": ["runtime"]
+      },
+      "then": {
+        "required": ["service"]
+      }
+    }
+  ]
+}

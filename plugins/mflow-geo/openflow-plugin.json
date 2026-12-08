@@ -30,5 +30,5 @@
   "mcp": {
     "tools": ["mflow_queue_topic"]
   },
-  "permissions": ["network", "events", "api_route", "admin_page", "mcp"]
+  "permissions": ["config", "log", "http", "api", "menu", "page", "events.pub", "events.sub", "mcp"]
 }

@@ -67,7 +67,7 @@ php mcp-server.php
 php -S 0.0.0.0:8080 mcp-server.php --http
 ```
 
-内置 10 个工具：`articles_list`、`article_get`、`article_create`、`article_publish`、`members_list`、`leads_count`、`orders_revenue`、`search`、`sentiment_scan`、`sentiment_topics`
+内置 **23 个核心工具**（定义于 `lib/McpTools.php`，与 `mcp-server.php` 和 `/developers` 单一真源同步），并自动聚合已启用 Platform v3 插件通过 `PluginSystem::register_mcp_tool()` 注册的扩展工具。详细接入与鉴权见 `docs/MCP-SETUP.md`。
 
 ### 接入 Claude Code
 
@@ -98,16 +98,27 @@ php -S 0.0.0.0:8080 mcp-server.php --http
 }
 ```
 
-## 插件开发指南
+## 插件开发指南（Platform v3）
 
-插件通过 `PluginSystem` 的 hooks/filters 扩展。
+OpenFlow Platform v3 支持三种运行时：**`service`**（Python / TypeScript / Go / Rust 等独立服务，推荐第三方默认使用）、**`client`**（桌面/浏览器连接器，60 秒配对码换 PAT）与 **`php-inproc`**（同进程 PHP 模块），并向下兼容老版 v2 `plugin.json`。
 
-### 目录结构
+### 一键脚手架与校验
+
+```bash
+php bin/of plugin new my-plugin --runtime=service --lang=python   # Python 微服务模板
+php bin/of plugin new my-plugin --runtime=service --lang=ts       # TypeScript/Node 22 模板
+php bin/of plugin new my-client --runtime=client                  # 桌面/扩展连接器模板
+php bin/of plugin validate plugins/my-plugin                      # 清单与目录合规校验
+```
+
+完整协议规范见 `docs/PLUGIN-PLATFORM-RFC.md`，上手教程见 `docs/PLUGIN-DEV.md`，零依赖多语言 SDK 与模板见 `sdk/README.md`。
+
+### 同进程 PHP 插件目录结构（`php-inproc`）
 
 ```
 plugins/my-plugin/
-├── plugin.json   # 清单
-└── plugin.php    # 入口（注册 hooks）
+├── openflow-plugin.json   # v3 清单（或兼容 v2 plugin.json）
+└── plugin.php             # 入口（declare(strict_types=1) + 独立命名空间）
 ```
 
 ### plugin.json

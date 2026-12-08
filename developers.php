@@ -219,33 +219,35 @@ curl -s -X POST "https://nownexts.com/api/article.php" \
   <!-- ══ 插件与适配 ══ -->
   <section id="plugins" class="sec reveal" data-od-anchor data-od-id="dev-plugins">
     <div class="sec-head center">
-      <span class="kicker">生态伙伴</span>
-      <h2>把外部能力做成一级功能</h2>
-      <p class="lead">两种粒度：插件（进程内，能加后台页面与钩子）与适配器（把开源项目编译成经过验证的插件）。适配有明确契约与验证闸门，通过后进生态市场上架。</p>
+      <span class="kicker">Platform v3 开放插件生态</span>
+      <h2>用你熟悉的语言，把能力做成一级功能</h2>
+      <p class="lead">Platform v3 提供三种运行时：<b>service</b>（Python / TypeScript / Go / Rust 独立服务，经 ForwardAuth 免密接入与 <code>openflow-bridge.js</code> 微前端嵌入）、<b>client</b>（桌面/扩展连接器，60 秒配对码换 PAT）与 <b>php-inproc</b>（审核通过的同进程模块）。同时保留适配流水线把开源项目编译为验证插件。</p>
     </div>
     <div class="dev-two">
       <div>
-        <b style="font-size:13.5px">适配上架流程</b>
-        <ol class="tl" style="margin-top:10px">
-          <li><b>候选筛选</b>：按维护活跃度、许可、可验证性打分（<code class="dev-req">scripts/screen-adapters.py</code>）</li>
-          <li><b>契约声明</b>：<code class="dev-req">source / surfaces / capabilities / compat / verification</code></li>
-          <li><b>合成</b>：模板兜底 + AI 补全，产出插件骨架（含 <code class="dev-req">TODO(适配)</code> 时必须标未验证）</li>
-          <li><b>验证闸门</b>：扫真实符号、检查危险调用、跑契约测试</li>
-          <li><b>人审</b>：后台「生态」页批准 / 拒绝 / 上架</li>
-          <li><b>上架</b>：生态市场展示，官方适配带标识且免费</li>
-        </ol>
+        <b style="font-size:13.5px">30 秒生成多语言插件骨架（CLI + 多语言 SDK）</b>
+        <pre class="dev-pre"><code># Python / TypeScript 微服务插件（推荐：进程隔离、零 PHP 代码）
+php bin/of plugin new my-analyzer --runtime=service --lang=python
+php bin/of plugin new my-builder  --runtime=service --lang=ts
+
+# 桌面 / 浏览器 Client 连接器（60 秒配对码 → 最小 Scope PAT）
+php bin/of plugin new my-client   --runtime=client
+
+# 校验 openflow-plugin.json v3 清单与安全基线
+php bin/of plugin validate plugins/my-analyzer</code></pre>
+        <p class="dev-note">零依赖 SDK 与官方模板位于仓库 <code>sdk/python/</code>、<code>sdk/typescript/</code>、<code>sdk/php/</code>，JSON Schema 位于 <code>sdk/schema/openflow-plugin.v3.schema.json</code>，完整协议见 <code>docs/PLUGIN-PLATFORM-RFC.md</code>。</p>
       </div>
       <div>
-        <b style="font-size:13.5px">已有 <?=$pluginCount?> 个插件示例</b>
-        <p class="dev-note">包含首个「AI 合成 + 人审上架」的官方适配（ntfy 通知），以及 SEO、事件防火墙、看板娘桥接等示例。仓库里可以直接抄一个改。</p>
-        <pre class="dev-pre"><code>plugins/example-plugin/
-├─ plugin.json      # 元信息与能力声明
-├─ plugin.php       # 钩子与页面
-├─ view.php         # 后台界面
-└─ tests/…          # 契约测试</code></pre>
+        <b style="font-size:13.5px">已有 <?=$pluginCount?> 个仓内插件（含全套 Flow 与 Studio 标杆）</b>
+        <p class="dev-note">包含 PayFlow / WebsFlow / UserLoop / inFlow / MFlow / LearnFlow / ConFlow 七大业务引擎插件、Litmus / LinkTo / Liana / ZeroZen 四个桌面连接器，以及 ntfy 等社区适配示例。</p>
+        <pre class="dev-pre"><code>plugins/my-analyzer/
+├─ openflow-plugin.json   # v3 清单（TIPS 挂载 / EventBus / 权限）
+├─ openflow_sdk.py        # ForwardAuth 与 CloudEvents HMAC 验签
+├─ server.py              # /api/health + 嵌入控制台 + 事件消费
+└─ Dockerfile             # 接入 docker compose profiles</code></pre>
         <div class="cta-row" style="margin-top:14px">
           <a class="btn ghost" href="/marketplace">看生态市场</a>
-          <a class="btn ghost" href="/docs">读文档</a>
+          <a class="btn ghost" href="/docs">读 Platform v3 文档</a>
         </div>
       </div>
     </div>

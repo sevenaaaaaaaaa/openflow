@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../sdk/schema/openflow-plugin.v3.schema.json",
+  "schema_version": 3,
+  "id": "hello-php-inproc",
+  "name": "Hello PHP Inproc · 官方同进程插件模板",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "license": "MIT",
+  "description": "Platform v3 同进程 PHP 插件标准模板：示范 declare(strict_types=1)、独立命名空间、EventBus 订阅发布、MCP 工具注册、API 路由与 CSRF 保护后台页。",
+  "category": "community",
+  "runtime": "php-inproc",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "insight",
+    "group": "生态扩展",
+    "label": "PHP 同进程示例",
+    "badge": "PHP",
+    "sort": 90
+  },
+  "events": {
+    "subscribes": ["content.draft.created"],
+    "publishes": ["hello.ping.sent"]
+  },
+  "permissions": ["hooks", "config", "log", "api", "menu", "page", "events.pub", "events.sub", "mcp"]
+}

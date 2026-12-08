@@ -1,0 +1,28 @@
+{
+  "$schema": "../../../sdk/schema/openflow-plugin.v3.schema.json",
+  "schema_version": 3,
+  "id": "hello-client-connector",
+  "name": "Hello Client Connector · 桌面/扩展连接器模板",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "license": "MIT",
+  "description": "Platform v3 Client 连接器官方模板：示范 60 秒一次性配对码、自定义协议深链、PAT Token 兑换与最小 Scope 鉴权入站端点。",
+  "category": "studio",
+  "runtime": "client",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "studio",
+    "group": "桌面连接器",
+    "label": "Client 连接器示例",
+    "badge": "Studio",
+    "sort": 95
+  },
+  "client": {
+    "scheme": "myclient",
+    "scopes": ["item.write", "status.read"]
+  },
+  "events": {
+    "publishes": ["connector.item.synced"]
+  },
+  "permissions": ["config", "log", "api", "menu", "page", "events.pub"]
+}

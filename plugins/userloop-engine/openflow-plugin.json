@@ -30,5 +30,5 @@
   "mcp": {
     "tools": ["userloop_user_profile"]
   },
-  "permissions": ["network", "events", "front_slot", "api_route", "admin_page", "mcp"]
+  "permissions": ["config", "log", "http", "api", "menu", "page", "slot", "events.pub", "events.sub", "mcp"]
 }

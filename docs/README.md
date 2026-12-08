@@ -58,7 +58,10 @@
 | `GTM-COPY.md` | **逐槽位文案替换表**——不动任何现有模块，只换词 |
 | `SECURITY-API.md` | API 权限矩阵：四档划分、默认取值与调整方式（后台 `/xmp/api-permissions`）|
 | `HOOKS.md` | 插件系统钩子清单（已实现的插入点；「尚无插入点」以下为规划） |
-| `PLUGIN-DEV.md` | **插件开发指南（v2）**——API 路由 / 后台菜单与设置页 / 前台插槽 / 定时任务，第三方开发者从这里开始 |
+| `PLUGIN-PLATFORM-RFC.md` | **RFC-003：Platform v3 开放插件平台协议规范**——三类运行时、ForwardAuth 签名、CloudEvents 1.0 EventBus、App Bridge、Client 配对与 MCP 聚合 |
+| `PLUGIN-DEV.md` | **插件开发指南（Platform v3）**——Python / TypeScript / PHP 多语言模板、CLI 脚手架与验证、扩展点速查 |
+| `../sdk/README.md` | **多语言插件 SDK 与官方模板**——`sdk/python`、`sdk/typescript`、`sdk/php` 与 JSON Schema |
+| `../CONTRIBUTING.md` | **贡献指南**——环境配置、质量门禁、strict_types/PHPStan/ruff 规范与 PR 流程 |
 | `PRODUCT-MAP.md` | **功能地图与演化路径**——九大能力域现状、版本脉络、死功能审计结论、新功能四件套纪律 |
 | `WAIFU-WARDROBE.md` | **看板娘衣橱**——五形象换装、性格化语气、自定义模型（女武神等）接入指南 |
 | `../CHANGELOG.md` | **版本变更日志**——每个正式版本的亮点与改进（唯一来源） |
