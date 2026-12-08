@@ -1,7 +1,16 @@
 <?php
 require_once __DIR__ . '/config.php';
 
+$redirect = of_safe_redirect((string)($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
+if ($redirect === '' && !empty($_SESSION['pending_2fa']['redirect'])) {
+    $redirect = of_safe_redirect((string)$_SESSION['pending_2fa']['redirect']);
+}
+
 if (is_logged_in()) {
+    if ($redirect !== '') {
+        header("Location: " . $redirect);
+        exit;
+    }
     $ob = json_read(DATA_DIR . '/onboarding.json');
     header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
     exit;
@@ -34,7 +43,7 @@ if ($now - $ipAttempts['last'] > 900) {
 }
 
 // 完成登录的公共收尾
-$finishLogin = function (array $users, string $username) use (&$rateData, $ip, $rateFile) {
+$finishLogin = function (array $users, string $username, string $targetRedirect = '') use (&$rateData, $ip, $rateFile) {
     unset($rateData[$ip]);
     json_write($rateFile, $rateData);
     session_regenerate_id(true);
@@ -46,6 +55,11 @@ $finishLogin = function (array $users, string $username) use (&$rateData, $ip, $
     setcookie('of_dev', '1', time() + 86400 * 30, '/', '', !empty($_SERVER['HTTPS']), false);
     audit('登录成功', 'auth', ['user' => $username, 'two_factor' => !empty($users[$username]['totp_secret'])]);
     session_write_close();
+    $safe = of_safe_redirect($targetRedirect);
+    if ($safe !== '') {
+        header("Location: " . $safe);
+        exit;
+    }
     $ob = json_read(DATA_DIR . '/onboarding.json');
     header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
     exit;
@@ -115,8 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             if ($twoOk) {
+                $twoRedirect = of_safe_redirect((string)($pending['redirect'] ?? $redirect));
                 unset($_SESSION['pending_2fa']);
-                $finishLogin($users, $puser);
+                $finishLogin($users, $puser, $twoRedirect);
             }
             $ipAttempts['count']++; $ipAttempts['last'] = $now; $rateData[$ip] = $ipAttempts; json_write($rateFile, $rateData);
             audit('两步验证失败', 'auth', ['user' => $puser]);
@@ -146,10 +161,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($users[$username]) && password_verify($password, $users[$username]['password_hash'])) {
                 if (!empty($users[$username]['totp_secret'])) {
                     // 开了两步验证 → 进第二步，不在此刻建立登录态
-                    $_SESSION['pending_2fa'] = ['user' => $username, 'ts' => $now];
+                    $_SESSION['pending_2fa'] = ['user' => $username, 'ts' => $now, 'redirect' => $redirect];
                     $need2fa = true;
                 } else {
-                    $finishLogin($users, $username);
+                    $finishLogin($users, $username, $redirect);
                 }
             } else {
                 $ipAttempts['count']++;
@@ -172,13 +187,19 @@ admin_header('登录');
   <div class="login-box">
     <div style="display:flex;justify-content:center;margin-bottom:6px"><img src="/favicon.svg" alt="OpenFlow" width="56" height="56" style="border-radius:14px"></div>
     <h1>OpenFlow</h1>
-    <p class="sub">管理后台登录</p>
+    <p class="sub"><?= $redirect !== '' && (str_starts_with($redirect, '/p/') || str_starts_with($redirect, '/r/') || str_starts_with($redirect, '/prodeck')) ? 'ProDeck 项目访问登录' : '管理后台登录' ?></p>
+    <?php if ($redirect !== ''): ?>
+    <div class="msg" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12.5px;line-height:1.5;word-break:break-all">
+      登录后将自动返回：<code><?=htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8')?></code>
+    </div>
+    <?php endif; ?>
     <?php if ($error): ?><div class="msg msg-error"><?=htmlspecialchars($error)?></div><?php endif; ?>
     <?php if ($need2fa): ?>
     <!-- 第二步：两步验证 -->
     <p class="sub" style="margin-top:-6px">请输入认证器 App 上的 6 位动态验证码。</p>
     <form method="post">
       <?= csrf_field() ?>
+      <?php if ($redirect !== ''): ?><input type="hidden" name="redirect" value="<?=htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8')?>"><?php endif; ?>
       <div class="fld">
         <label>动态验证码</label>
         <input type="text" name="totp" class="inp" placeholder="6 位数字" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="6">
@@ -191,7 +212,7 @@ admin_header('登录');
         </div>
       </details>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">验证并登录</button>
-      <a href="/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
+      <a href="/login<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 重新登录</a>
     </form>
     <?php elseif (isset($_GET['forgot']) || isset($resetMsg)): ?>
     <!-- 忘记密码：用户名 + 绑定邮箱双因子核验 -->
@@ -209,11 +230,12 @@ admin_header('登录');
         <input type="email" name="email" class="inp" placeholder="账号资料里设置的邮箱" required autocomplete="email">
       </div>
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">发送重置邮件</button>
-      <a href="/login" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
+      <a href="/login<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
     </form>
     <?php else: ?>
     <form method="post">
       <?= csrf_field() ?>
+      <?php if ($redirect !== ''): ?><input type="hidden" name="redirect" value="<?=htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8')?>"><?php endif; ?>
       <div class="fld">
         <label>用户名</label>
         <input type="text" name="username" class="inp" placeholder="输入用户名" required autofocus autocomplete="username">

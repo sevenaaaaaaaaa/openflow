@@ -34,11 +34,40 @@ if (!$project) {
     exit;
 }
 
+$kind = (string)($project['kind'] ?: 'static');
+$wantsHtml = str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'text/html');
+$sendNoCache = static function (): void {
+    header('Cache-Control: private, no-store, no-cache, must-revalidate');
+    header('Pragma: no-cache');
+    header('Vary: Cookie, Accept');
+};
+$buildLoginUrl = static function (bool $stripInvalidToken = false) use ($uri, $prefix, $slug): string {
+    $target = $uri;
+    if ($stripInvalidToken) {
+        $p = (string)(parse_url($uri, PHP_URL_PATH) ?: ($prefix . rawurlencode($slug)));
+        $q = $_GET;
+        unset($q['t']);
+        $target = $p . ($q ? ('?' . http_build_query($q)) : '');
+    }
+    $safe = of_safe_redirect($target);
+    if ($safe === '') $safe = $prefix . rawurlencode($slug);
+    return '/login?redirect=' . rawurlencode($safe);
+};
+
 // ── 版本：/p/slug/v3/... 显式指定，否则用 active ──
 $versionRow = rh_active_version((int)$project['id']);
 $explicitVer = 0;
 if ($segments && preg_match('/^v(\d+)$/', $segments[0], $m)) {
-    if (empty($_SESSION['admin_login'])) { http_response_code(403); exit('指定版本需要登录'); }
+    if (empty($_SESSION['admin_login'])) {
+        $sendNoCache();
+        $isExplicitRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && count($segments) > 1);
+        if (!$isExplicitRaw && $wantsHtml) {
+            header('Location: ' . $buildLoginUrl(false), true, 302);
+            exit;
+        }
+        http_response_code(403);
+        exit('指定版本需要登录');
+    }
     $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [(int)$project['id'], (int)$m[1]]);
     if (!$vr) { http_response_code(404); exit('版本不存在'); }
     $versionRow = $vr[0];
@@ -74,29 +103,45 @@ if ($vis === 'password' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST
     }
 }
 
+$isRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && !empty($segments));
 $actorCtx = pd_resolve_actor($project, $share);
 if (!$actorCtx['allowed']) {
+    $sendNoCache();
+    $loginUrl = $buildLoginUrl($tokenFromQuery && !$share);
     if ($vis === 'password') {
         http_response_code(401);
-        echo '<!doctype html><meta charset="utf-8"><title>需要口令 · ProDeck</title>'
+        echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需要口令 · ProDeck</title>'
            . '<div style="font:15px -apple-system,system-ui;max-width:360px;margin:18vh auto;padding:0 20px">'
            . '<h2 style="font-size:18px">' . htmlspecialchars((string)$project['name']) . '</h2>'
-           . '<p style="color:#888">该项目需要访问口令。</p>'
+           . '<p style="color:#64748b">该项目需要访问口令。</p>'
            . '<form method="post"><input name="pw" type="password" placeholder="口令" autofocus '
-           . 'style="width:100%;padding:9px 11px;border:1px solid #ccc;border-radius:8px;margin:8px 0;box-sizing:border-box">'
+           . 'style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;margin:8px 0;box-sizing:border-box">'
            . '<button style="padding:9px 16px;border:0;border-radius:8px;background:#111;color:#fff;cursor:pointer">打开</button>'
-           . '</form></div>';
+           . '</form>'
+           . '<p style="margin-top:14px;font-size:13px"><a href="' . htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') . '" style="color:#2563eb;text-decoration:none">已有团队账号？登录后直接访问 →</a></p>'
+           . '</div>';
+        exit;
+    }
+    // 浏览器访问项目页且未登录后台账号：直接 302 跳转登录并携带安全 redirect，登录后自动回到本页
+    // 非 HTML / CLI / 子资源请求保持 403，确保自动化验收与静态子资源安全隔离不变
+    if (!is_logged_in() && !$isRaw && $wantsHtml) {
+        header('Location: ' . $loginUrl, true, 302);
         exit;
     }
     http_response_code(403);
-    echo '<h1>无权访问</h1><p>请用有效分享链接，或先登录。</p>';
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需要登录 · ProDeck</title>'
+       . '<div style="font:15px -apple-system,system-ui;max-width:400px;margin:18vh auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">'
+       . '<h2 style="margin:0 0 8px;font-size:18px">' . htmlspecialchars((string)$project['name']) . '</h2>'
+       . '<p style="margin:0 0 16px;color:#64748b;line-height:1.6">无权访问该项目。请使用有效分享链接，或登录后查看。</p>'
+       . (!is_logged_in()
+           ? '<a href="' . htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:14px">登录并打开项目 →</a>'
+           : '<a href="/prodeck" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#0f172a;color:#fff;text-decoration:none;font-size:14px">返回 ProDeck 项目空间</a>')
+       . '</div>';
     exit;
 }
 
-$kind = (string)($project['kind'] ?: 'static');
 $pid = (int)$project['id'];
 $verNum = (int)$versionRow['version'];
-$isRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && !empty($segments));
 
 // ═══════════════════════════════════════════════════════════════════════
 // 模式 A：ProDeck 通用协作壳（项目根路径，static/archive/dynamic 统一协作体验）

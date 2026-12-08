@@ -421,6 +421,26 @@ function require_perm(string $perm): void {
 }
 
 // ─── Auth ──────────────────────────────────────────
+/**
+ * 校验站内登录回跳路径，严格防御开放重定向（Open Redirect）与响应头注入。
+ * 仅允许单斜杠 "/" 开头的同源相对路径，拒绝 "//evil"、反斜杠、控制字符及登录/登出页循环。
+ */
+function of_safe_redirect(string $raw): string {
+    $raw = trim($raw);
+    if ($raw === '' || strlen($raw) > 1024) return '';
+    if (preg_match('/[\x00-\x1f\x7f\\\\]/', $raw)) return '';
+    if ($raw[0] !== '/' || str_starts_with($raw, '//')) return '';
+    $parts = @parse_url($raw);
+    if (!is_array($parts)) return '';
+    if (isset($parts['scheme']) || isset($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
+        return '';
+    }
+    $path = (string)($parts['path'] ?? '');
+    if ($path === '' || $path[0] !== '/' || str_starts_with($path, '//')) return '';
+    if (preg_match('~^/(?:xmp/)?(?:login|logout)(?:\.php)?(?:/|$)~i', $path)) return '';
+    return $raw;
+}
+
 function is_logged_in(): bool {
     return isset($_SESSION['admin_login']) && $_SESSION['admin_login'] === true;
 }
@@ -431,7 +451,14 @@ function require_login(): void {
         header('X-Robots-Tag: noindex, nofollow');
     }
     if (!is_logged_in()) {
-        header('Location: /login');
+        $to = '/login';
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+            $req = of_safe_redirect((string)($_SERVER['REQUEST_URI'] ?? ''));
+            if ($req !== '' && $req !== '/' && $req !== '/workspace') {
+                $to .= '?redirect=' . rawurlencode($req);
+            }
+        }
+        header('Location: ' . $to);
         exit;
     }
     // 结构性 CSRF 收口：每个后台页都在顶部调用 require_login()，把校验放这里，
