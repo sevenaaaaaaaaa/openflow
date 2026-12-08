@@ -69,6 +69,12 @@ class CapabilityProvider
         return $list[0] ?? null;
     }
 
+    /** 检查某能力槽是否已有至少一个注册提供者 */
+    public static function has(string $slot): bool
+    {
+        return self::active($slot) !== null;
+    }
+
     /**
      * 调度能力动作，支持自动降级回退。
      *

@@ -160,16 +160,41 @@ CapabilityProvider::register('billing', $PID, function (string $action, array $p
         $map = json_read(payflow_entitlements_file());
         return ['ok' => true, 'data' => $map[$email] ?? ['email' => $email, 'active' => false, 'level' => 'free']];
     }
+    if ($action === 'ledger') {
+        $limit = max(1, min(200, (int)($payload['limit'] ?? 50)));
+        return ['ok' => true, 'data' => array_slice(json_read(payflow_ledger_file()), 0, $limit)];
+    }
+    if ($action === 'entitlements') {
+        return ['ok' => true, 'data' => json_read(payflow_entitlements_file())];
+    }
     if ($action === 'checkout') {
+        $publicUrl = rtrim((string)($cfg['public_url'] ?? ''), '/');
         $upstream = rtrim((string)($cfg['upstream'] ?? ''), '/');
-        if ($upstream === '') {
-            return ['fallback' => true, 'error' => 'PayFlow upstream 未配置'];
+        if ($upstream !== '') {
+            $res = FamilyBridge::request($PID, 'POST', '/api/v1/checkout', $payload, [
+                'base_url' => $upstream,
+                'token'    => (string)($cfg['api_key'] ?? ''),
+                'timeout'  => 5,
+            ]);
+            if (!empty($res['ok']) && is_array($res['data'] ?? null)) {
+                $url = (string)($res['data']['pay_url'] ?? $res['data']['checkout_url'] ?? $res['data']['url'] ?? '');
+                if ($url !== '') {
+                    return ['ok' => true, 'pay_url' => $url, 'url' => $url, 'data' => $res['data']];
+                }
+            }
         }
-        return FamilyBridge::request($PID, 'POST', '/api/v1/checkout', $payload, [
-            'base_url' => $upstream,
-            'token'    => (string)($cfg['api_key'] ?? ''),
-            'timeout'  => 5,
-        ]);
+        if ($publicUrl !== '') {
+            $qs = http_build_query(array_filter([
+                'order_id' => (string)($payload['order_id'] ?? ''),
+                'amount'   => isset($payload['amount']) ? (string)$payload['amount'] : '',
+                'title'    => (string)($payload['title'] ?? ''),
+                'email'    => (string)($payload['email'] ?? ''),
+                'source'   => (string)($payload['source'] ?? 'openflow'),
+            ], static fn($v) => $v !== ''));
+            $url = $publicUrl . '/checkout' . ($qs !== '' ? '?' . $qs : '');
+            return ['ok' => true, 'pay_url' => $url, 'url' => $url];
+        }
+        return ['fallback' => true, 'error' => 'PayFlow upstream/public_url 未配置'];
     }
     return ['ok' => false, 'error' => '未知 billing 动作: ' . $action];
 }, 50);
@@ -275,7 +300,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="card">
       <h2>2. 最近 Webhook 交易台账（<?=count($ledger)?>）</h2>
       <?php if (!$ledger): ?>
-      <?=empty_state('尚未收到 PayFlow 交易事件', '配置好上方 Webhook Secret 并在 PayFlow 触发一次测试事件后，订单与权益变化会实时同步到这里。', '刷新状态', '/plugin/payflow-commerce?check=1')?>
+      <?=empty_state('尚未收到 PayFlow 交易事件', '配置好上方 Webhook Secret 并在 PayFlow 触发一次测试事件后，订单与权益变化会实时同步到这里。', '刷新状态', '/plugin-admin/payflow-commerce?check=1')?>
       <?php else: ?>
       <table>
         <thead><tr><th>事件</th><th>订单号</th><th>邮箱</th><th>商品</th><th>金额</th><th>时间</th></tr></thead>

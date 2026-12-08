@@ -41,8 +41,9 @@ $favFile = DATA_DIR . '/course-favorites.json';
 $favs = json_read($favFile);
 $isFav = $member && !empty($favs[$member['id']][$courseId]);
 
-// 权益解锁：已购 / 激活码激活 / VIP 全通 / 订阅
+// 权益解锁：已购 / 激活码激活 / VIP 全通 / 订阅 / Platform v3 courses 能力槽（如林下学院 LearnFlow 学籍）
 $hasAccess = false;
+$academyEnrollment = null;
 if ($member) {
     if (in_array($courseId, shop_course_ids_for_member($member['id']))) $hasAccess = true;
     // 激活码激活的课程
@@ -52,6 +53,30 @@ if ($member) {
         }
     }
     if (!$hasAccess) $hasAccess = member_can($member, 'courses', ['course_id' => $courseId]);
+    // 查 Platform v3 courses 能力槽学籍（LearnFlow 自动开课 / 结业 / 退款撤权）
+    if (class_exists('CapabilityProvider') && CapabilityProvider::has('courses') && !empty($member['email'])) {
+        $enrollRes = CapabilityProvider::dispatch('courses', 'status', [
+            'email' => (string)$member['email'],
+        ]);
+        if (!empty($enrollRes['ok']) && is_array($enrollRes['data'] ?? null)) {
+            $matchKeys = array_filter([
+                strtolower((string)($course['slug'] ?? '')),
+                strtolower((string)$courseId),
+            ]);
+            foreach ($enrollRes['data'] as $enr) {
+                if (!is_array($enr)) continue;
+                $eslug = strtolower((string)($enr['course_slug'] ?? ''));
+                if ($eslug !== '' && in_array($eslug, $matchKeys, true)) {
+                    $academyEnrollment = $enr;
+                    $st = (string)($enr['status'] ?? '');
+                    if ($st === 'active' || $st === 'completed') {
+                        $hasAccess = true;
+                    }
+                    break;
+                }
+            }
+        }
+    }
 }
 
 // 学习进度

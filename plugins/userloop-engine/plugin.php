@@ -25,6 +25,56 @@ function userloop_identities_file(): string {
 }
 
 /**
+ * 平滑迁移旧版 userloop-tracker + userloop-bridge 配置到 userloop-engine（幂等，仅在尚未配置时执行一次）
+ *
+ * @return array{migrated:bool,fields:list<string>}
+ */
+function userloop_migrate_legacy_config(): array {
+    $cur = FamilyBridge::config('userloop-engine');
+    if (!empty($cur['upstream']) || !empty($cur['bridge_token']) || !empty($cur['migrated_from_legacy'])) {
+        return ['migrated' => false, 'fields' => []];
+    }
+    $trackerFile = DATA_DIR . '/plugins/userloop-tracker/config.json';
+    $bridgeFile  = DATA_DIR . '/plugins/userloop-bridge/config.json';
+    $oldTracker = is_file($trackerFile) ? json_read($trackerFile) : [];
+    $oldBridge  = is_file($bridgeFile) ? json_read($bridgeFile) : [];
+    if (!$oldTracker && !$oldBridge) {
+        return ['migrated' => false, 'fields' => []];
+    }
+
+    $fields = [];
+    $merged = $cur;
+    if (!empty($oldTracker['userloop_url'])) {
+        $merged['upstream']   = rtrim((string)$oldTracker['userloop_url'], '/');
+        $merged['public_url'] = $merged['upstream'];
+        $fields[] = 'upstream';
+    }
+    if (!empty($oldTracker['api_token'])) {
+        $merged['api_token'] = (string)$oldTracker['api_token'];
+        $fields[] = 'api_token';
+    }
+    if (isset($oldTracker['forward_events'])) {
+        $merged['forward_events'] = (bool)$oldTracker['forward_events'];
+        $fields[] = 'forward_events';
+    }
+    if (!empty($oldBridge['bridge_token'])) {
+        $merged['bridge_token'] = (string)$oldBridge['bridge_token'];
+        $fields[] = 'bridge_token';
+    }
+    if ($fields) {
+        $merged['embed_url'] = (string)($merged['embed_url'] ?? '/svc/userloop/');
+        $merged['migrated_from_legacy'] = true;
+        $merged['migrated_at'] = date('c');
+        FamilyBridge::saveConfig('userloop-engine', $merged);
+        return ['migrated' => true, 'fields' => $fields];
+    }
+    return ['migrated' => false, 'fields' => []];
+}
+
+// 启动时静默尝试一次性平滑迁移旧插件配置
+userloop_migrate_legacy_config();
+
+/**
  * 幂等沉淀并归并一条实名用户档案（自动拉升匿名访客实名率）
  *
  * @return array{ok:bool,identity?:array<string,mixed>,forwarded?:bool,error?:string}
@@ -300,7 +350,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         $cfg = [
             'upstream'       => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
             'public_url'     => rtrim(trim((string)($_POST['public_url'] ?? '')), '/'),
-            'embed_url'      => trim((string)($_POST['embed_url'] ?? '/p/userloop/')),
+            'embed_url'      => trim((string)($_POST['embed_url'] ?? '/svc/userloop/')),
             'api_token'      => trim((string)($_POST['api_token'] ?? '')),
             'bridge_token'   => trim((string)($_POST['bridge_token'] ?? '')),
             'forward_events' => !empty($_POST['forward_events']),
@@ -313,16 +363,16 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $tab = (string)($_GET['tab'] ?? 'identities');
     $identities = array_values(json_read(userloop_identities_file()));
     $health = FamilyBridge::health($PID, ['health' => '/health']);
-    $embedUrl = (string)($cfg['embed_url'] ?? '/p/userloop/');
+    $embedUrl = (string)($cfg['embed_url'] ?? '/svc/userloop/');
     ?>
     <h1>触级 UserLoop · AI 旅程与 CDP 引擎</h1>
     <p class="sub">接管 <code>ma_cdp</code> 能力槽：自动消费 PayFlow 成交与 WebsFlow 表单留资事件拉升实名归因率，并为 UserLoop 提供 OpenFlow 邮件/自动化触达桥接。</p>
     <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
     <div class="flex gap-2 mb-4">
-      <a class="btn <?=$tab === 'identities' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=identities">实名归因台账 (<?=count($identities)?>)</a>
-      <a class="btn <?=$tab === 'console' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=console">旅程审批台</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=config">引擎配置（<?=$health['ok'] ? '在线' : '待连接'?>）</a>
+      <a class="btn <?=$tab === 'identities' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=identities">实名归因台账 (<?=count($identities)?>)</a>
+      <a class="btn <?=$tab === 'console' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=console">旅程审批台</a>
+      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">引擎配置（<?=$health['ok'] ? '在线' : '待连接'?>）</a>
     </div>
 
     <?php if ($tab === 'console'): ?>
@@ -333,8 +383,8 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         <form method="post">
           <?=csrf_field()?>
           <div class="field"><label>上游服务地址（内网或反代）</label><input name="upstream" value="<?=htmlspecialchars((string)($cfg['upstream'] ?? ''))?>" placeholder="http://127.0.0.1:8600"></div>
-          <div class="field"><label>公开访问地址（用于前台加载 track.js）</label><input name="public_url" value="<?=htmlspecialchars((string)($cfg['public_url'] ?? ''))?>" placeholder="https://your-domain.com/p/userloop"></div>
-          <div class="field"><label>后台内嵌路径（推荐走 Caddy 网关）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/p/userloop/"></div>
+          <div class="field"><label>公开访问地址（用于前台加载 track.js）</label><input name="public_url" value="<?=htmlspecialchars((string)($cfg['public_url'] ?? ''))?>" placeholder="https://your-domain.com/svc/userloop"></div>
+          <div class="field"><label>后台内嵌路径（推荐走 Caddy 网关）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/svc/userloop/"></div>
           <div class="field"><label>UserLoop API Token（X-UserLoop-Token）</label><input type="password" name="api_token" value="<?=htmlspecialchars((string)($cfg['api_token'] ?? ''))?>"></div>
           <div class="field"><label>触达桥接密钥（X-UserLoop-Bridge）</label><input type="password" name="bridge_token" value="<?=htmlspecialchars((string)($cfg['bridge_token'] ?? ''))?>"></div>
           <label style="display:block;margin:8px 0"><input type="checkbox" name="forward_events" <?=!empty($cfg['forward_events']) ? 'checked' : ''?>> 启用 CDP 事件与实名档案旁路推送至 UserLoop</label>
@@ -346,7 +396,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <div class="card">
         <h2>自动实名归因台账（<?=count($identities)?>）</h2>
         <?php if (!$identities): ?>
-          <?=empty_state('暂无实名归因记录', '开启 PayFlow 收款或 WebsFlow 落地页后，成交与留资事件会自动沉淀实名档案并推送至 UserLoop。', '前往配置引擎', '/admin/plugin-page?id=' . $PID . '&tab=config')?>
+          <?=empty_state('暂无实名归因记录', '开启 PayFlow 收款或 WebsFlow 落地页后，成交与留资事件会自动沉淀实名档案并推送至 UserLoop。', '前往配置引擎', '/plugin-admin/' . $PID . '?tab=config')?>
         <?php else: ?>
           <table>
             <thead><tr><th>邮箱 / 手机号</th><th>Distinct ID</th><th>来源链路</th><th>已购/关联产品</th><th>次数</th><th>更新时间</th></tr></thead>

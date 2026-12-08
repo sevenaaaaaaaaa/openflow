@@ -58,6 +58,27 @@ if ($action === 'pay_quote') {
     if (($order['status'] ?? '') === 'refunded')   { echo json_encode(['ok'=>false,'error'=>'该收款单已退款']); exit; }
     if (quote_is_expired($order))                  { echo json_encode(['ok'=>false,'error'=>'该收款链接已过期']); exit; }
     $channel = trim($_POST['channel'] ?? 'xfpay');
+    // 优先走 Platform v3 billing 能力槽（如已启用 PayFlow 插件；未配置/不可用时无缝回退原生支付通道）
+    if (class_exists('CapabilityProvider') && CapabilityProvider::has('billing')) {
+        $bill = CapabilityProvider::dispatch('billing', 'checkout', [
+            'order_id' => (string)($order['id'] ?? ''),
+            'amount'   => (float)($order['amount'] ?? 0),
+            'title'    => (string)($order['goods_title'] ?? '收款'),
+            'email'    => (string)($order['email'] ?? ''),
+            'source'   => 'quote',
+        ]);
+        $billData = is_array($bill['data'] ?? null) ? $bill['data'] : [];
+        $payUrl = (string)($billData['pay_url'] ?? $billData['url'] ?? '');
+        if (!empty($bill['ok']) && $payUrl !== '') {
+            echo json_encode([
+                'ok'       => true,
+                'provider' => $bill['provider'],
+                'order'    => ['id' => $order['id'], 'amount' => $order['amount'], 'title' => $order['goods_title'] ?? '收款'],
+                'payment'  => ['ok' => true, 'url' => $payUrl],
+            ]);
+            exit;
+        }
+    }
     $pay = payment_channel_create($channel, $order);
     if (empty($pay['ok'])) { http_response_code(400); echo json_encode(['ok'=>false,'error'=>$pay['error'] ?? '发起支付失败']); exit; }
     echo json_encode(['ok'=>true, 'order'=>['id'=>$order['id'],'amount'=>$order['amount'],'title'=>$order['goods_title'] ?? '收款'], 'payment'=>$pay]);

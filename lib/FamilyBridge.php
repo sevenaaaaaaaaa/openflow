@@ -161,7 +161,7 @@ class FamilyBridge
         $raw = curl_exec($ch);
         $err = curl_error($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        unset($ch);
 
         if ($raw === false) {
             return ['ok' => false, 'status' => 0, 'data' => null, 'raw' => '', 'error' => $err ?: '连接失败'];
@@ -253,7 +253,7 @@ class FamilyBridge
     /**
      * 客户端拿一次性配对码兑换持久 PAT Token（落库仅存哈希，明文 Token 仅返回一次）
      *
-     * @return array{ok:bool,token?:string,scopes?:array,actor?:array,error?:string}
+     * @return array{ok:bool,token?:string,token_id?:string,scopes?:array,actor?:array,error?:string}
      */
     public static function redeemPairingCode(string $pluginId, string $code, string $deviceName = 'Desktop'): array
     {

@@ -24,6 +24,8 @@ elseif (quote_is_expired($order))            $state = 'expired';
 $amount = (float)($order['amount'] ?? 0);
 $title  = $order['goods_title'] ?? '收款';
 $items  = (array)($order['items'] ?? []);
+$billingSlot = class_exists('CapabilityProvider') ? CapabilityProvider::active('billing') : null;
+$billingProvider = is_array($billingSlot) ? (string)($billingSlot['provider'] ?? '') : '';
 ?><!doctype html>
 <html lang="zh-CN">
 <head>
@@ -83,7 +85,7 @@ $items  = (array)($order['items'] ?? []);
     <?php if (!empty($order['note'])): ?><div class="note"><?=htmlspecialchars($order['note'])?></div><?php endif; ?>
     <button class="pay" id="payBtn" onclick="startPay()">立即支付 ¥<?=number_format($amount, 2)?></button>
     <div class="err" id="err"></div>
-    <div class="foot">支付由 <?=htmlspecialchars($siteName)?> 提供 · 请确认对方身份后再付款</div>
+    <div class="foot">支付由 <?=htmlspecialchars($siteName)?><?php if ($billingProvider !== '' && $billingProvider !== 'native'): ?> · <?=htmlspecialchars($billingProvider)?><?php endif; ?> 提供 · 请确认对方身份后再付款</div>
   <?php endif; ?>
   </div>
 </div>

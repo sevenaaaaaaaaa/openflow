@@ -210,6 +210,24 @@ function cart_checkout(string $memberId, string $method = ''): array {
     if (!is_dir(dirname($ordersFile))) @mkdir(dirname($ordersFile), 0755, true);
     json_write($ordersFile, $orders);
 
+    // 优先走 Platform v3 billing 能力槽（如已启用 PayFlow 插件；未配置/离线自动回退原生渠道）
+    if ($total > 0 && class_exists('CapabilityProvider') && CapabilityProvider::has('billing')) {
+        $bill = CapabilityProvider::dispatch('billing', 'checkout', [
+            'order_id'  => $orderId,
+            'member_id' => $memberId,
+            'amount'    => $total,
+            'title'     => count($cart['items']) === 1 ? (string)($cart['items'][0]['name'] ?? '购物车订单') : ('购物车订单（' . count($cart['items']) . '件）'),
+            'items'     => $cart['items'],
+            'source'    => 'cart',
+        ]);
+        $billData = is_array($bill['data'] ?? null) ? $bill['data'] : [];
+        $payUrl = (string)($billData['pay_url'] ?? $billData['url'] ?? '');
+        if (!empty($bill['ok']) && $payUrl !== '') {
+            cart_clear();
+            return ['ok' => true, 'order_id' => $orderId, 'pay_url' => $payUrl, 'total' => $total, 'provider' => $bill['provider']];
+        }
+    }
+
     // 发起支付（复用 ShopSystem 的支付通道）
     if ($method && function_exists('payment_channel_create')) {
         $payResult = payment_channel_create($method, $order);

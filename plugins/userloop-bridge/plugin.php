@@ -14,6 +14,11 @@
  */
 require_once __DIR__ . '/../../lib/PluginSDK.php';
 
+// 若新版统一引擎 userloop-engine 已启用，自动让位避免路由与触达桥重复
+if (class_exists('PluginSystem') && !empty(PluginSystem::get_plugins()['userloop-engine']['enabled'])) {
+    return;
+}
+
 $p = plugin('userloop-bridge');
 
 /** token 鉴权：插件配置 bridge_token + 请求头 X-UserLoop-Bridge */

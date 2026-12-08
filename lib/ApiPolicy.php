@@ -85,6 +85,7 @@ if (!function_exists('api_policy_defaults')) {
             'wechat'         => ['tier' => 'token', 'perm' => '', 'note' => '公众号服务器验证（微信要求可匿名访问）'],
             'wecom'          => ['tier' => 'token', 'perm' => '', 'note' => '企业微信服务器验证（同上）'],
             'internal-auth'  => ['tier' => 'token', 'perm' => '', 'note' => '网关 ForwardAuth 内部鉴权端点（自带会话与插件启停校验）'],
+            'ai-proxy'       => ['tier' => 'token', 'perm' => '', 'note' => '统一 AI Gateway（OpenAI 兼容；自带插件密钥/ForwardAuth/管理员鉴权 + AiBudget 预算计费）'],
         ];
     }
 

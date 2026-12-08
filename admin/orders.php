@@ -63,6 +63,15 @@ try {
 
 $statusLabels = ['pending'=>'待支付','paid'=>'已支付','refunded'=>'已退款','cancelled'=>'已取消'];
 
+// Platform v3 billing 能力槽状态与外部交易台账（如 PayFlow 已接管）
+$billingActive = class_exists('CapabilityProvider') ? CapabilityProvider::active('billing') : null;
+$billingProvider = is_array($billingActive) ? (string)($billingActive['provider'] ?? '') : '';
+$billingLedger = [];
+if ($billingProvider !== '' && $billingProvider !== 'native' && class_exists('CapabilityProvider')) {
+    $lr = CapabilityProvider::dispatch('billing', 'ledger', ['limit' => 50]);
+    if (!empty($lr['ok']) && is_array($lr['data'] ?? null)) $billingLedger = $lr['data'];
+}
+
 if (!defined('OF_EMBED')) admin_header('订单与退款');
 ?>
 <style>
@@ -82,6 +91,12 @@ a.od-kpi:hover{border-color:var(--border-strong)}
 <?php endif; ?>
     <h1>订单与退款</h1>
     <p class="sub">退款会同步回收分销佣金、作者分成、购物积分，并撤销订阅与技能解锁；部分退款只退金额、保留权益。</p>
+    <?php if ($billingProvider !== '' && $billingProvider !== 'native'): ?>
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px">
+      <div><span class="badge badge-green">Billing 能力槽</span> 当前由 <strong><?=htmlspecialchars($billingProvider)?></strong> 接管收款与订阅同步（Webhook 交易台账 <?=count($billingLedger)?> 条）</div>
+      <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">管理收款引擎 →</a>
+    </div>
+    <?php endif; ?>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
@@ -149,6 +164,34 @@ a.od-kpi:hover{border-color:var(--border-strong)}
         </tbody>
       </table>
     </div>
+
+    <?php if ($billingProvider !== '' && $billingProvider !== 'native'): ?>
+    <div class="card lst-card" style="margin-top:18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 8px">
+        <h2 style="margin:0;font-size:15px">外部收款引擎同步台账（<?=htmlspecialchars($billingProvider)?> · <?=count($billingLedger)?>）</h2>
+        <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">查看全部 →</a>
+      </div>
+      <?php if (empty($billingLedger)): ?>
+        <div style="padding:12px 18px 18px"><?=empty_state('暂无外部同步交易', '在外部收款引擎配置 Webhook 并完成一笔支付后，交易事件会实时同步到这里。', '前往配置收款引擎', '/plugin-admin/' . urlencode($billingProvider))?></div>
+      <?php else: ?>
+      <table class="lst-table">
+        <thead><tr><th>订单号</th><th>事件</th><th>买家邮箱</th><th>商品 SKU</th><th>金额</th><th>同步时间</th></tr></thead>
+        <tbody>
+          <?php foreach (array_slice($billingLedger, 0, 20) as $row): ?>
+          <tr>
+            <td class="mono"><?=htmlspecialchars((string)($row['order_no'] ?? '-'))?></td>
+            <td><span class="badge badge-gray"><?=htmlspecialchars((string)($row['event'] ?? ''))?></span></td>
+            <td><?=htmlspecialchars((string)($row['email'] ?? '-'))?></td>
+            <td><code><?=htmlspecialchars((string)($row['product'] ?? ''))?></code></td>
+            <td>¥<?=number_format((float)($row['amount'] ?? 0), 2)?></td>
+            <td class="text-sm text-muted"><?=htmlspecialchars(substr((string)($row['received_at'] ?? ''), 0, 19))?></td>
+          </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+      <?php endif; ?>
+    </div>
+    <?php endif; ?>
 
     <!-- 退款确认 -->
     <div id="refundBox" class="od-modal" onclick="if(event.target===this)this.style.display='none'">

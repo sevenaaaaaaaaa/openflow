@@ -105,6 +105,15 @@ function aggregate_match($articles, $p) {
 $typeLabels = ['lead' => '预约', 'download' => '下载', 'newsletter' => '订阅'];
 $modeLabels = ['tag' => '🏷️ 按标签', 'category' => '📂 按分类', 'author' => '✍️ 按作者', 'all' => '📰 全站文章'];
 
+// Platform v3 landing 能力槽（如魔块 WebsFlow 已开启，合并展示其同步落地页）
+$landingSlot = class_exists('CapabilityProvider') ? CapabilityProvider::active('landing') : null;
+$landingProvider = is_array($landingSlot) ? (string)($landingSlot['provider'] ?? '') : '';
+$externalLandings = [];
+if ($landingProvider !== '' && $landingProvider !== 'native' && class_exists('CapabilityProvider')) {
+    $lr = CapabilityProvider::dispatch('landing', 'list', []);
+    if (!empty($lr['ok']) && is_array($lr['data'] ?? null)) $externalLandings = $lr['data'];
+}
+
 admin_header('聚合页管理');
 ?>
 <div class="admin-layout">
@@ -113,6 +122,36 @@ admin_header('聚合页管理');
     <h1>聚合页管理</h1>
     <p class="sub">按标签自动聚合文章的落地页 · 选好标签，文章自动归集</p>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
+
+    <?php if ($landingProvider !== '' && $landingProvider !== 'native'): ?>
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
+        <div>
+          <span class="badge badge-green">Landing 能力槽</span>
+          <strong style="margin-left:6px">外部落地页工场同步页面（<?=htmlspecialchars($landingProvider)?> · <?=count($externalLandings)?>）</strong>
+        </div>
+        <a href="/plugin-admin/<?=urlencode($landingProvider)?>?sub=studio" class="btn btn-primary btn-sm">打开落地页工场 →</a>
+      </div>
+      <?php if (empty($externalLandings)): ?>
+        <?=empty_state('还没有同步的外部落地页', '在魔块落地页工场发布或同步页面后，会统一呈现在这里与原生聚合页一起管理。', '前往落地页工场', '/plugin-admin/' . urlencode($landingProvider) . '?sub=studio')?>
+      <?php else: ?>
+      <table>
+        <thead><tr><th>Slug</th><th>标题</th><th>模板</th><th>托管地址</th><th>同步时间</th></tr></thead>
+        <tbody>
+          <?php foreach (array_slice($externalLandings, 0, 50) as $ep): ?>
+          <tr>
+            <td class="mono"><?=htmlspecialchars((string)($ep['slug'] ?? ''))?></td>
+            <td><strong><?=htmlspecialchars((string)($ep['title'] ?? ''))?></strong></td>
+            <td class="text-sm text-muted"><?=htmlspecialchars((string)($ep['template'] ?? '-'))?></td>
+            <td><?php if (!empty($ep['hosted_url'])): ?><a href="<?=htmlspecialchars((string)$ep['hosted_url'])?>" target="_blank" rel="noopener">访问 ↗</a><?php else: ?>-<?php endif; ?></td>
+            <td class="text-sm text-muted"><?=htmlspecialchars(substr((string)($ep['synced_at'] ?? ''), 0, 19))?></td>
+          </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+      <?php endif; ?>
+    </div>
+    <?php endif; ?>
 
     <div class="card" style="padding:0;overflow:auto">
       <table>

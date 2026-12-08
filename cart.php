@@ -12,6 +12,8 @@ if (PageCache::begin('cart', 0)) exit;   // 购物车个性化，不缓存
 $member = function_exists('member_current') ? member_current() : null;
 $summary = cart_summary($member);
 $siteName = site_config_get('site_name', 'OpenFlow');
+$billingSlot = class_exists('CapabilityProvider') ? CapabilityProvider::active('billing') : null;
+$billingProvider = is_array($billingSlot) ? (string)($billingSlot['provider'] ?? '') : '';
 ?>
 <!doctype html>
 <html lang="zh-CN" data-theme="light">
@@ -79,7 +81,7 @@ $siteName = site_config_get('site_name', 'OpenFlow');
         <?php else: ?>
           <button class="btn primary" style="width:100%" onclick="cartCheckout()" id="checkoutBtn">去结算 →</button>
         <?php endif; ?>
-        <p class="text-xs text-muted" style="margin-top:10px;text-align:center">支付由安全通道处理 · 支持7天无理由退款</p>
+        <p class="text-xs text-muted" style="margin-top:10px;text-align:center">支付由<?=($billingProvider !== '' && $billingProvider !== 'native') ? (' ' . htmlspecialchars($billingProvider) . ' ') : '安全'?>通道处理 · 支持7天无理由退款</p>
       </div>
     </div>
   </section>

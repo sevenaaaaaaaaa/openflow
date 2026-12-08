@@ -14,6 +14,11 @@
  */
 require_once __DIR__ . '/../../lib/PluginSDK.php';
 
+// 若新版统一引擎 userloop-engine 已启用，自动让位避免重复注入 track.js 与双发事件
+if (class_exists('PluginSystem') && !empty(PluginSystem::get_plugins()['userloop-engine']['enabled'])) {
+    return;
+}
+
 $p = plugin('userloop-tracker');
 
 $UL_URL   = rtrim((string)$p->get('userloop_url', 'https://nownexts.com/userloop'), '/');

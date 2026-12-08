@@ -1,9 +1,11 @@
 {
     "id": "userloop-tracker",
-    "name": "UserLoop 旅程埋点",
-    "version": "1.0.0",
-    "description": "全站页脚注入 UserLoop tracker：page_view/element_click 批量上报 → nownexts.com/userloop 事件总线（CDP 建档→旅程→Loop）",
+    "name": "UserLoop 旅程埋点（已废弃）",
+    "version": "1.0.1",
+    "description": "[已废弃，由 userloop-engine 统一替代] 旧版页脚埋点插件。开启 userloop-engine 时自动迁移配置并静默停用，避免重复上报。",
     "author": "UserLoop",
-    "enabled_by_default": true,
+    "enabled_by_default": false,
+    "deprecated": true,
+    "replaced_by": "userloop-engine",
     "permissions": ["hooks", "slot", "http", "log", "config"]
 }
