@@ -1,0 +1,20 @@
+{
+  "schema_version": 3,
+  "id": "payflow-commerce",
+  "name": "芭乐 Pay PayFlow · 统一收款与订阅引擎",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "全面接管 OpenFlow 收款、订阅续费重试、退款撤权与权益同步（HMAC Webhook + 前台 checkout.js 注入 + MCP 权益查验），关闭后无损降级。",
+  "category": "flow",
+  "runtime": "php-inproc",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "sales",
+    "group": "交易",
+    "label": "PayFlow 收款与订阅",
+    "badge": "Flow",
+    "sort": 10
+  },
+  "provides": ["billing"],
+  "permissions": ["hooks", "config", "log", "http", "api", "menu", "page", "slot", "data.read", "data.write", "events.pub", "mcp"]
+}

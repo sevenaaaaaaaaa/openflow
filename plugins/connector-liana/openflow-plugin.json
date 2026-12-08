@@ -1,0 +1,20 @@
+{
+  "schema_version": 3,
+  "id": "connector-liana",
+  "name": "松萝 Liana · OpenFlow 知识库同步",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "将 OpenFlow 的知识库文档、产品术语与文章摘要以只读增量包形式同步给本地松萝 Liana 输入法（严格单向，零击键上传）。",
+  "category": "studio",
+  "runtime": "client",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "studio",
+    "group": "桌面连接器",
+    "label": "松萝知识库同步",
+    "badge": "Studio",
+    "sort": 22
+  },
+  "provides": ["knowledge_sync"],
+  "permissions": ["config", "log", "api", "menu", "page", "data.read"]
+}

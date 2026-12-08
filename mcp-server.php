@@ -22,12 +22,22 @@ require_once __DIR__ . '/lib/Database.php';
 require_once __DIR__ . '/lib/SkillSystem.php';
 require_once __DIR__ . '/lib/McpGuard.php';
 require_once __DIR__ . '/lib/McpTools.php';   // 工具注册表（与开发者页同源）   // P0-01：逐工具鉴权 + 审计留痕
+require_once __DIR__ . '/lib/PluginSystem.php';
+
+PluginSystem::load_plugins();
 
 // HTTP 模式：web 请求或显式 --http 参数
 $httpMode = PHP_SAPI !== 'cli' || in_array('--http', $argv ?? []);
 
-// ─── 工具定义（单一来源：lib/McpTools.php）───
+// ─── 工具定义（核心 23 工具来自 lib/McpTools.php + 已启用插件动态注册的 MCP 工具）───
 $tools = mcp_tools();
+foreach (PluginSystem::mcp_tools() as $pTool) {
+    $tools[] = [
+        'name'        => (string)$pTool['name'],
+        'description' => '[' . (string)$pTool['plugin'] . '] ' . (string)$pTool['desc'],
+        'inputSchema' => is_array($pTool['schema'] ?? null) ? $pTool['schema'] : ['type' => 'object', 'properties' => []],
+    ];
+}
 
 /**
  * MCP Prompts — 增长技能包:让 Claude / ChatGPT 等外部 Agent 用「模板 + 工具」
@@ -221,6 +231,12 @@ function mcp_call(string $name, array $args): array {
             $r = crm_ensure_lead($email, (string)($args['name'] ?? ''));
             return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>true,'lead'=>$email], JSON_UNESCAPED_UNICODE)]]];
     }
+    // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
+    $pTools = PluginSystem::mcp_tools();
+    if (isset($pTools[$name]) && is_callable($pTools[$name]['cb'] ?? null)) {
+        $out = call_user_func($pTools[$name]['cb'], $args);
+        return ['content' => [['type' => 'text', 'text' => json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+    }
     return ['content'=>[['type'=>'text','text'=>json_encode(['error'=>'unknown tool'])]]];
 }
 
@@ -258,8 +274,23 @@ function mcp_handle(array $msg): ?array {
 
         case 'tools/list':
             global $tools, $MCP_CTX;
-            // 只列调用方有权调用的工具——无权的工具对它根本不存在
-            return ['jsonrpc'=>'2.0','id'=>$id,'result'=>['tools'=>mcp_filter_tools($tools, $MCP_CTX ?? [])]];
+            // 核心工具按 McpGuard 权限过滤；已启用插件工具需具备 admin 权限才可见（fail-closed）
+            $allowed = mcp_filter_tools($tools, $MCP_CTX ?? []);
+            $ctxPerms = (array)(($MCP_CTX ?? [])['permissions'] ?? []);
+            $isAdminCtx = in_array('admin', $ctxPerms, true) || (($MCP_CTX['transport'] ?? '') === 'stdio');
+            if ($isAdminCtx) {
+                $existingNames = array_column($allowed, 'name');
+                foreach (PluginSystem::mcp_tools() as $pt) {
+                    if (!in_array($pt['name'], $existingNames, true)) {
+                        $allowed[] = [
+                            'name'        => (string)$pt['name'],
+                            'description' => '[' . (string)$pt['plugin'] . '] ' . (string)$pt['desc'],
+                            'inputSchema' => is_array($pt['schema'] ?? null) ? $pt['schema'] : ['type' => 'object', 'properties' => []],
+                        ];
+                    }
+                }
+            }
+            return ['jsonrpc'=>'2.0','id'=>$id,'result'=>['tools'=>$allowed]];
 
         case 'tools/call':
             global $MCP_CTX;
@@ -268,12 +299,19 @@ function mcp_handle(array $msg): ?array {
             $ctx  = $MCP_CTX ?? ['transport'=>'stdio','permissions'=>['admin'],'name'=>'本机 stdio','key_id'=>''];
             $t0   = microtime(true);
 
+            $isPluginTool = isset(PluginSystem::mcp_tools()[$name]);
             // 未登记的工具按写操作从严处理，防止新增工具漏登记就等于放开
-            if (!isset(mcp_tool_meta()[$name])) {
+            if (!isset(mcp_tool_meta()[$name]) && !$isPluginTool) {
                 mcp_audit($name, $args, $ctx, false, '未在工具注册表中登记', (microtime(true)-$t0)*1000);
                 return ['jsonrpc'=>'2.0','id'=>$id,'error'=>['code'=>-32601,'message'=>'未知工具：'.$name]];
             }
-            if (!mcp_can($ctx, $name)) {
+            if ($isPluginTool) {
+                $perms = (array)($ctx['permissions'] ?? []);
+                if (!in_array('admin', $perms, true) && ($ctx['transport'] ?? '') !== 'stdio') {
+                    mcp_audit($name, $args, $ctx, false, '插件 MCP 工具需要 admin 权限', (microtime(true)-$t0)*1000);
+                    return ['jsonrpc'=>'2.0','id'=>$id,'error'=>['code'=>-32002,'message'=>'权限不足：插件工具需要 admin 权限']];
+                }
+            } elseif (!mcp_can($ctx, $name)) {
                 mcp_audit($name, $args, $ctx, false, '权限不足（需要 '.mcp_tool_scope($name).'）', (microtime(true)-$t0)*1000);
                 return ['jsonrpc'=>'2.0','id'=>$id,'error'=>['code'=>-32002,
                     'message'=>'权限不足：'.mcp_tool_label($name).' 需要 '.mcp_tool_scope($name).' 权限']];

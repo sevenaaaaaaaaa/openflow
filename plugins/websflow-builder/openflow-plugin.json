@@ -1,0 +1,36 @@
+{
+  "schema_version": 3,
+  "id": "websflow-builder",
+  "name": "魔块 WebsFlow · 落地页工场",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "通过 Platform v3 统一网关与 openflow-bridge.js 微前端桥将 WebsFlow 落地页编辑器直接嵌入 OpenFlow 后台，支持页面同步入库、转化线索回流与 MCP 查询。",
+  "category": "flow",
+  "runtime": "service",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "touch",
+    "group": "页面与落地页",
+    "label": "魔块落地页工场",
+    "badge": "Flow",
+    "sort": 25,
+    "subs": [
+      { "id": "studio", "label": "落地页工场", "ui": "embedded", "path": "/p/websflow/" },
+      { "id": "synced", "label": "已同步页面", "ui": "native" },
+      { "id": "config", "label": "服务配置", "ui": "native" }
+    ]
+  },
+  "service": {
+    "health": "/api/health",
+    "default_upstream": "http://127.0.0.1:3001",
+    "compose_profile": "websflow",
+    "auth_mode": "forward_auth"
+  },
+  "provides": ["landing"],
+  "events": {
+    "subscribes": ["commerce.order.paid"],
+    "publishes": ["landing.page.published", "landing.form.submitted"],
+    "webhook_path": "/api/webhooks/openflow"
+  },
+  "permissions": ["hooks", "config", "log", "http", "api", "menu", "page", "data.read", "data.write", "events.pub", "events.sub", "mcp"]
+}

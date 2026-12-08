@@ -1,0 +1,20 @@
+{
+  "schema_version": 3,
+  "id": "connector-linkto",
+  "name": "林可兔 LinkTo · 通知 / 预览 / 发布确认",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "让 LinkTo 承接 OpenFlow 的运营通知、内容带签名预览与一键发布确认（在 LinkTo 里直接拍板发布或退回草稿）。",
+  "category": "studio",
+  "runtime": "client",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "studio",
+    "group": "桌面连接器",
+    "label": "林可兔通知与发布",
+    "badge": "Studio",
+    "sort": 21
+  },
+  "provides": ["notify_approval"],
+  "permissions": ["hooks", "config", "log", "api", "menu", "page", "events.pub", "events.sub", "notify"]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 3,
+  "id": "connector-litmus",
+  "name": "鹿蕊 Litmus · 后台快速关联",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "让本地鹿蕊 Litmus 通过 60 秒一次性配对码或 litmus:// 深链一键关联 OpenFlow 后台，管理已绑定设备与访问凭据。",
+  "category": "studio",
+  "runtime": "client",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "studio",
+    "group": "桌面连接器",
+    "label": "鹿蕊快速关联",
+    "badge": "Studio",
+    "sort": 20
+  },
+  "permissions": ["config", "log", "api", "menu", "page"]
+}
