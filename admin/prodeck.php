@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $postSlug,
                 trim((string)($_POST['name'] ?? '')),
                 trim((string)($_POST['description'] ?? '')),
-                (string)($_POST['visibility'] ?? 'members'),
+                (string)($_POST['visibility'] ?? 'public'),
                 (string)($_SESSION['admin_user'] ?? 'admin'),
                 (string)($_POST['kind'] ?? 'static'),
                 trim((string)($_POST['tags'] ?? '')),
@@ -261,14 +261,15 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0">访问权限与分享</h3>
+      <h3 style="margin-top:0">浏览与编辑权限</h3>
+      <div class="text-muted text-sm" style="margin-bottom:10px">编辑 / 评论 / 发版默认仅限已登录且具编辑权的成员；下方仅控制「浏览访问」门槛。</div>
       <form method="post" style="display:grid;gap:8px;margin-bottom:12px">
         <?= csrf_field() ?>
         <input type="hidden" name="act" value="visibility">
         <input type="hidden" name="slug" value="<?= htmlspecialchars($slug) ?>">
-        <div class="field"><label>可见性</label>
+        <div class="field"><label>浏览权限（谁可直接看）</label>
           <select name="visibility">
-            <?php foreach (['members' => 'members（登录成员可见）', 'link' => 'link（凭分享链接）', 'password' => 'password（访问口令）', 'public' => 'public（公开）'] as $vk => $vl): ?>
+            <?php foreach (['public' => 'public（免登录公开浏览，编辑需登录）', 'members' => 'members（仅登录成员可见）', 'link' => 'link（凭分享链接可见）', 'password' => 'password（凭访问口令可见）'] as $vk => $vl): ?>
             <option value="<?= $vk ?>" <?= $detail['visibility'] === $vk ? 'selected' : '' ?>><?= $vl ?></option>
             <?php endforeach; ?>
           </select>
@@ -370,12 +371,12 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
         <option value="intake">需求 / 反馈收集表单</option>
       </select>
     </div>
-    <div class="field"><label>可见性</label>
+    <div class="field"><label>浏览权限</label>
       <select name="visibility">
-        <option value="members">members（登录可见）</option>
+        <option value="public" selected>public（免登录浏览，编辑需登录）</option>
+        <option value="members">members（仅登录可见）</option>
         <option value="link">link（凭分享链接）</option>
         <option value="password">password（口令）</option>
-        <option value="public">public（公开）</option>
       </select>
     </div>
     <div class="field"><label>标签（可选）</label><input name="tags" placeholder="协作, 看板, 驾驶舱"></div>

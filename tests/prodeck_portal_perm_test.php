@@ -38,10 +38,17 @@ json_write(DATA_DIR . '/roles.json', [
     'prodeck_editor' => ['label' => 'ProDeck 协作编辑', 'perms' => ['prodeck', 'security']],
 ]);
 
-$pMem = rh_create_project('team-doc', '团队手册', '公开给内部成员', 'members', 'Seven', 'static', '林下,手册');
+$pPub = rh_create_project('open-deck', '公开浏览项目', '免登录可看，登录可编辑', 'public', 'Seven', 'dynamic', 'Moodio,Deck');
+$pMem = rh_create_project('team-doc', '团队手册', '仅内部成员可见', 'members', 'Seven', 'static', '林下,手册');
 rh_publish_static_files('team-doc', [['name' => 'index.html', 'content' => '<h1>Team</h1>']], 'v1', 'Seven');
 $pLink = rh_create_project('secret-link', '仅链接项目', '默认仅链接与协作者可见', 'link', 'Seven', 'dynamic', 'Moodio');
-check('创建测试项目 team-doc / secret-link', !empty($pMem['ok']) && !empty($pLink['ok']));
+check('创建测试项目 open-deck / team-doc / secret-link', !empty($pPub['ok']) && !empty($pMem['ok']) && !empty($pLink['ok']));
+
+// 2.0 匿名访客：仅见公开浏览项目（只读），不可编辑/管理，不可见私密项目
+$_SESSION = [];
+$accGuest = pd_accessible_projects();
+check('匿名访客可见公开项目且隐藏私密项目', count($accGuest) === 1 && $accGuest[0]['slug'] === 'open-deck', 'got ' . count($accGuest));
+check('匿名访客角色为 viewer 且不可编辑/管理', ($accGuest[0]['role'] ?? '') === 'viewer' && empty($accGuest[0]['can_edit']) && empty($accGuest[0]['can_manage']));
 
 // 2a. prodeck_editor 角色：拥有 prodeck、无 settings/users、纯前台成员、全项目可编辑管理
 $_SESSION = ['admin_login' => true, 'admin_user' => 'Yanru', 'admin_role' => 'prodeck_editor', 'admin_name' => 'Yanru'];
@@ -51,7 +58,7 @@ check('prodeck_editor 不拥有 users 权限', !has_perm('users'));
 check('prodeck_editor 具备 pd_can_manage()', pd_can_manage());
 check('prodeck_editor 识别为纯前台目录用户', pd_is_portal_only_user());
 $accEditor = pd_accessible_projects();
-check('prodeck_editor 可见全部 2 个项目', count($accEditor) === 2, 'got ' . count($accEditor));
+check('prodeck_editor 可见全部 3 个项目', count($accEditor) === 3, 'got ' . count($accEditor));
 check('prodeck_editor 对项目具备 editor 角色与管理权', ($accEditor[0]['role'] ?? '') === 'editor' && !empty($accEditor[0]['can_manage']));
 
 // 2b. admin 角色：不视为纯前台目录用户，具备 owner
@@ -65,9 +72,10 @@ check('admin 为 owner 角色', ($accAdmin[0]['role'] ?? '') === 'owner');
 $_SESSION = ['admin_login' => true, 'admin_user' => 'sales', 'admin_role' => 'sales', 'admin_name' => '销售'];
 check('sales 不具备 pd_can_manage()', !pd_can_manage());
 $accSales = pd_accessible_projects();
-check('sales 仅看见 members 项目，看不见 link 项目', count($accSales) === 1 && $accSales[0]['slug'] === 'team-doc');
+$salesSlugs = array_column($accSales, 'slug');
+check('sales 可见 public + members，看不见 link 项目', count($accSales) === 2 && in_array('open-deck', $salesSlugs, true) && in_array('team-doc', $salesSlugs, true));
 
-// 2d. 前台会员 + 显式协作者：可见 members 项目 + 被授权的 link 项目
+// 2d. 前台会员 + 显式协作者：可见 public + members 项目 + 被授权的 link 项目
 $linkProj = rh_project('secret-link');
 pd_set_collaborator((int)$linkProj['id'], 'alice@example.com', 'Alice', 'editor');
 $_SESSION = ['member_id' => 'm_1', 'member_email' => 'alice@example.com', 'member_name' => 'Alice'];
@@ -126,25 +134,41 @@ function req_http(int $port, string $method, string $path, array $headers = [], 
 }
 
 if ($ready) {
+    // 1) 匿名访客直接浏览 /p 与 /p/（免登录 200，展示公开项目，隐藏私密项目，显示登录以编辑）
     $r1 = req_http($port, 'GET', '/p', ['Accept' => 'text/html']);
-    check('浏览器未登录访问 /p 返回 302', $r1['status'] === 302, 'got ' . $r1['status']);
-    check('/p 跳转至 /login/?redirect=%2Fp', ($r1['headers']['location'] ?? '') === '/login/?redirect=%2Fp', $r1['headers']['location'] ?? '');
-    check('/p 携带 no-store 防缓存头', str_contains(strtolower($r1['headers']['cache-control'] ?? ''), 'no-store'));
+    check('匿名访问 /p 免登录直接返回 200', $r1['status'] === 200, 'got ' . $r1['status']);
+    check('/p 展示公开项目 open-deck 且不暴露私密项目 team-doc', str_contains($r1['body'], 'open-deck') && !str_contains($r1['body'], 'team-doc'));
+    check('/p 为访客展示「登录以编辑」且不含新建按钮', str_contains($r1['body'], '登录以编辑') && !str_contains($r1['body'], 'id="pdNewBtn"'));
+    check('/p 带 X-Robots-Tag: noindex, nofollow', str_contains(strtolower($r1['headers']['x-robots-tag'] ?? ''), 'noindex'));
 
     $r2 = req_http($port, 'GET', '/p/', ['Accept' => 'text/html']);
-    check('浏览器未登录访问 /p/ 返回 302', $r2['status'] === 302, 'got ' . $r2['status']);
+    check('匿名访问 /p/ 直接返回 200', $r2['status'] === 200, 'got ' . $r2['status']);
 
-    $r3 = req_http($port, 'GET', '/p', ['Accept' => '*/*', 'User-Agent' => 'ProDeck-CLI/1.0']);
-    check('CLI 未登录访问 /p 返回 403', $r3['status'] === 403, 'got ' . $r3['status']);
+    // 2) 匿名直接浏览公开项目 /p/open-deck -> 200 只读 + 登录以编辑入口
+    $r3 = req_http($port, 'GET', '/p/open-deck', ['Accept' => 'text/html']);
+    check('匿名浏览公开项目 /p/open-deck 返回 200', $r3['status'] === 200, 'got ' . $r3['status']);
+    check('公开项目页为访客显示「登录以编辑」且无编辑模式按钮', str_contains($r3['body'], '登录以编辑') && !str_contains($r3['body'], 'id="pdEditToggle"'));
 
+    // 3) 私密项目 /p/team-doc 仍需登录（302 -> /login/?redirect=...）
+    $r3b = req_http($port, 'GET', '/p/team-doc', ['Accept' => 'text/html']);
+    check('私密 members 项目仍触发 302 登录跳转', $r3b['status'] === 302 && ($r3b['headers']['location'] ?? '') === '/login/?redirect=%2Fp%2Fteam-doc', 'got ' . $r3b['status']);
+
+    // 4) 匿名 API：list 仅返回公开项目；所有写/编辑/评论操作均返回 403
     $r4 = req_http($port, 'GET', '/api/prodeck?action=list', ['Accept' => 'application/json']);
-    check('匿名调用 /api/prodeck?action=list 返回 401', $r4['status'] === 401, 'got ' . $r4['status']);
+    $d4 = json_decode($r4['body'], true);
+    check('匿名 /api/prodeck?action=list 返回 200 且仅含公开项目', $r4['status'] === 200 && ($d4['logged_in'] ?? true) === false && count($d4['projects'] ?? []) === 1 && ($d4['projects'][0]['slug'] ?? '') === 'open-deck');
 
     $r5 = req_http($port, 'POST', '/api/prodeck', ['Content-Type' => 'application/json'], json_encode(['action' => 'project_create', 'slug' => 'hack', 'name' => 'Hack']));
     check('匿名调用 project_create 返回 403', $r5['status'] === 403, 'got ' . $r5['status']);
 
-    $r6 = req_http($port, 'GET', '/login/?redirect=%2Fp', ['Accept' => 'text/html']);
-    check('/login/?redirect=%2Fp 显示 ProDeck 登录提示', $r6['status'] === 200 && str_contains($r6['body'], 'ProDeck 项目访问登录'));
+    $r6 = req_http($port, 'POST', '/api/prodeck', ['Content-Type' => 'application/json'], json_encode(['action' => 'state_save', 'slug' => 'open-deck', 'state' => ['title' => 'x', 'blocks' => []]]));
+    check('匿名对公开项目调用 state_save 编辑返回 403', $r6['status'] === 403, 'got ' . $r6['status']);
+
+    $r7 = req_http($port, 'POST', '/api/prodeck', ['Content-Type' => 'application/json'], json_encode(['action' => 'comment', 'slug' => 'open-deck', 'body' => 'anon comment']));
+    check('匿名对公开项目发表评论返回 403', $r7['status'] === 403, 'got ' . $r7['status']);
+
+    $r8 = req_http($port, 'POST', '/api/prodeck', ['Content-Type' => 'application/json'], json_encode(['action' => 'project_update', 'slug' => 'open-deck', 'name' => 'Hacked']));
+    check('匿名对公开项目调用 project_update 返回 403', $r8['status'] === 403, 'got ' . $r8['status']);
 }
 
 if (is_resource($proc)) {

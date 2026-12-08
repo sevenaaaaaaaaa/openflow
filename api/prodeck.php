@@ -44,21 +44,22 @@ $requireManageCsrf = static function (): void {
 };
 
 // ── 目录与新建项目（无需预先存在 $slug）──
+// 浏览权限与编辑权限分离：未登录访客可读取公开浏览项目清单（只读），编辑/管理操作必须登录且具备权限
 if ($action === 'list') {
-    if (!is_logged_in() && empty($_SESSION['member_id'])) {
-        http_response_code(401);
-        echo json_encode(['ok' => false, 'error' => '请先登录'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
+    $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
     $actor = is_logged_in()
         ? (string)($_SESSION['admin_user'] ?? 'admin')
-        : (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])));
+        : (!empty($_SESSION['member_id'])
+            ? (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])))
+            : '访客');
+    $canManage = pd_can_manage();
     echo json_encode([
         'ok' => true,
+        'logged_in' => $isAuthed,
         'actor' => $actor,
-        'can_manage' => pd_can_manage(),
+        'can_manage' => $canManage,
         'is_admin' => is_logged_in() && (($_SESSION['admin_role'] ?? '') === 'admin'),
-        'total_bytes' => rh_total_bytes(),
+        'total_bytes' => $canManage ? rh_total_bytes() : null,
         'projects' => pd_accessible_projects(),
     ], JSON_UNESCAPED_UNICODE);
     exit;
@@ -75,7 +76,7 @@ if ($action === 'project_create') {
         $slug,
         trim((string)($input['name'] ?? '')),
         trim((string)($input['description'] ?? '')),
-        (string)($input['visibility'] ?? 'members'),
+        (string)($input['visibility'] ?? 'public'),
         (string)($_SESSION['admin_user'] ?? 'admin'),
         (string)($input['kind'] ?? 'dynamic'),
         trim((string)($input['tags'] ?? '')),

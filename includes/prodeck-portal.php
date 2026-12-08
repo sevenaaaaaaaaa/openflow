@@ -10,32 +10,23 @@ declare(strict_types=1);
 header('Cache-Control: private, no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 header('Vary: Cookie, Accept');
+header('X-Robots-Tag: noindex, nofollow');
 
-$wantsHtml = str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'text/html');
 $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
-
-if (!$isAuthed) {
-    if ($wantsHtml) {
-        $ret = of_safe_redirect((string)($_SERVER['REQUEST_URI'] ?? '/p')) ?: '/p';
-        header('Location: /login/?redirect=' . rawurlencode($ret), true, 302);
-        exit;
-    }
-    http_response_code(403);
-    header('Content-Type: text/plain; charset=utf-8');
-    exit('请先登录 ProDeck');
-}
-
 $projects = pd_accessible_projects();
 $canManage = pd_can_manage();
 $isSuperAdmin = is_logged_in() && (($_SESSION['admin_role'] ?? '') === 'admin');
 $actorName = is_logged_in()
     ? (string)($_SESSION['admin_name'] ?? ($_SESSION['admin_user'] ?? '成员'))
-    : (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])));
+    : (!empty($_SESSION['member_id'])
+        ? (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])))
+        : '访客');
 $actorUser = is_logged_in() ? (string)($_SESSION['admin_user'] ?? '') : '';
-$roleBadge = $isSuperAdmin ? '管理员' : ($canManage ? '可编辑' : '协作成员');
-$totalBytes = rh_total_bytes();
-$csrf = csrf_token();
-$initialManage = strtolower(trim((string)($_GET['manage'] ?? '')));
+$roleBadge = $isSuperAdmin ? '管理员' : ($canManage ? '可编辑' : ($isAuthed ? '协作成员' : '只读浏览'));
+$totalBytes = $canManage ? rh_total_bytes() : 0;
+$csrf = $canManage ? csrf_token() : '';
+$initialManage = $canManage ? strtolower(trim((string)($_GET['manage'] ?? ''))) : '';
+$portalLoginUrl = '/login/?redirect=' . rawurlencode(of_safe_redirect((string)($_SERVER['REQUEST_URI'] ?? '/p')) ?: '/p');
 
 // 统计高频标签（前 10 个）用于一键筛选
 $tagFreq = [];
@@ -147,15 +138,19 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <?php if ($isSuperAdmin): ?>
     <a class="pd-btn" href="/prodeck">后台管理</a>
     <?php endif; ?>
+    <?php if ($isAuthed): ?>
     <a class="pd-btn" href="/logout">退出</a>
+    <?php else: ?>
+    <a class="pd-btn primary" href="<?= htmlspecialchars($portalLoginUrl, ENT_QUOTES, 'UTF-8') ?>">登录以编辑</a>
+    <?php endif; ?>
   </div>
 </header>
 
 <main class="pd-wrap">
   <div class="pd-hero">
     <div>
-      <h1>全部有权限的项目</h1>
-      <p>共 <b id="pdCount"><?= count($projects) ?></b> 个可访问项目<?= $canManage ? ' · 已用空间 ' . number_format($totalBytes / (1024 * 1024), 1) . ' MB / 1,024 MB' : '' ?></p>
+      <h1><?= $isAuthed ? '全部有权限的项目' : 'ProDeck 项目目录' ?></h1>
+      <p>共 <b id="pdCount"><?= count($projects) ?></b> 个<?= $isAuthed ? '可访问项目' : '免登录可浏览项目 · 浏览无限制，登录团队账号后可编辑与管理' ?><?= $canManage ? ' · 已用空间 ' . number_format($totalBytes / (1024 * 1024), 1) . ' MB / 1,024 MB' : '' ?></p>
     </div>
   </div>
 
@@ -220,12 +215,12 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
           <option value="intake">需求 / 反馈收集表单</option>
         </select>
       </div>
-      <div class="pd-fld"><label>访问可见性</label>
+      <div class="pd-fld"><label>浏览权限（编辑/发版仅限已登录编辑者）</label>
         <select class="pd-sel" name="visibility">
-          <option value="members">仅登录成员可见（默认）</option>
-          <option value="link">凭分享链接访问</option>
-          <option value="password">访问口令</option>
-          <option value="public">公开可见</option>
+          <option value="public" selected>公开浏览（免登录可看，编辑需登录）</option>
+          <option value="members">仅登录成员可见</option>
+          <option value="link">凭分享链接可见</option>
+          <option value="password">凭访问口令可见</option>
         </select>
       </div>
       <div class="pd-fld"><label>标签（逗号分隔，选填）</label><input class="pd-in" name="tags" placeholder="Moodio, 增长, 协作"></div>
@@ -371,14 +366,15 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     var body = document.getElementById('pdDrawerBody');
 
     var html = '';
-    // 1. 基本信息与可见性
+    // 1. 基本信息与浏览/编辑权限
     html += '<form class="pd-sec" id="pdEditMetaForm">'
-      + '<h3>项目信息与权限</h3>'
+      + '<h3>项目信息与浏览/编辑权限</h3>'
+      + '<div style="font-size:12px;color:var(--muted)">编辑权限固定仅限已登录且具编辑权的成员；下方控制浏览访问门槛。</div>'
       + '<div class="pd-fld"><label>项目名称</label><input class="pd-in" name="name" value="' + esc(p.name) + '" required></div>'
       + '<div class="pd-fld"><label>标签（逗号分隔）</label><input class="pd-in" name="tags" value="' + esc(p.tags) + '"></div>'
       + '<div class="pd-fld"><label>简介</label><input class="pd-in" name="description" value="' + esc(p.description) + '"></div>'
-      + '<div class="pd-fld"><label>访问权限</label><select class="pd-sel" name="visibility">'
-      +   ['members:仅登录成员可见','link:凭分享链接','password:访问口令','public:公开'].map(function(opt){
+      + '<div class="pd-fld"><label>浏览权限</label><select class="pd-sel" name="visibility">'
+      +   ['public:公开浏览（免登录可看，编辑需登录）','members:仅登录成员可看','link:凭分享链接可看','password:访问口令可看'].map(function(opt){
             var kv = opt.split(':');
             return '<option value="' + kv[0] + '"' + (p.visibility === kv[0] ? ' selected' : '') + '>' + kv[1] + '</option>';
           }).join('')

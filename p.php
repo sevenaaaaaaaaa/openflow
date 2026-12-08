@@ -190,6 +190,7 @@ if (!$isRaw) {
 
     header('Content-Type: text/html; charset=utf-8');
     header('X-Content-Type-Options: nosniff');
+    header('X-Robots-Tag: noindex, nofollow');
     header('Cache-Control: private, no-store, no-cache, must-revalidate');
     header('Pragma: no-cache');
     header('Vary: Cookie');
@@ -199,6 +200,7 @@ if (!$isRaw) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title><?= $title ?> · ProDeck</title>
 <style>
 :root{--bg:#f8fafc;--fg:#0f172a;--muted:#64748b;--border:#e2e8f0;--surface:#ffffff;--accent:#2563eb;--accent-soft:#eff6ff;--danger:#dc2626}
@@ -292,12 +294,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 <body>
 <header class="pd-bar">
   <div class="pd-bar-l">
-    <?php if ($isAuthed): ?>
     <a class="pd-brand" href="/p" style="text-decoration:none" title="返回 ProDeck 项目目录">ProDeck</a>
     <a class="pd-btn sm" href="/p" title="返回全部项目">← 目录</a>
-    <?php else: ?>
-    <span class="pd-brand">ProDeck</span>
-    <?php endif; ?>
     <span class="pd-name" title="<?= $title ?>"><?= $title ?></span>
     <span class="pd-badge"><?= htmlspecialchars($kind) ?> · v<?= $verNum ?></span>
     <span class="pd-live" id="pdLiveNote" hidden></span>
@@ -323,6 +321,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <?php endif; ?>
     <?php if ($rank >= 4 || $canManage): ?>
     <a class="pd-btn" href="<?= htmlspecialchars($manageUrl, ENT_QUOTES, 'UTF-8') ?>">⚙ 编辑 / 发版</a>
+    <?php elseif (!$isAuthed): ?>
+    <a class="pd-btn primary" href="<?= htmlspecialchars($buildLoginUrl(false), ENT_QUOTES, 'UTF-8') ?>">登录以编辑</a>
     <?php endif; ?>
   </div>
 </header>
@@ -359,7 +359,12 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       <button type="submit" class="pd-btn primary" style="justify-content:center">发送评论</button>
     </form>
     <?php else: ?>
-    <div class="pd-drawer-foot pd-muted">当前为只读访客；登录后可参与评论与协作。</div>
+    <div class="pd-drawer-foot">
+      <div class="pd-muted">当前为只读浏览模式；登录后可评论、协作与编辑。</div>
+      <?php if (!$isAuthed): ?>
+      <a class="pd-btn primary" style="justify-content:center" href="<?= htmlspecialchars($buildLoginUrl(false), ENT_QUOTES, 'UTF-8') ?>">登录以参与编辑 →</a>
+      <?php endif; ?>
+    </div>
     <?php endif; ?>
   </aside>
 </div>
@@ -413,6 +418,7 @@ rh_log_view($pid, $verNum, '/' . $relNorm);
 $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 header('Content-Type: ' . rh_mime($file));
 header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow');
 if (in_array($ext, ['html', 'htm', 'svg'], true)) {
     header('Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
 }
