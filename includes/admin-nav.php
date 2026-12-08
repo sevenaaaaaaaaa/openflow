@@ -517,7 +517,7 @@ function admin_nav_render(string $current, string $script = ''): void {
       <?php endforeach; endforeach; ?>
       <?php
       // Platform v3：已启用且声明了目标 TIPS area 的 Flow / Studio 插件直接融入对应区域
-      $__areaPlugs = class_exists('PluginSystem')
+      $__areaPlugs = (class_exists('PluginSystem') && method_exists('PluginSystem', 'get_admin_menus_for_area'))
           ? PluginSystem::get_admin_menus_for_area((string)$area['id'])
           : [];
       if ($__areaPlugs): ?>
@@ -531,7 +531,11 @@ function admin_nav_render(string $current, string $script = ''): void {
     <div id="sbRecent" class="sb-recent" data-current="<?=htmlspecialchars($current)?>" data-current-label="<?=htmlspecialchars($loc['label'])?>"></div>
     <?php
     // 未指定 TIPS area 的传统插件继续留在侧栏底部「插件」区（零破坏向后兼容）
-    $__plugMenus = class_exists('PluginSystem') ? PluginSystem::get_admin_menus_for_area(null) : [];
+    $__plugMenus = class_exists('PluginSystem')
+        ? (method_exists('PluginSystem', 'get_admin_menus_for_area')
+            ? PluginSystem::get_admin_menus_for_area(null)
+            : (method_exists('PluginSystem', 'get_admin_menus') ? PluginSystem::get_admin_menus() : []))
+        : [];
     $__plugRaw = '';
     if (class_exists('PluginSystem')) { ob_start(); PluginSystem::do_action('admin_sidebar_menu', $current); $__plugRaw = trim((string)ob_get_clean()); }
     if ($__plugMenus || $__plugRaw !== ''): ?>
