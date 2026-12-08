@@ -1,25 +1,27 @@
 <?php
+declare(strict_types=1);
 /**
- * ConFlow 桥接插件（for OpenFlow PluginSystem v2）
+ * 成章 ConFlow 桥接插件 v1.0（Platform v3 加固版）
  *
- * 安装：复制本目录到 openflow 的 plugins/conflow-bridge/，后台「系统 → 插件管理」启用
- *      （manifest 已设 enabled_by_default=false，需手动开启）。
- * 配置：后台 → ConFlow 菜单 → 填 ConFlow 服务器地址（如 https://nownexts.com/VTH）与
- *       API Token（ConFlow 服务器 .env 的 CONFLOW_TOKEN）。
- * 职责边界：本插件只做「提交任务 + 查看进度 + 深链产物」；成品文章由 ConFlow 服务端经其
- *       内置 openflow 推送适配器（幂等覆盖、写前备份）写入内容库——发布链路复用已验证路径。
- * AI 岗位工具：/api/plugin/conflow-bridge/{health|submit|jobs} 即工具节点，
- *       schema 见 ConFlow 仓库 docs/bridge/ai-tool-schema.json。
+ * 升级要点：
+ *  1. 补齐 POST 表单 csrf_verify() 安全防护，并修复旧版 return ob_get_clean() 未输出页面的 bug
+ *  2. 挂入 触达 Touch → 内容生产，接管 video_content 能力槽
+ *  3. 新增 import-result 端点：将 ConFlow 生成的幻灯片直接导入 data/slide-decks.json（/deck/{id} 放映），
+ *     将生成的文章写入草稿并广播 content.draft.created（自动联动 LinkTo 通知预览）
  */
+if (!class_exists('PluginSystem')) return;
 
-define('CONFLOW_BRIDGE_CFG', DATA_DIR . '/plugins/conflow-bridge/config.json');
+require_once __DIR__ . '/../../lib/EventBus.php';
+require_once __DIR__ . '/../../lib/CapabilityProvider.php';
+require_once __DIR__ . '/../../lib/FamilyBridge.php';
+
+if (!defined('CONFLOW_BRIDGE_CFG')) {
+    define('CONFLOW_BRIDGE_CFG', DATA_DIR . '/plugins/conflow-bridge/config.json');
+}
 
 function conflow_bridge_cfg(): array {
-    static $cfg = null;
-    if ($cfg === null) {
-        $cfg = is_file(CONFLOW_BRIDGE_CFG) ? (json_read(CONFLOW_BRIDGE_CFG) ?: []) : [];
-    }
-    return $cfg;
+    $file = DATA_DIR . '/plugins/conflow-bridge/config.json';
+    return is_file($file) ? json_read($file) : [];
 }
 
 function conflow_bridge_api(string $method, string $path, ?array $body = null): array {
@@ -27,135 +29,225 @@ function conflow_bridge_api(string $method, string $path, ?array $body = null): 
     if (empty($cfg['server']) || empty($cfg['token'])) {
         return ['ok' => false, 'error' => '未配置 ConFlow 服务器地址或 Token'];
     }
-    $url = rtrim($cfg['server'], '/') . $path . (str_contains($path, '?') ? '&' : '?') . 'cb=' . time();
-    $ch = curl_init($url);
-    $headers = ['Authorization: Bearer ' . $cfg['token'], 'Accept: application/json'];
-    if ($body !== null) {
-        curl_setopt_array($ch, [CURLOPT_POST => true,
-                                CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE)]);
-        $headers[] = 'Content-Type: application/json';
-    }
-    curl_setopt_array($ch, [CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
-    $raw = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    return ['ok' => $code >= 200 && $code < 300, 'code' => $code,
-            'data' => json_decode((string) $raw, true)];
+    return FamilyBridge::request('conflow-bridge', $method, $path, $body, [
+        'base_url' => (string)$cfg['server'],
+        'token'    => (string)$cfg['token'],
+        'timeout'  => 15,
+    ]);
 }
 
-/* --------------------------------------------------------- 菜单与页面 ---- */
+/** 将 ConFlow 产物（文章 + 幻灯片）原生导入 OpenFlow 幻灯片库（/deck/{id}）与文章草稿箱 */
+function conflow_import_output(array $in): array {
+    $title = trim((string)($in['title'] ?? ''));
+    if ($title === '') return ['ok' => false, 'error' => '缺少 title'];
+    $slides = is_array($in['slides'] ?? null) ? $in['slides'] : [];
+    $deckId = '';
 
-PluginSystem::register_admin_menu(['id' => 'conflow-bridge', 'label' => 'ConFlow', 'order' => 55]);
-
-PluginSystem::register_admin_page('conflow-bridge', function ($pluginId) {
-    $msg = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['conflow_server'])) {
-        json_write(CONFLOW_BRIDGE_CFG, [
-            'server'      => rtrim(trim((string) $_POST['conflow_server']), '/'),
-            'token'       => trim((string) ($_POST['conflow_token'] ?? '')),
-            'doc_type'    => in_array($_POST['conflow_doc_type'] ?? '', ['auto', 'tutorial', 'science', 'commentary', 'other'], true) ? $_POST['conflow_doc_type'] : 'auto',
-            'language'    => preg_match('/^[a-z]{2}$/', (string) ($_POST['conflow_language'] ?? '')) ? $_POST['conflow_language'] : 'zh',
-            'want_script' => !empty($_POST['conflow_script']),
-        ]);
-        $msg = '已保存';
+    if ($slides) {
+        $deckId = 'cf_' . substr(hash('sha256', (string)($in['video_id'] ?? $title)), 0, 10);
+        $deck = [
+            'id'         => $deckId,
+            'title'      => $title,
+            'topic'      => 'ConFlow 成章',
+            'subtitle'   => (string)($in['subtitle'] ?? ''),
+            'theme'      => (string)($in['theme'] ?? 'magazine'),
+            'slides'     => array_values($slides),
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
+        json_update(DATA_DIR . '/slide-decks.json', function (array $decks) use ($deckId, $deck): array {
+            $decks[$deckId] = $deck;
+            return $decks;
+        });
     }
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['conflow_url'])) {
-        $cfg = conflow_bridge_cfg();
-        $r = conflow_bridge_api('POST', '/api/jobs', [
-            'url'      => trim((string) $_POST['conflow_url']),
-            'doc_type' => $cfg['doc_type'] ?? 'auto',
-            'language' => $cfg['language'] ?? 'zh',
-            'script'   => !empty($cfg['want_script']),
-        ]);
-        $msg = ($r['ok'] && !empty($r['data']['id']))
-            ? '任务已提交：' . htmlspecialchars((string) $r['data']['id'])
-            : '提交失败：' . htmlspecialchars(mb_substr(json_encode($r['data'] ?? ($r['error'] ?? ''), JSON_UNESCAPED_UNICODE), 0, 160));
+
+    $articleId = '';
+    if (!empty($in['content'])) {
+        $articleId = 'art_cf_' . substr(hash('sha256', (string)($in['video_id'] ?? $title)), 0, 10);
+        $art = [
+            'id'         => $articleId,
+            'title'      => $title,
+            'slug'       => 'cf-' . substr($articleId, 7),
+            'content'    => (string)$in['content'],
+            'status'     => 'draft',
+            'source'     => 'conflow',
+            'deck_id'    => $deckId,
+            'tags'       => ['ConFlow', '视频成章'],
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+        json_update(DATA_DIR . '/articles/index.json', function (array $arts) use ($art): array {
+            foreach ($arts as $i => $a) {
+                if (is_array($a) && (string)($a['id'] ?? '') === $art['id']) {
+                    $arts[$i] = array_merge($a, $art);
+                    return $arts;
+                }
+            }
+            array_unshift($arts, $art);
+            return $arts;
+        });
+        EventBus::publish('content.draft.created', [
+            'article_id' => $articleId,
+            'title'      => $title,
+            'content'    => (string)$in['content'],
+            'deck_id'    => $deckId,
+        ], 'plugin:conflow-bridge', 'cf_draft:' . $articleId);
+    }
+
+    return [
+        'ok'         => true,
+        'deck_id'    => $deckId,
+        'deck_url'   => $deckId !== '' ? ('/deck/' . $deckId) : '',
+        'article_id' => $articleId,
+    ];
+}
+
+PluginSystem::register_admin_menu([
+    'id'    => 'conflow-bridge',
+    'label' => '成章视频加工',
+    'area'  => 'touch',
+    'group' => '内容生产',
+    'badge' => 'Flow',
+    'sort'  => 40,
+]);
+
+CapabilityProvider::register('video_content', 'conflow-bridge', function (string $action, array $payload): array {
+    if ($action === 'import') return conflow_import_output($payload);
+    if ($action === 'submit') return conflow_bridge_api('POST', '/api/jobs', $payload);
+    return ['ok' => false, 'error' => '未知 video_content 动作: ' . $action];
+}, 50);
+
+PluginSystem::register_admin_page('conflow-bridge', function (): void {
+    $msg = '';
+    $cfgFile = DATA_DIR . '/plugins/conflow-bridge/config.json';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verify();
+        if (isset($_POST['conflow_server'])) {
+            json_write($cfgFile, [
+                'server'      => rtrim(trim((string)$_POST['conflow_server']), '/'),
+                'token'       => trim((string)($_POST['conflow_token'] ?? '')),
+                'doc_type'    => in_array($_POST['conflow_doc_type'] ?? '', ['auto', 'tutorial', 'science', 'commentary', 'other'], true) ? $_POST['conflow_doc_type'] : 'auto',
+                'language'    => preg_match('/^[a-z]{2}$/', (string)($_POST['conflow_language'] ?? '')) ? $_POST['conflow_language'] : 'zh',
+                'want_script' => !empty($_POST['conflow_script']),
+            ]);
+            $msg = 'ConFlow 配置已保存。';
+        } elseif (!empty($_POST['conflow_url'])) {
+            $cfg = conflow_bridge_cfg();
+            $r = conflow_bridge_api('POST', '/api/jobs', [
+                'url'      => trim((string)$_POST['conflow_url']),
+                'doc_type' => $cfg['doc_type'] ?? 'auto',
+                'language' => $cfg['language'] ?? 'zh',
+                'script'   => !empty($cfg['want_script']),
+            ]);
+            $msg = ($r['ok'] && !empty($r['data']['id']))
+                ? '任务已提交：' . (string)$r['data']['id']
+                : '提交失败：' . (string)($r['error'] ?? '未知错误');
+        }
     }
 
     $cfg = conflow_bridge_cfg();
-    $jobs = conflow_bridge_api('GET', '/api/jobs')['data'] ?? [];
-    ob_start(); ?>
-    <div>
-      <h1>ConFlow — 视频 → 内容供给</h1>
-      <?php if ($msg): ?><div class="ok"><?= $msg ?></div><?php endif; ?>
+    $jobs = !empty($cfg['server']) ? (array)(conflow_bridge_api('GET', '/api/jobs')['data'] ?? []) : [];
+    ?>
+    <h1>成章 ConFlow · 视频转文章与幻灯片</h1>
+    <p class="sub">贴一条视频链接，自动拆解为结构化文章草稿（联动 LinkTo 审批）与可放映幻灯片（直通 <code>/deck/{id}</code>）。</p>
+    <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
-      <div class="panel"><h2>配置</h2>
-        <form method="post">
-          <label>服务器地址</label>
-          <input name="conflow_server" value="<?= htmlspecialchars($cfg['server'] ?? '') ?>" placeholder="https://nownexts.com/VTH" style="width:420px">
-          <label>API Token</label>
-          <input name="conflow_token" type="password" value="<?= htmlspecialchars($cfg['token'] ?? '') ?>" style="width:420px">
-          <label>默认文体</label>
+    <div class="card">
+      <h2>1. 引擎配置（支持独立 V2HTML 或 Litmus 加工地址）</h2>
+      <form method="post">
+        <?=csrf_field()?>
+        <div class="field"><label>服务器地址</label><input name="conflow_server" value="<?=htmlspecialchars((string)($cfg['server'] ?? ''))?>" placeholder="http://127.0.0.1:8500 或 https://nownexts.com/VTH"></div>
+        <div class="field"><label>API Token（CONFLOW_TOKEN）</label><input name="conflow_token" type="password" value="<?=htmlspecialchars((string)($cfg['token'] ?? ''))?>"></div>
+        <div class="field"><label>默认文体</label>
           <select name="conflow_doc_type">
             <?php foreach (['auto' => '自动判定', 'tutorial' => '教程', 'science' => '科普', 'commentary' => '评论', 'other' => '其他'] as $v => $l): ?>
-              <option value="<?= $v ?>" <?= ($cfg['doc_type'] ?? '') === $v ? 'selected' : '' ?>><?= $l ?></option>
+            <option value="<?=$v?>" <?=($cfg['doc_type'] ?? '') === $v ? 'selected' : ''?>><?=$l?></option>
             <?php endforeach; ?>
           </select>
-          <label>产出语言</label>
+        </div>
+        <div class="field"><label>产出语言</label>
           <select name="conflow_language">
             <?php foreach (['zh' => '中文', 'en' => 'English', 'ja' => '日本語'] as $v => $l): ?>
-              <option value="<?= $v ?>" <?= ($cfg['language'] ?? 'zh') === $v ? 'selected' : '' ?>><?= $l ?></option>
+            <option value="<?=$v?>" <?=($cfg['language'] ?? 'zh') === $v ? 'selected' : ''?>><?=$l?></option>
             <?php endforeach; ?>
           </select>
-          <label style="display:block;margin-top:10px">
-            <input type="checkbox" name="conflow_script" <?= !empty($cfg['want_script']) ? 'checked' : '' ?>>
-            每个任务追加 45–90s 短视频口播脚本
-          </label>
-          <p><button class="btn">保存配置</button></p>
-        </form>
-      </div>
+        </div>
+        <label style="display:block;margin:10px 0"><input type="checkbox" name="conflow_script" <?=!empty($cfg['want_script']) ? 'checked' : ''?>> 追加 45–90s 口播脚本</label>
+        <button class="btn btn-primary">保存配置</button>
+      </form>
+    </div>
 
-      <div class="panel"><h2>提交视频任务</h2>
-        <form method="post">
-          <input name="conflow_url" style="width:520px" placeholder="https://www.youtube.com/watch?v=xxxx（频道 / 播放列表亦可）" required>
-          <button class="btn">提交</button>
-        </form>
-        <p class="hint" style="color:var(--muted);margin-top:8px">成品由 ConFlow 自动推送进内容库（草稿态），到「内容中心」审核发布。</p>
-      </div>
+    <div class="card">
+      <h2>2. 提交视频加工任务</h2>
+      <form method="post" class="flex gap-4">
+        <?=csrf_field()?>
+        <input name="conflow_url" style="flex:1" placeholder="https://www.youtube.com/watch?v=xxxx" required>
+        <button class="btn btn-primary">提交加工</button>
+      </form>
+    </div>
 
-      <div class="panel"><h2>最近任务</h2>
-        <table class="t">
-          <tr><th>状态</th><th>标题</th><th>文体</th><th>语言</th><th>产物</th></tr>
-          <?php foreach ((array) $jobs as $j): ?>
+    <div class="card">
+      <h2>3. 最近任务（<?=count($jobs)?>）</h2>
+      <?php if (!$jobs): ?>
+      <?=empty_state('暂无加工任务', '保存上方服务器地址与 Token 后，提交任意视频链接即可生成文章与幻灯片。', '打开幻灯片创作台', '/create?tab=slides')?>
+      <?php else: ?>
+      <table>
+        <thead><tr><th>状态</th><th>标题</th><th>文体</th><th>语言</th><th>产物</th></tr></thead>
+        <tbody>
+          <?php foreach ($jobs as $j): ?>
           <tr>
-            <td><?= htmlspecialchars((string) ($j['status'] ?? '')) ?></td>
-            <td><?= htmlspecialchars(mb_substr((string) ($j['title'] ?? $j['url']), 0, 44)) ?></td>
-            <td><?= htmlspecialchars((string) ($j['doc_type'] ?? '')) ?></td>
-            <td><?= htmlspecialchars((string) ($j['language'] ?? 'zh')) ?></td>
+            <td><?=htmlspecialchars((string)($j['status'] ?? ''))?></td>
+            <td><?=htmlspecialchars(mb_substr((string)($j['title'] ?? $j['url'] ?? ''), 0, 44))?></td>
+            <td><?=htmlspecialchars((string)($j['doc_type'] ?? ''))?></td>
+            <td><?=htmlspecialchars((string)($j['language'] ?? 'zh'))?></td>
             <td><?php if (($j['status'] ?? '') === 'done' && !empty($j['video_id'])): ?>
-              <a href="<?= htmlspecialchars(($cfg['server'] ?? '') . '/output/' . $j['video_id'] . '/slides.html') ?>" target="_blank">幻灯片</a> ·
-              <a href="<?= htmlspecialchars(($cfg['server'] ?? '') . '/output/' . $j['video_id'] . '/doc.md') ?>" target="_blank">文章</a>
-              <?php endif; ?></td>
+              <a href="<?=htmlspecialchars((string)($cfg['server'] ?? '') . '/output/' . $j['video_id'] . '/slides.html')?>" target="_blank" rel="noopener">幻灯片 ↗</a>
+            <?php endif; ?></td>
           </tr>
           <?php endforeach; ?>
-          <?php if (empty($jobs)): ?><tr><td colspan="5">暂无任务 — 保存配置后提交一条视频链接</td></tr><?php endif; ?>
-        </table>
-      </div>
+        </tbody>
+      </table>
+      <?php endif; ?>
     </div>
     <?php
-    return ob_get_clean();
 });
 
-/* ---------------------------------------------------- AI 岗位工具 API ---- */
-// /api/plugin/conflow-bridge/{health|submit|jobs}；schema 见 docs/bridge/ai-tool-schema.json
-
+// ── API 端点 ──
 PluginSystem::register_api_route('conflow-bridge', 'GET', 'health', function () {
     $r = conflow_bridge_api('GET', '/api/health');
-    echo json_encode(['ok' => $r['ok'], 'configured' => !empty(conflow_bridge_cfg()['server']),
-                      'llm' => $r['data']['llm_configured'] ?? null], JSON_UNESCAPED_UNICODE);
-});
+    return PluginApiResponse::json([
+        'ok'         => $r['ok'],
+        'configured' => !empty(conflow_bridge_cfg()['server']),
+        'llm'        => is_array($r['data'] ?? null) ? ($r['data']['llm_configured'] ?? null) : null,
+    ]);
+}, ['auth' => 'admin']);
 
-PluginSystem::register_api_route('conflow-bridge', 'POST', 'submit', function () {
-    $input = json_decode((string) file_get_contents('php://input'), true) ?: $_REQUEST;
+PluginSystem::register_api_route('conflow-bridge', 'POST', 'submit', function (array $req) {
+    $input = (array)($req['body'] ?? []);
     $r = conflow_bridge_api('POST', '/api/jobs', [
-        'url'      => (string) ($input['url'] ?? ''),
-        'doc_type' => (string) ($input['doc_type'] ?? (conflow_bridge_cfg()['doc_type'] ?? 'auto')),
-        'language' => (string) ($input['language'] ?? (conflow_bridge_cfg()['language'] ?? 'zh')),
+        'url'      => (string)($input['url'] ?? ''),
+        'doc_type' => (string)($input['doc_type'] ?? (conflow_bridge_cfg()['doc_type'] ?? 'auto')),
+        'language' => (string)($input['language'] ?? (conflow_bridge_cfg()['language'] ?? 'zh')),
         'script'   => !empty($input['script']),
     ]);
-    echo json_encode($r, JSON_UNESCAPED_UNICODE);
-});
+    return PluginApiResponse::json($r);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_api_route('conflow-bridge', 'POST', 'import-result', function (array $req) {
+    $cfg = conflow_bridge_cfg();
+    $authed = function_exists('is_logged_in') && is_logged_in();
+    if (!$authed) {
+        $tok = (string)($cfg['token'] ?? '');
+        $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+        $bearer = str_starts_with($hdr, 'Bearer ') ? trim(substr($hdr, 7)) : '';
+        if ($tok === '' || !hash_equals($tok, $bearer)) {
+            return PluginApiResponse::error('鉴权失败', 401);
+        }
+    }
+    $r = conflow_import_output((array)($req['body'] ?? []));
+    if (empty($r['ok'])) return PluginApiResponse::error((string)($r['error'] ?? '导入失败'), 422);
+    return PluginApiResponse::json($r);
+}, ['auth' => 'none']);
 
 PluginSystem::register_api_route('conflow-bridge', 'GET', 'jobs', function () {
-    echo json_encode(conflow_bridge_api('GET', '/api/jobs')['data'] ?? [], JSON_UNESCAPED_UNICODE);
-});
+    return PluginApiResponse::json(conflow_bridge_api('GET', '/api/jobs')['data'] ?? []);
+}, ['auth' => 'admin']);

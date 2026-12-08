@@ -1,0 +1,35 @@
+{
+  "schema_version": 3,
+  "id": "insight-flow",
+  "name": "洞澜 inFlow · 外部情报与验证",
+  "version": "2.0.0",
+  "author": "林下 Understory",
+  "description": "对接洞澜 inFlow 外部情报站（12 源舆情/竞品/趋势）：双向 HMAC 通道、高危洞察直推今日主线与 LinkTo、14 天动作验证回流、MCP 查询与微前端嵌入台。",
+  "category": "flow",
+  "runtime": "service",
+  "enabled_by_default": true,
+  "mount": {
+    "area": "insight",
+    "group": "营销洞察",
+    "label": "洞澜外部情报",
+    "badge": "Flow",
+    "sort": 15,
+    "subs": [
+      { "id": "feed", "label": "外部情报与主线", "ui": "native" },
+      { "id": "verify", "label": "14 天验证回流", "ui": "native" },
+      { "id": "console", "label": "情报控制台", "ui": "embedded", "path": "/p/inflow/console" },
+      { "id": "config", "label": "通道配置", "ui": "native" }
+    ]
+  },
+  "service": {
+    "health": "/api/v1/health",
+    "default_upstream": "http://127.0.0.1:8400",
+    "compose_profile": "inflow",
+    "auth_mode": "forward_auth"
+  },
+  "provides": ["intelligence"],
+  "events": {
+    "publishes": ["insight.high_priority", "action.completed"]
+  },
+  "permissions": ["hooks", "config", "log", "http", "api", "schedule", "notify", "menu", "page", "events.pub", "mcp"]
+}

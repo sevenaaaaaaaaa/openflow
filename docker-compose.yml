@@ -1,13 +1,20 @@
-# ═══════════════════════════════════════════════════════════════
-# OpenFlow · Docker Compose（单容器，SQLite/JSON 内嵌，无数据库服务）
+# ═══════════════════════════════════════════════════════════════════════════════
+# OpenFlow Platform v3 · 声明式 Docker Compose 编排（零回归默认 + 按需 Profiles）
 #
-#   docker compose up -d            # http://127.0.0.1:8080
-#   OF_PORT=9000 docker compose up -d   # 换端口
+# 默认单容器（零依赖，仅启动 OpenFlow 核心）：
+#   docker compose up -d                              # http://127.0.0.1:8080
+#   OF_PORT=9000 docker compose up -d                 # 换端口
 #
-# 数据全部落在宿主机 ./data 与 ./uploads（备份=打包这两个目录）。
-# 完整指南见 docs/DEPLOYMENT.md。
-# ═══════════════════════════════════════════════════════════════
+# 按需叠加平台基础设施或 Flow 家族引擎（Profiles）：
+#   docker compose --profile worker up -d             # + 事件总线与插件定时任务常驻 Worker
+#   docker compose --profile gateway --profile userloop up -d   # + Caddy ForwardAuth 网关 + UserLoop
+#   docker compose --profile flow-all up -d           # 全家桶完整平台栈
+#
+# 数据全部落在宿主机 ./data 与 ./uploads（备份 = 打包这两个目录）。
+# 网关规则见 deploy/Caddyfile.platform；完整指南见 docs/DEPLOYMENT.md。
+# ═══════════════════════════════════════════════════════════════════════════════
 services:
+  # ── 核心主站与统一后台外壳（默认永远启动）──
   openflow:
     build: .
     container_name: openflow
@@ -17,17 +24,169 @@ services:
       - ./data:/var/www/html/data
       - ./uploads:/var/www/html/uploads
     environment:
-      OF_ENV: prod
-      # 站点地址建议部署后在后台「设置 → 站点配置」里填写（写入 data/settings.json），
-      # 也可以在这里注入：SITE_URL=https://your-domain.com
+      OF_ENV: ${OF_ENV:-prod}
+      SITE_URL: ${SITE_URL:-}
+      OF_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
     restart: unless-stopped
+    networks:
+      - openflow-net
 
-  # ── 可选：Cloudflare Tunnel（无公网 IP / 内网穿透，免开端口）──
-  # 1) cloudflared tunnel login && cloudflared tunnel create openflow
-  # 2) 把生成的凭据写到 ./cloudflared/，并在 Cloudflare 后台把
-  #    <域名>.yourdomain.com 指向该隧道（DNS CNAME 由 tunnel route 自动加）
-  # 3) 取消下面注释后 docker compose up -d
-  # cloudflared:
-  #   image: cloudflare/cloudflared:latest
-  #   command: tunnel --no-autoupdate run --token 你的隧道Token
-  #   restart: unless-stopped
+  # ── 平台基础设施 Profiles ──
+  openflow-worker:
+    build: .
+    container_name: openflow-worker
+    profiles: ["worker", "flow-all"]
+    command: ["php", "/var/www/html/bin/of-worker.php", "--daemon", "--interval=2"]
+    volumes:
+      - ./data:/var/www/html/data
+      - ./uploads:/var/www/html/uploads
+    environment:
+      OF_ENV: ${OF_ENV:-prod}
+      OF_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+    depends_on:
+      - openflow
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: openflow-gateway
+    profiles: ["gateway", "flow-all"]
+    ports:
+      - "${OF_GATEWAY_PORT:-8443}:8080"
+    volumes:
+      - ./deploy/Caddyfile.platform:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      OPENFLOW_DOMAIN: ${OPENFLOW_DOMAIN:-:8080}
+      OPENFLOW_CORE_UPSTREAM: openflow:80
+      WEBSFLOW_UPSTREAM: ${WEBSFLOW_UPSTREAM:-websflow:3001}
+      USERLOOP_UPSTREAM: ${USERLOOP_UPSTREAM:-userloop:8600}
+      INFLOW_UPSTREAM: ${INFLOW_UPSTREAM:-inflow:8400}
+      MFLOW_UPSTREAM: ${MFLOW_UPSTREAM:-mflow:8088}
+      CONFLOW_UPSTREAM: ${CONFLOW_UPSTREAM:-conflow:8500}
+    depends_on:
+      - openflow
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: openflow-redis
+    profiles: ["queue", "flow-all"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: openflow-postgres
+    profiles: ["postgres", "flow-all"]
+    environment:
+      POSTGRES_DB: ${OF_PG_DB:-openflow}
+      POSTGRES_USER: ${OF_PG_USER:-openflow}
+      POSTGRES_PASSWORD: ${OF_PG_PASSWORD:?set OF_PG_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  # ── Flow 家族可插拔 Sidecar 引擎（均通过 Caddy ForwardAuth 与 EventBus 接入）──
+  payflow:
+    image: ${PAYFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/payflow:latest}
+    container_name: openflow-payflow
+    profiles: ["payflow", "flow-all"]
+    environment:
+      PAYFLOW_WEBHOOK_URL: http://openflow/api/plugin/payflow-commerce/webhook
+      PAYFLOW_WEBHOOK_SECRET: ${PAYFLOW_WEBHOOK_SECRET:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  websflow:
+    image: ${WEBSFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/websflow:latest}
+    container_name: openflow-websflow
+    profiles: ["websflow", "flow-all"]
+    environment:
+      PORT: "3001"
+      OPENFLOW_BASE_URL: http://openflow
+      OPENFLOW_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  userloop:
+    image: ${USERLOOP_IMAGE:-ghcr.io/sevenaaaaaaaaa/userloop:latest}
+    container_name: openflow-userloop
+    profiles: ["userloop", "flow-all"]
+    environment:
+      USERLOOP_PREFIX: /p/userloop
+      OPENFLOW_BRIDGE_URL: http://openflow/api/plugin/userloop-engine
+      OPENFLOW_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  inflow:
+    image: ${INFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/inflow:latest}
+    container_name: openflow-inflow
+    profiles: ["inflow", "flow-all"]
+    environment:
+      INFLOW_PORT: "8400"
+      OPENFLOW_INBOX_URL: http://openflow/api/plugin/insight-flow/inbox
+      OPENFLOW_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  mflow:
+    image: ${MFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/mflow:latest}
+    container_name: openflow-mflow
+    profiles: ["mflow", "flow-all"]
+    environment:
+      MFLOW_PORT: "8088"
+      OPENFLOW_DRAFT_URL: http://openflow/api/plugin/mflow-geo/draft-ingest
+      MFLOW_API_TOKEN: ${MFLOW_API_TOKEN:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  learnflow:
+    image: ${LEARNFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/learnflow:latest}
+    container_name: openflow-learnflow
+    profiles: ["learnflow", "flow-all"]
+    environment:
+      OPENFLOW_PROGRESS_URL: http://openflow/api/plugin/learnflow-academy/progress-hook
+      OPENFLOW_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+  conflow:
+    image: ${CONFLOW_IMAGE:-ghcr.io/sevenaaaaaaaaa/conflow:latest}
+    container_name: openflow-conflow
+    profiles: ["conflow", "flow-all"]
+    environment:
+      CONFLOW_PORT: "8500"
+      CONFLOW_TOKEN: ${CONFLOW_TOKEN:-}
+      OPENFLOW_IMPORT_URL: http://openflow/api/plugin/conflow-bridge/import-result
+    restart: unless-stopped
+    networks:
+      - openflow-net
+
+networks:
+  openflow-net:
+    driver: bridge
+
+volumes:
+  caddy-data:
+  caddy-config:
+  redis-data:
+  postgres-data:

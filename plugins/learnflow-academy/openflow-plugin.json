@@ -1,0 +1,28 @@
+{
+  "schema_version": 3,
+  "id": "learnflow-academy",
+  "name": "林下学院 LearnFlow · 课程与训练营",
+  "version": "1.0.0",
+  "category": "flow",
+  "runtime": "php-inproc",
+  "enabled_by_default": false,
+  "author": "林下科技",
+  "description": "接管 courses 能力槽，与 PayFlow 商业收款打通事件闭环：下单支付自动按 SKU 映射开课入学、退款自动撤权，并支持学习进度与结业证书回传广播。",
+  "requires": ">=2.0",
+  "mount": {
+    "area": "touch",
+    "group": "学院与活动",
+    "label": "林下学院训练营",
+    "badge": "Flow",
+    "sort": 35
+  },
+  "provides": ["courses"],
+  "events": {
+    "publishes": ["course.enrolled", "course.completed", "course.revoked"],
+    "subscribes": ["commerce.order.paid", "commerce.refunded"]
+  },
+  "mcp": {
+    "tools": ["learnflow_enrollment_status"]
+  },
+  "permissions": ["network", "events", "api_route", "admin_page", "mcp"]
+}

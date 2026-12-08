@@ -1,0 +1,29 @@
+{
+  "schema_version": 3,
+  "id": "conflow-bridge",
+  "name": "成章 ConFlow · 视频转文章与幻灯片",
+  "version": "1.0.0",
+  "author": "林下 Understory",
+  "description": "将 ConFlow（V2HTML / Litmus 加工引擎）接入 OpenFlow：后台安全提交视频任务，成品文章入草稿箱并广播事件，幻灯片直通 /deck/{id} 放映。",
+  "category": "flow",
+  "runtime": "service",
+  "enabled_by_default": false,
+  "mount": {
+    "area": "touch",
+    "group": "内容生产",
+    "label": "成章视频加工",
+    "badge": "Flow",
+    "sort": 40
+  },
+  "service": {
+    "health": "/api/health",
+    "default_upstream": "http://127.0.0.1:8500",
+    "compose_profile": "conflow",
+    "auth_mode": "forward_auth"
+  },
+  "provides": ["video_content"],
+  "events": {
+    "publishes": ["content.draft.created"]
+  },
+  "permissions": ["hooks", "config", "log", "data.write", "http", "menu", "page", "api", "events.pub"]
+}

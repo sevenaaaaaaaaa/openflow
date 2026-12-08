@@ -1,0 +1,34 @@
+{
+  "schema_version": 3,
+  "id": "mflow-geo",
+  "name": "风媒 MFlow · GEO 内容工厂",
+  "version": "1.0.0",
+  "category": "flow",
+  "runtime": "service",
+  "enabled_by_default": false,
+  "author": "林下科技",
+  "description": "接入风媒 MFlow 多语 GEO 内容流水线：自动接收零真剪藏与 inFlow 高优洞察作为选题，生成的多语草稿强制经 OpenFlow 草稿箱与 LinkTo 人工审批闸门发布。",
+  "requires": ">=2.0",
+  "mount": {
+    "area": "touch",
+    "group": "内容生产",
+    "label": "风媒 GEO 工厂",
+    "badge": "Flow",
+    "sort": 30
+  },
+  "provides": ["geo_content"],
+  "events": {
+    "publishes": ["content.draft.created", "geo.topic.queued"],
+    "subscribes": ["clip.captured", "insight.high_priority"]
+  },
+  "service": {
+    "proxy_prefix": "/p/mflow",
+    "default_upstream": "http://127.0.0.1:8088",
+    "health": "/health",
+    "auth_mode": "forward_auth"
+  },
+  "mcp": {
+    "tools": ["mflow_queue_topic"]
+  },
+  "permissions": ["network", "events", "api_route", "admin_page", "mcp"]
+}

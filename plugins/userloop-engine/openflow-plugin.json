@@ -1,0 +1,34 @@
+{
+  "schema_version": 3,
+  "id": "userloop-engine",
+  "name": "触级 UserLoop · AI 旅程与 CDP",
+  "version": "2.0.0",
+  "category": "flow",
+  "runtime": "service",
+  "enabled_by_default": false,
+  "author": "林下科技",
+  "description": "统一收编 UserLoop 埋点、实名归因与触达桥接能力：接管 ma_cdp 能力槽，自动消费 PayFlow 成交与 WebsFlow 留资事件拉升实名率，并在个性化后台内嵌旅程审批台。",
+  "requires": ">=2.0",
+  "mount": {
+    "area": "personalize",
+    "group": "营销自动化",
+    "label": "触级 AI 旅程与 CDP",
+    "badge": "Flow",
+    "sort": 15
+  },
+  "provides": ["ma_cdp"],
+  "events": {
+    "publishes": ["cdp.identity.merged", "ma.journey.triggered"],
+    "subscribes": ["commerce.order.paid", "landing.form.submitted"]
+  },
+  "service": {
+    "proxy_prefix": "/p/userloop",
+    "default_upstream": "http://127.0.0.1:8600",
+    "health": "/health",
+    "auth_mode": "forward_auth"
+  },
+  "mcp": {
+    "tools": ["userloop_user_profile"]
+  },
+  "permissions": ["network", "events", "front_slot", "api_route", "admin_page", "mcp"]
+}
