@@ -141,7 +141,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="card">
       <h2>2. 最近剪藏来源（<?=count($clips)?>）</h2>
       <?php if (!$clips): ?>
-      <?=empty_state('还没有剪藏记录', '在零真浏览器扩展中绑定上方配对码后，任意网页均可一键剪藏进 OpenFlow 来源库。', '生成配对码', '/plugin/connector-zerozen')?>
+      <?=empty_state('还没有剪藏记录', '在零真浏览器扩展中绑定上方配对码后，任意网页均可一键剪藏进 OpenFlow 来源库。', '生成配对码', '/plugin-admin/connector-zerozen')?>
       <?php else: ?>
       <table>
         <thead><tr><th>归类</th><th>标题与摘录</th><th>来源</th><th>时间</th></tr></thead>

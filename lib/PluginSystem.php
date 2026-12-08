@@ -197,7 +197,7 @@ class PluginSystem {
                     foreach ($subs as $s) {
                         $sid = (string)($s['id'] ?? '');
                         $on = $sid === $activeSub;
-                        echo '<a class="of-ctab' . ($on ? ' on' : '') . '" href="/plugin/' . urlencode($pluginId) . '?sub=' . urlencode($sid) . '">'
+                        echo '<a class="of-ctab' . ($on ? ' on' : '') . '" href="/plugin-admin/' . urlencode($pluginId) . '?sub=' . urlencode($sid) . '">'
                             . htmlspecialchars((string)($s['label'] ?? $sid), ENT_QUOTES, 'UTF-8') . '</a>';
                     }
                     echo '</nav>';
@@ -659,7 +659,7 @@ class PluginSystem {
         }
         $item['icon']  = $item['icon'] ?? 'puzzle';
         $item['sort']  = (int)($item['sort'] ?? ($item['order'] ?? 50));
-        $item['href']  = $item['href'] ?? ('/plugin/' . $item['id']);
+        $item['href']  = $item['href'] ?? ('/plugin-admin/' . $item['id']);
         $item['area']  = $area;
         $item['group'] = (string)($item['group'] ?? '');
         $item['badge'] = (string)($item['badge'] ?? '');
@@ -686,7 +686,7 @@ class PluginSystem {
         return $items;
     }
 
-    // ─── C2b. 插件设置页：/plugin/{id} ───
+    // ─── C2b. 插件设置页：/plugin-admin/{id} ───
     private static array $adminPages = [];  // pluginId => callable
 
     /**

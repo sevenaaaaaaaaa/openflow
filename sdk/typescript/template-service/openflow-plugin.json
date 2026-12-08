@@ -17,7 +17,7 @@
     "badge": "Service",
     "sort": 85,
     "subs": [
-      { "id": "console", "label": "插件控制台", "ui": "embedded", "path": "/p/hello-ts-service/" }
+      { "id": "console", "label": "插件控制台", "ui": "embedded", "path": "/svc/hello-ts-service/" }
     ]
   },
   "service": {

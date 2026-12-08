@@ -17,5 +17,5 @@ curl -s http://127.0.0.1:8720/api/health
 ## 挂载到 OpenFlow
 
 1. 把 `openflow-plugin.json` 复制到 `plugins/hello-ts-service/openflow-plugin.json`。
-2. 在 `deploy/Caddyfile.platform` 添加 `handle_path /p/hello-ts-service/*` 并开启 `forward_auth`。
-3. 在 OpenFlow 后台「能力与生态中心」（`/xmp/plugins`）开启插件。
+2. 在 `deploy/Caddyfile.platform` 添加 `handle_path /svc/hello-ts-service/*` 并开启 `forward_auth`。
+3. 在 OpenFlow 后台「能力与生态中心」（`/manage-plugins`）开启插件。

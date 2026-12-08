@@ -104,7 +104,7 @@
               "id": { "type": "string", "pattern": "^[a-z0-9_-]{1,40}$" },
               "label": { "type": "string", "minLength": 1, "maxLength": 60 },
               "ui": { "type": "string", "enum": ["native", "embedded", "schema"] },
-              "path": { "type": "string", "description": "Embedded iframe path (e.g. /p/my-plugin/) when ui=embedded." },
+              "path": { "type": "string", "description": "Embedded iframe path (e.g. /svc/my-plugin/) when ui=embedded." },
               "endpoint": { "type": "string", "description": "JSON Schema UI endpoint when ui=schema." }
             }
           }

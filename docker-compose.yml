@@ -127,7 +127,7 @@ services:
     container_name: openflow-userloop
     profiles: ["userloop", "flow-all"]
     environment:
-      USERLOOP_PREFIX: /p/userloop
+      USERLOOP_PREFIX: /svc/userloop
       OPENFLOW_BRIDGE_URL: http://openflow/api/plugin/userloop-engine
       OPENFLOW_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
     restart: unless-stopped

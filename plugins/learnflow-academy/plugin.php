@@ -275,15 +275,15 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
     <div class="flex gap-2 mb-4">
-      <a class="btn <?=$tab === 'enrollments' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=enrollments">学员入学与结业 (<?=count($rows)?>)</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=config">SKU 课程映射与配置</a>
-      <a class="btn <?=$tab === 'portal' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=portal">学院交付台</a>
+      <a class="btn <?=$tab === 'enrollments' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=enrollments">学员入学与结业 (<?=count($rows)?>)</a>
+      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 课程映射与配置</a>
+      <a class="btn <?=$tab === 'portal' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=portal">学院交付台</a>
     </div>
 
     <?php if ($tab === 'portal'): ?>
       <?php if ($embedUrl === ''): ?>
         <div class="card">
-          <?=empty_state('尚未配置独立 LearnFlow 交付台地址', '可直接仅用本插件的本地开课台账，或在配置页填入独立部署的 LearnFlow 地址实现画布嵌入。', '前往填写地址', '/admin/plugin-page?id=' . $PID . '&tab=config')?>
+          <?=empty_state('尚未配置独立 LearnFlow 交付台地址', '可直接仅用本插件的本地开课台账，或在配置页填入独立部署的 LearnFlow 地址实现画布嵌入。', '前往填写地址', '/plugin-admin/' . $PID . '?tab=config')?>
         </div>
       <?php else: ?>
         <?=FamilyBridge::renderEmbeddedHost($PID, $embedUrl, ['height' => '740px', 'title' => '林下学院 LearnFlow 交付台'])?>
@@ -318,7 +318,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <div class="card">
         <h2>学员入学与结业台账（<?=count($rows)?>）</h2>
         <?php if (!$rows): ?>
-          <?=empty_state('暂无学员入学记录', '配置 PayFlow 商品 SKU 与课程映射后，用户支付成功将自动出现在此列表并完成开课。', '配置 SKU 课程映射', '/admin/plugin-page?id=' . $PID . '&tab=config')?>
+          <?=empty_state('暂无学员入学记录', '配置 PayFlow 商品 SKU 与课程映射后，用户支付成功将自动出现在此列表并完成开课。', '配置 SKU 课程映射', '/plugin-admin/' . $PID . '?tab=config')?>
         <?php else: ?>
           <table>
             <thead><tr><th>学员邮箱</th><th>课程 Slug</th><th>状态</th><th>进度</th><th>证书号</th><th>来源</th><th>更新时间</th></tr></thead>

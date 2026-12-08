@@ -103,7 +103,7 @@ function add_note(string $title, string $source = 'manual'): array
     static fn(): array => ['count' => \count(list_notes()), 'notes' => list_notes()]
 );
 
-// 5) 注册后台管理页（/plugin/hello-php-inproc，自带登录保护与外壳）
+// 5) 注册后台管理页（/plugin-admin/hello-php-inproc，自带登录保护与外壳）
 \PluginSystem::register_admin_page(PLUGIN_ID, static function (): void {
     $notice = '';
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {

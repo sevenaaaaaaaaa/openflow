@@ -144,7 +144,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         csrf_verify();
         $cfg = [
             'upstream'   => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
-            'embed_url'  => trim((string)($_POST['embed_url'] ?? '/p/websflow/')),
+            'embed_url'  => trim((string)($_POST['embed_url'] ?? '/svc/websflow/')),
             'secret'     => trim((string)($_POST['secret'] ?? '')),
         ];
         FamilyBridge::saveConfig($PID, $cfg);
@@ -152,23 +152,23 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     }
 
     $sub = in_array((string)($_GET['sub'] ?? 'studio'), ['studio', 'synced', 'config'], true) ? (string)($_GET['sub'] ?? 'studio') : 'studio';
-    $embedUrl = (string)($cfg['embed_url'] ?? '/p/websflow/');
+    $embedUrl = (string)($cfg['embed_url'] ?? '/svc/websflow/');
     $pages = json_read(websflow_synced_file());
     $health = FamilyBridge::health($PID, ['health' => '/api/health', 'default_upstream' => (string)($cfg['upstream'] ?? '')], isset($_GET['check']));
     ?>
     <h1>魔块 WebsFlow · 落地页工场</h1>
     <p class="sub">Platform v3 微前端嵌入标杆：在 OpenFlow 后台原生使用 WebsFlow 画布，经统一网关免密鉴权与 <code>openflow-bridge.js</code> 主题同步。</p>
     <nav class="of-ctabs">
-      <a class="of-ctab <?=$sub === 'studio' ? 'on' : ''?>" href="/plugin/websflow-builder?sub=studio">落地页工场</a>
-      <a class="of-ctab <?=$sub === 'synced' ? 'on' : ''?>" href="/plugin/websflow-builder?sub=synced">已同步页面 (<?=count($pages)?>)</a>
-      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin/websflow-builder?sub=config">服务配置 (<?=htmlspecialchars($health['status'])?>)</a>
+      <a class="of-ctab <?=$sub === 'studio' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=studio">落地页工场</a>
+      <a class="of-ctab <?=$sub === 'synced' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=synced">已同步页面 (<?=count($pages)?>)</a>
+      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=config">服务配置 (<?=htmlspecialchars($health['status'])?>)</a>
     </nav>
     <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
     <?php if ($sub === 'studio'): ?>
       <?php if (empty($cfg['upstream']) && $embedUrl === ''): ?>
       <div class="card">
-        <?=empty_state('尚未配置 WebsFlow 引擎地址', '请先在「服务配置」填写 WebsFlow 地址（或经 Caddy 网关启用 /p/websflow/），配置后即可在此直接打开可视化落地页画布。', '前往配置', '/plugin/websflow-builder?sub=config')?>
+        <?=empty_state('尚未配置 WebsFlow 引擎地址', '请先在「服务配置」填写 WebsFlow 地址（或经 Caddy 网关启用 /svc/websflow/），配置后即可在此直接打开可视化落地页画布。', '前往配置', '/plugin-admin/websflow-builder?sub=config')?>
       </div>
       <?php else: ?>
       <?=FamilyBridge::renderEmbeddedHost($PID, $embedUrl, ['title' => '魔块 WebsFlow 落地页编辑器', 'min_height' => 760])?>
@@ -177,7 +177,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <div class="card">
         <h2>已同步至 OpenFlow 的投放落地页（<?=count($pages)?>）</h2>
         <?php if (!$pages): ?>
-        <?=empty_state('还没有同步的落地页', '在 WebsFlow 工场发布或导出页面后，调用 /api/plugin/websflow-builder/sync-page 即可沉淀到这里。', '打开落地页工场', '/plugin/websflow-builder?sub=studio')?>
+        <?=empty_state('还没有同步的落地页', '在 WebsFlow 工场发布或导出页面后，调用 /api/plugin/websflow-builder/sync-page 即可沉淀到这里。', '打开落地页工场', '/plugin-admin/websflow-builder?sub=studio')?>
         <?php else: ?>
         <table>
           <thead><tr><th>Slug</th><th>标题</th><th>模板</th><th>托管地址</th><th>同步时间</th></tr></thead>
@@ -201,9 +201,9 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         <form method="post">
           <?= csrf_field() ?>
           <div class="field"><label>WebsFlow 后端健康检测地址（Upstream）</label><input name="upstream" value="<?=htmlspecialchars((string)($cfg['upstream'] ?? ''))?>" placeholder="http://127.0.0.1:3001 或 https://nownexts.com/webflow"></div>
-          <div class="field"><label>微前端嵌入地址（经网关 ForwardAuth 默认 /p/websflow/）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/p/websflow/ 或 /webflow/"></div>
+          <div class="field"><label>微前端嵌入地址（经网关 ForwardAuth 默认 /svc/websflow/）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/svc/websflow/ 或 /webflow/"></div>
           <div class="field"><label>双向同步共享密钥（Secret）</label><input type="password" name="secret" value="<?=htmlspecialchars((string)($cfg['secret'] ?? ''))?>"></div>
-          <div style="display:flex;gap:8px"><button class="btn btn-primary">保存配置</button><a href="/plugin/websflow-builder?sub=config&check=1" class="btn btn-ghost">检测服务连通性</a></div>
+          <div style="display:flex;gap:8px"><button class="btn btn-primary">保存配置</button><a href="/plugin-admin/websflow-builder?sub=config&check=1" class="btn btn-ghost">检测服务连通性</a></div>
         </form>
       </div>
     <?php endif; ?>

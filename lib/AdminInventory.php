@@ -84,7 +84,7 @@ function admin_page_inventory(?string $root = null): array
     foreach (glob($root . '/admin/*.php') ?: [] as $f) {
         $base = basename($f, '.php');
         if (str_starts_with($base, '_')) { $fragments[] = $base; continue; }
-        if (in_array($base, ['config', 'login', 'logout'], true)) { $fragments[] = $base; continue; }
+        if (in_array($base, ['config', 'login', 'logout', 'sentiment-report'], true)) { $fragments[] = $base; continue; }
         if (isset($alias[$base])) continue;                       // 别名单独归类
         $src = (string) @file_get_contents($f);
         if (!str_contains($src, 'admin_header(') && !str_contains($src, 'admin_footer(')) {

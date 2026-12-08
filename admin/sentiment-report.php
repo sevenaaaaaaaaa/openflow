@@ -3,7 +3,10 @@
  * 舆情报告页（被 sentiment.php include）
  * 需在包含前定义：$topic, $rows, $pos, $neg, $neu, $total, $sources, $topWords, $sentimentPct, $risk
  */
-if (!isset($topic)) exit;
+if (!isset($topic)) {
+    header('Location: /sentiment', true, 302);
+    exit;
+}
 
 // 防御性默认值：本文件由 sentiment.php 在分支内 include，单独静态分析看不到上游赋值
 $rows = $rows ?? [];

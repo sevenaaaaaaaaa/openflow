@@ -257,7 +257,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         } else {
             $cfg = [
                 'upstream'  => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
-                'embed_url' => trim((string)($_POST['embed_url'] ?? '/p/mflow/')),
+                'embed_url' => trim((string)($_POST['embed_url'] ?? '/svc/mflow/')),
                 'api_token' => trim((string)($_POST['api_token'] ?? '')),
             ];
             FamilyBridge::saveConfig($PID, $cfg);
@@ -268,16 +268,16 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $tab = (string)($_GET['tab'] ?? 'topics');
     $topics = json_read(mflow_topics_file());
     $health = FamilyBridge::health($PID, ['health' => '/health']);
-    $embedUrl = (string)($cfg['embed_url'] ?? '/p/mflow/');
+    $embedUrl = (string)($cfg['embed_url'] ?? '/svc/mflow/');
     ?>
     <h1>风媒 MFlow · GEO 内容工厂</h1>
     <p class="sub">接管 <code>geo_content</code> 能力槽：自动汇集零真剪藏与 inFlow 洞察为选题，多语成稿一律先入草稿箱并经 <strong>LinkTo</strong> 人工审批后发布。</p>
     <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
     <div class="flex gap-2 mb-4">
-      <a class="btn <?=$tab === 'topics' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=topics">选题与审批闸门 (<?=count($topics)?>)</a>
-      <a class="btn <?=$tab === 'workshop' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=workshop">GEO 产线车间</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/admin/plugin-page?id=<?=$PID?>&tab=config">引擎配置（<?=$health['ok'] ? '在线' : '待连接'?>）</a>
+      <a class="btn <?=$tab === 'topics' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=topics">选题与审批闸门 (<?=count($topics)?>)</a>
+      <a class="btn <?=$tab === 'workshop' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=workshop">GEO 产线车间</a>
+      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">引擎配置（<?=$health['ok'] ? '在线' : '待连接'?>）</a>
     </div>
 
     <?php if ($tab === 'workshop'): ?>
@@ -289,7 +289,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
           <?=csrf_field()?>
           <input type="hidden" name="action" value="save_config">
           <div class="field"><label>上游服务地址</label><input name="upstream" value="<?=htmlspecialchars((string)($cfg['upstream'] ?? ''))?>" placeholder="http://127.0.0.1:8088"></div>
-          <div class="field"><label>后台内嵌路径（Caddy 网关）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/p/mflow/"></div>
+          <div class="field"><label>后台内嵌路径（Caddy 网关）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/svc/mflow/"></div>
           <div class="field"><label>API Token（MFLOW_API_TOKEN）</label><input type="password" name="api_token" value="<?=htmlspecialchars((string)($cfg['api_token'] ?? ''))?>"></div>
           <button class="btn btn-primary">保存配置</button>
         </form>
@@ -310,7 +310,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <div class="card">
         <h2>待生产 / 已入稿选题队列（<?=count($topics)?>）</h2>
         <?php if (!$topics): ?>
-          <?=empty_state('暂无 GEO 选题', '开启零真网页剪藏或 inFlow 情报推送后，新素材会自动进入此处排队，也可在上方手动录入。', '前往配置 MFlow 引擎', '/admin/plugin-page?id=' . $PID . '&tab=config')?>
+          <?=empty_state('暂无 GEO 选题', '开启零真网页剪藏或 inFlow 情报推送后，新素材会自动进入此处排队，也可在上方手动录入。', '前往配置 MFlow 引擎', '/plugin-admin/' . $PID . '?tab=config')?>
         <?php else: ?>
           <table>
             <thead><tr><th>状态</th><th>选题标题</th><th>来源</th><th>语种</th><th>入队时间</th></tr></thead>

@@ -61,9 +61,9 @@
 ### 支柱 1：统一网关与无感鉴权（Gateway + ForwardAuth）
 - 用 **Caddy（首选，零配置自动 HTTPS + 原生 `forward_auth`）** 或 Nginx 替代脆弱的手工 Apache `.htaccess` + `Alias` 拼接。
 - 路由规范：
-  - `/`、`/api/*`、`/plugin/*` → OpenFlow 核心；
-  - `/p/{plugin_id}/*` → 自动反代至已启用的 `service` 型插件；
-  - 网关对 `/p/{plugin_id}/*` 先调 OpenFlow `/api/internal/auth-check`（ForwardAuth），校验通过后自动透传标准头：
+  - `/`、`/api/*`、`/plugin-admin/*` → OpenFlow 核心；
+  - `/svc/{plugin_id}/*` → 自动反代至已启用的 `service` 型插件（与 ProDeck 项目空间 `/p/{slug}` 彻底隔离）；
+  - 网关对 `/svc/{plugin_id}/*` 先调 OpenFlow `/api/internal-auth.php`（ForwardAuth），校验通过后自动透传标准头：
     `X-OpenFlow-User-Id`、`X-OpenFlow-User-Email`、`X-OpenFlow-Role`、`X-OpenFlow-Tenant`、`X-OpenFlow-Permissions`、`X-OpenFlow-Signature`。
 - **生态价值**：任何外部开发者写 FastAPI / Express / Go / Rust 插件，**零行登录代码**即刻融入 OpenFlow 账号与多租户体系；独立部署时只需关掉 ForwardAuth 模式即可切回自带登录！
 
@@ -83,9 +83,9 @@
     "group": "页面与落地页",
     "label": "魔块落地页工场",
     "subs": [
-      { "id": "editor", "label": "可视化编辑器", "ui": "embedded", "path": "/p/websflow/editor" },
-      { "id": "templates", "label": "场景模板", "ui": "embedded", "path": "/p/websflow/templates" },
-      { "id": "analytics", "label": "投放数据", "ui": "schema", "endpoint": "/p/websflow/api/openflow/stats" }
+      { "id": "editor", "label": "可视化编辑器", "ui": "embedded", "path": "/svc/websflow/editor" },
+      { "id": "templates", "label": "场景模板", "ui": "embedded", "path": "/svc/websflow/templates" },
+      { "id": "analytics", "label": "投放数据", "ui": "schema", "endpoint": "/svc/websflow/api/openflow/stats" }
     ]
   },
   "service": {
@@ -101,7 +101,7 @@
   },
   "mcp": {
     "transport": "http",
-    "endpoint": "/p/websflow/mcp"
+    "endpoint": "/svc/websflow/mcp"
   },
   "ai_gateway": { "use_platform_proxy": true },
   "permissions": ["menu", "page", "api", "events.pub", "events.sub", "mcp", "ai.proxy", "slot"]

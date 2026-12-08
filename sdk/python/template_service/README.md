@@ -17,5 +17,5 @@ curl -s http://127.0.0.1:8710/api/health
 ## 挂载到 OpenFlow
 
 1. 把 `openflow-plugin.json` 复制到 `plugins/hello-python-service/openflow-plugin.json`（无需写 PHP 代码即可按 `mount` 自动挂载到后台侧栏）。
-2. 在 `deploy/Caddyfile.platform` 添加一段 `handle_path /p/hello-python-service/*` 指向 `127.0.0.1:8710` 并开启 `forward_auth`。
+2. 在 `deploy/Caddyfile.platform` 添加一段 `handle_path /svc/hello-python-service/*` 指向 `127.0.0.1:8710` 并开启 `forward_auth`。
 3. 在 OpenFlow 后台「能力与生态中心」（`/xmp/plugins`）启用该插件。

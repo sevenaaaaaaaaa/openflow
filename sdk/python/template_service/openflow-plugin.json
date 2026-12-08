@@ -17,7 +17,7 @@
     "badge": "Service",
     "sort": 80,
     "subs": [
-      { "id": "console", "label": "插件控制台", "ui": "embedded", "path": "/p/hello-python-service/" }
+      { "id": "console", "label": "插件控制台", "ui": "embedded", "path": "/svc/hello-python-service/" }
     ]
   },
   "service": {

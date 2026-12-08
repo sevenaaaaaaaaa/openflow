@@ -3,8 +3,8 @@
 #
 # 作用：
 #   1. 消灭手工拼接 Apache .htaccess Alias 的多会话冲突（解 B5）
-#   2. 所有 /p/{plugin_id}/* 插件路径自动经 OpenFlow ForwardAuth 统一鉴权，
-#      将签名身份头 X-OpenFlow-* 透传给下游 Python/Node/Go/Rust/PHP 服务（解 B1/B4）
+#   2. 所有 /svc/{plugin_id}/* 插件路径自动经 OpenFlow ForwardAuth 统一鉴权，
+#      避开 ProDeck 前台项目门户 /p/{slug}，并将签名身份头 X-OpenFlow-* 透传给下游服务（解 B1/B4）
 #   3. 插件未开启时由 /api/internal-auth.php 直接返回 403 拦截
 #
 # 使用方式：
@@ -16,7 +16,7 @@
     encode zstd gzip
 
     # ── 1. WebsFlow 落地页工场（Node 22 Service 插件）──
-    handle_path /p/websflow/* {
+    handle_path /svc/websflow/* {
         forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
             uri /api/internal-auth.php?require=admin&plugin=websflow-builder
             copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
@@ -25,7 +25,7 @@
     }
 
     # ── 2. UserLoop 全域 CDP & AI MA（Python FastAPI Service 插件）──
-    handle_path /p/userloop/* {
+    handle_path /svc/userloop/* {
         forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
             uri /api/internal-auth.php?require=admin&plugin=userloop-engine
             copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
@@ -34,7 +34,7 @@
     }
 
     # ── 3. inFlow 外部情报站（Python FastAPI Service 插件）──
-    handle_path /p/inflow/* {
+    handle_path /svc/inflow/* {
         forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
             uri /api/internal-auth.php?require=admin&plugin=insight-flow
             copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
@@ -43,7 +43,7 @@
     }
 
     # ── 4. MFlow GEO 内容工厂（Python Service 插件）──
-    handle_path /p/mflow/* {
+    handle_path /svc/mflow/* {
         forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
             uri /api/internal-auth.php?require=admin&plugin=mflow-geo
             copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature
@@ -52,7 +52,7 @@
     }
 
     # ── 5. ConFlow 视频内容引擎（Python Service 插件）──
-    handle_path /p/conflow/* {
+    handle_path /svc/conflow/* {
         forward_auth {$OPENFLOW_CORE_UPSTREAM:openflow:80} {
             uri /api/internal-auth.php?require=admin&plugin=conflow-bridge
             copy_headers X-OpenFlow-Actor-Type X-OpenFlow-Actor-Id X-OpenFlow-User-Email X-OpenFlow-Role X-OpenFlow-Tenant X-OpenFlow-Permissions X-OpenFlow-Timestamp X-OpenFlow-Signature

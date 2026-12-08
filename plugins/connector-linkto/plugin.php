@@ -237,7 +237,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="card">
       <h2>2. 最近通知与发布确认队列（<?=count($items)?>）</h2>
       <?php if (!$items): ?>
-      <?=empty_state('暂无待处理通知', '新草稿入库、订单成交或点击上方测试按钮后，通知与预览链接会出现在这里。', '发一条测试通知', '/plugin/connector-linkto')?>
+      <?=empty_state('暂无待处理通知', '新草稿入库、订单成交或点击上方测试按钮后，通知与预览链接会出现在这里。', '发一条测试通知', '/plugin-admin/connector-linkto')?>
       <?php else: ?>
       <table>
         <thead><tr><th>类型</th><th>标题与摘要</th><th>状态</th><th>时间</th></tr></thead>

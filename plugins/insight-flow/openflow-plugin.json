@@ -17,7 +17,7 @@
     "subs": [
       { "id": "feed", "label": "外部情报与主线", "ui": "native" },
       { "id": "verify", "label": "14 天验证回流", "ui": "native" },
-      { "id": "console", "label": "情报控制台", "ui": "embedded", "path": "/p/inflow/console" },
+      { "id": "console", "label": "情报控制台", "ui": "embedded", "path": "/svc/inflow/console" },
       { "id": "config", "label": "通道配置", "ui": "native" }
     ]
   },

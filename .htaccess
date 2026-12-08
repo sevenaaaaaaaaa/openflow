@@ -237,10 +237,10 @@ RewriteRule ^events/(.+)$ event.php?slug=$1 [L,QSA,B]
 RewriteRule ^lp/(.+)$ landing.php?slug=$1 [L,QSA,B]
 RewriteRule ^b/(.+)$ front-builder.php?slug=$1 [L,QSA,B]
 
-# 外部临时协作：/c/{token} 第一次打开就把 token 换成会话再跳到 /c/，
-# 这样 token 不会留在浏览器历史与 referrer 里
+# 外部临时协作：/c/{token}（token 固定为 clb_{hex}.{hex}）第一次打开就把 token 换成会话再跳到 /c/，
+# 这样 token 不会留在浏览器历史与 referrer 里，且不吞掉 /c/{type}[/{slug}] 的 CPT 前台路由
 RewriteRule ^c/?$ collab.php [L,QSA]
-RewriteRule ^c/(.+)$ collab.php?t=$1 [L,QSA,B]
+RewriteRule ^c/(clb_[a-f0-9]+\.[a-f0-9]+)/?$ collab.php?t=$1 [L,QSA]
 
 # 功能页
 RewriteRule ^search$ search.php [L,QSA]

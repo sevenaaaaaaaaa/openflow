@@ -201,7 +201,7 @@ PluginSystem::register_schedule('insight-flow.daily-digest', 'daily', function (
     $high = count(array_filter($recent, fn($i) => in_array(strtolower((string)$i['severity']), ['high', 'critical'], true)));
     $titles = array_slice(array_map(fn($i) => (string)($i['title'] ?: $i['insight_id']), $recent), 0, 3);
     notify('system', 'Insight Flow 每日洞察：' . count($recent) . ' 条' . ($high ? "（高优 {$high}）" : ''),
-           implode('；', $titles), '/plugin/insight-flow');
+           implode('；', $titles), '/plugin-admin/insight-flow');
 });
 
 // ── Platform v3：挂载洞察区菜单、接管 intelligence 能力槽、注册 MCP 与原生后台页 ──
@@ -263,7 +263,7 @@ PluginSystem::register_admin_page('insight-flow', function () use ($p): void {
             $p->set('if_secret', trim((string)($_POST['if_secret'] ?? '')));
             $p->set('if_api_key', trim((string)($_POST['if_api_key'] ?? '')));
             $p->set('workspace_id', trim((string)($_POST['workspace_id'] ?? 'default')) ?: 'default');
-            $p->set('embed_url', trim((string)($_POST['embed_url'] ?? '/p/inflow/console')));
+            $p->set('embed_url', trim((string)($_POST['embed_url'] ?? '/svc/inflow/console')));
             $msg = 'inFlow 情报通道配置已保存。';
         } elseif ($act === 'promote' && !empty($_POST['insight_id'])) {
             insight_flow_promote_action((string)$_POST['insight_id'], (string)($_POST['title'] ?? ''), (string)($_POST['recommended_action'] ?? ''), (string)($_POST['severity'] ?? 'high'));
@@ -295,15 +295,15 @@ PluginSystem::register_admin_page('insight-flow', function () use ($p): void {
     $sub = in_array((string)($_GET['sub'] ?? 'feed'), ['feed', 'verify', 'console', 'config'], true) ? (string)($_GET['sub'] ?? 'feed') : 'feed';
     $insights = insight_store_list([], 30);
     $verifs   = json_read(insight_flow_verifications_file());
-    $embedUrl = (string)$p->get('embed_url', '/p/inflow/console');
+    $embedUrl = (string)$p->get('embed_url', '/svc/inflow/console');
     ?>
     <h1>洞澜 inFlow · 外部情报与 14 天验证</h1>
     <p class="sub">每条外部洞察强制携带推荐动作，一键推入今日主线与 MFlow 选题，并在 14 天窗口期回传真实效果。</p>
     <nav class="of-ctabs">
-      <a class="of-ctab <?=$sub === 'feed' ? 'on' : ''?>" href="/plugin/insight-flow?sub=feed">外部情报 (<?=count($insights)?>)</a>
-      <a class="of-ctab <?=$sub === 'verify' ? 'on' : ''?>" href="/plugin/insight-flow?sub=verify">14 天验证队列 (<?=count($verifs)?>)</a>
-      <a class="of-ctab <?=$sub === 'console' ? 'on' : ''?>" href="/plugin/insight-flow?sub=console">inFlow 控制台</a>
-      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin/insight-flow?sub=config">通道配置</a>
+      <a class="of-ctab <?=$sub === 'feed' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=feed">外部情报 (<?=count($insights)?>)</a>
+      <a class="of-ctab <?=$sub === 'verify' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=verify">14 天验证队列 (<?=count($verifs)?>)</a>
+      <a class="of-ctab <?=$sub === 'console' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=console">inFlow 控制台</a>
+      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=config">通道配置</a>
     </nav>
     <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
 
@@ -311,7 +311,7 @@ PluginSystem::register_admin_page('insight-flow', function () use ($p): void {
       <div class="card">
         <h2>最新外部情报洞察</h2>
         <?php if (!$insights): ?>
-        <?=empty_state('暂无缓存的外部洞察', '在「通道配置」填入 inFlow 地址与 Secret 后，外部趋势、竞品与舆情洞察会自动汇入这里。', '前往通道配置', '/plugin/insight-flow?sub=config')?>
+        <?=empty_state('暂无缓存的外部洞察', '在「通道配置」填入 inFlow 地址与 Secret 后，外部趋势、竞品与舆情洞察会自动汇入这里。', '前往通道配置', '/plugin-admin/insight-flow?sub=config')?>
         <?php else: ?>
         <table>
           <thead><tr><th>级别</th><th>洞察标题</th><th>推荐动作</th><th>操作</th></tr></thead>
@@ -342,7 +342,7 @@ PluginSystem::register_admin_page('insight-flow', function () use ($p): void {
       <div class="card">
         <h2>14 天效果验证队列</h2>
         <?php if (!$verifs): ?>
-        <?=empty_state('暂无待验证动作', '从「外部情报」里把高优洞察推入主线后，系统会自动创建 14 天验证窗口。', '查看外部情报', '/plugin/insight-flow?sub=feed')?>
+        <?=empty_state('暂无待验证动作', '从「外部情报」里把高优洞察推入主线后，系统会自动创建 14 天验证窗口。', '查看外部情报', '/plugin-admin/insight-flow?sub=feed')?>
         <?php else: ?>
         <table>
           <thead><tr><th>洞察动作</th><th>到期日</th><th>状态</th><th>回传验证</th></tr></thead>

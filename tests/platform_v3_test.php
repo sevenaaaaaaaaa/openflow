@@ -85,7 +85,7 @@ file_put_contents($mockPlugins . '/mock-websflow/openflow-plugin.json', json_enc
         'group' => '页面与落地页',
         'label' => '魔块工场',
         'subs'  => [
-            ['id' => 'editor', 'label' => '编辑器', 'ui' => 'embedded', 'path' => '/p/websflow/editor'],
+            ['id' => 'editor', 'label' => '编辑器', 'ui' => 'embedded', 'path' => '/svc/websflow/editor'],
         ],
     ],
     'service'            => ['health' => '/api/health', 'default_upstream' => 'http://127.0.0.1:3001'],

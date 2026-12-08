@@ -1,6 +1,6 @@
 <?php
 /**
- * 插件设置页宿主 — /plugin/{插件ID}
+ * 插件设置页宿主 — /plugin-admin/{插件ID}
  *
  * 插件用 PluginSystem::register_admin_page() 注册渲染回调，
  * 这里提供后台外壳（登录保护 + 侧栏 + 标题），回调只管内容。
@@ -8,7 +8,7 @@
 require_once __DIR__ . '/config.php';
 require_login();
 
-$pluginId = preg_replace('/[^a-z0-9_-]/i', '', (string)($_GET['plugin'] ?? ''));
+$pluginId = preg_replace('/[^a-z0-9_-]/i', '', (string)($_GET['plugin'] ?? $_GET['id'] ?? ''));
 PluginSystem::load_plugins();
 $plugins = PluginSystem::get_plugins();
 $meta = $plugins[$pluginId] ?? null;

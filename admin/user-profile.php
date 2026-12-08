@@ -2,8 +2,23 @@
 require_once __DIR__ . '/config.php';
 require_login();
 
-$userId = $_GET['id'] ?? $_COOKIE['member_id'] ?? $_SESSION['member_id'] ?? '';
-if (!$userId) { header('Location: /login'); exit; }
+$userId = trim((string)($_GET['id'] ?? $_COOKIE['member_id'] ?? $_SESSION['member_id'] ?? ''));
+if ($userId === '') {
+    admin_header('用户主页');
+    ?>
+    <div class="admin-layout">
+      <?php admin_sidebar('cdp'); ?>
+      <div class="main">
+        <h1>用户主页</h1>
+        <div class="card">
+          <?=empty_state('请先选择要查看的用户', '从 CDP 客户档案或会员列表中点选任意用户，即可查看其关注、粉丝与收藏详情。', '前往客户档案', '/cdp?tab=profiles')?>
+        </div>
+      </div>
+    </div>
+    <?php
+    admin_footer();
+    exit;
+}
 
 $followingCount = FollowSystem::followingCount($userId);
 $followersCount = FollowSystem::followersCount($userId);

@@ -15,7 +15,7 @@
     "badge": "Flow",
     "sort": 25,
     "subs": [
-      { "id": "studio", "label": "落地页工场", "ui": "embedded", "path": "/p/websflow/" },
+      { "id": "studio", "label": "落地页工场", "ui": "embedded", "path": "/svc/websflow/" },
       { "id": "synced", "label": "已同步页面", "ui": "native" },
       { "id": "config", "label": "服务配置", "ui": "native" }
     ]

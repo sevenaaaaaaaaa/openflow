@@ -155,7 +155,7 @@ check('单文件 HTML 落盘成功', is_file($tmp . '/plugins/websflow-builder/h
 check('WebsFlow 已注册 MCP 工具 websflow_list_pages', isset($mcpTools['websflow_list_pages']));
 $wfList = call_user_func($mcpTools['websflow_list_pages']['cb'], []);
 check('MCP websflow_list_pages 返回已同步页面', count($wfList['pages'] ?? []) === 1 && ($wfList['pages'][0]['slug'] ?? '') === 'summer-launch');
-$embedHtml = FamilyBridge::renderEmbeddedHost('websflow-builder', '/p/websflow/', ['title' => 'WebsFlow']);
+$embedHtml = FamilyBridge::renderEmbeddedHost('websflow-builder', '/svc/websflow/', ['title' => 'WebsFlow']);
 check('微前端宿主容器含 openflow-bridge.js 与 iframe', str_contains($embedHtml, 'openflow-bridge.js') && str_contains($embedHtml, 'of-frame-websflow-builder'));
 
 // ── 5. Litmus 快速关联（配对码 + PAT）──

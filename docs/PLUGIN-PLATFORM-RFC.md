@@ -21,7 +21,7 @@
 OpenFlow Platform v3 把「PHP 单体插件」升级为**语言无关、进程可隔离、默认 fail-closed** 的开放插件平台：
 
 1. **三种运行时按隔离等级分层**：
-   - **`service`（第三方插件默认首选）**：独立 HTTP/容器服务（Python / TypeScript / Go / Rust / 任意语言），通过 Caddy/Nginx 网关挂载到 `/p/{plugin_id}/*`，物理上接触不到 OpenFlow 宿主的 `data/`、`users.json` 或 PHP 进程内存。
+   - **`service`（第三方插件默认首选）**：独立 HTTP/容器服务（Python / TypeScript / Go / Rust / 任意语言），通过 Caddy/Nginx 网关挂载到 `/svc/{plugin_id}/*`（与 ProDeck 项目空间 `/p/{slug}` 完全解耦），物理上接触不到 OpenFlow 宿主的 `data/`、`users.json` 或 PHP 进程内存。
    - **`client`（桌面应用 / 浏览器扩展连接器）**：通过 60 秒一次性配对码兑换带最小 `scopes` 的持久 PAT Token（`ofc_*`），严格受限于声明的 API 端点。
    - **`php-inproc`（同进程 PHP 模块）**：仅限官方或经过代码审查签名的模块，强制 `declare(strict_types=1)` 与命名空间隔离（`OpenFlow\Plugins\{StudlyId}\*`），无沙箱隔离风险对外部贡献者默认不开放直装。
 2. **禁用即清零（Zero-Residue Contract）**：插件关闭后，其 TIPS 菜单、后台设置页、API 路由、前台插槽、事件订阅、能力槽接管、MCP 工具全部停止生效；已接管的能力槽自动无缝回退到 OpenFlow 原生默认实现（`priority=10`）。
@@ -69,7 +69,7 @@ php bin/of plugin validate plugins/my-plugin
 
 ## 3. 统一网关与 ForwardAuth 鉴权协议
 
-对于 `runtime: "service"` 插件，Caddy（见 `deploy/Caddyfile.platform`）或 Nginx 在反代 `/p/{plugin_id}/*` 之前，先内部请求 OpenFlow 的：
+对于 `runtime: "service"` 插件，Caddy（见 `deploy/Caddyfile.platform`）或 Nginx 在反代 `/svc/{plugin_id}/*` 之前，先内部请求 OpenFlow 的：
 
 ```http
 GET /api/internal-auth.php?require=admin&plugin={plugin_id}

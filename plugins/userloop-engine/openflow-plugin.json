@@ -22,7 +22,7 @@
     "subscribes": ["commerce.order.paid", "landing.form.submitted"]
   },
   "service": {
-    "proxy_prefix": "/p/userloop",
+    "proxy_prefix": "/svc/userloop",
     "default_upstream": "http://127.0.0.1:8600",
     "health": "/health",
     "auth_mode": "forward_auth"

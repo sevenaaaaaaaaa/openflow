@@ -179,7 +179,7 @@ admin_header('能力与插件中心');
             <td style="white-space:nowrap">
               <a href="?toggle=<?=urlencode($pid)?>&csrf_token=<?=urlencode(csrf_token())?>" class="btn <?=$isOn ? 'btn-ghost' : 'btn-primary'?> btn-sm"><?=$isOn ? '关闭' : '开启'?></a>
               <?php if ($isOn): ?>
-              <a href="/plugin/<?=urlencode($pid)?>" class="btn btn-ghost btn-sm">配置</a>
+              <a href="/plugin-admin/<?=urlencode($pid)?>" class="btn btn-ghost btn-sm">配置</a>
               <?php endif; ?>
               <?php $backs = PluginSystem::plugin_backups($pid); if ($backs): ?>
               <a href="?rollback=<?=urlencode($pid)?>&csrf_token=<?=urlencode(csrf_token())?>" class="btn btn-ghost btn-sm" data-confirm="回滚到上一个备份版本？">回滚 (<?=count($backs)?>)</a>

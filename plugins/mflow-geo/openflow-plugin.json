@@ -22,7 +22,7 @@
     "subscribes": ["clip.captured", "insight.high_priority"]
   },
   "service": {
-    "proxy_prefix": "/p/mflow",
+    "proxy_prefix": "/svc/mflow",
     "default_upstream": "http://127.0.0.1:8088",
     "health": "/health",
     "auth_mode": "forward_auth"

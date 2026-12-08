@@ -116,7 +116,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="card">
       <h2>2. 已关联的鹿蕊设备（<?=count($tokens)?>）</h2>
       <?php if (!$tokens): ?>
-      <?=empty_state('尚未关联任何鹿蕊客户端', '点击上方「生成 60 秒配对码」，在鹿蕊客户端中一键关联当前 OpenFlow 后台。', '生成配对码', '/plugin/connector-litmus')?>
+      <?=empty_state('尚未关联任何鹿蕊客户端', '点击上方「生成 60 秒配对码」，在鹿蕊客户端中一键关联当前 OpenFlow 后台。', '生成配对码', '/plugin-admin/connector-litmus')?>
       <?php else: ?>
       <table>
         <thead><tr><th>设备名称</th><th>关联账号</th><th>权限范围</th><th>绑定时间</th><th>操作</th></tr></thead>
