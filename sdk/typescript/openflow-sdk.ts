@@ -278,4 +278,67 @@ export class OpenFlowClient {
   redeemPairingCode(pluginId: string, code: string, device = 'TypeScript Client') {
     return this.request('POST', `/api/plugin/${encodeURIComponent(pluginId)}/pair/redeem`, { code, device });
   }
+
+  /**
+   * Call OpenFlow's unified OpenAI-compatible AI Gateway (`/api/ai-proxy.php`).
+   */
+  async aiChat(
+    pluginId: string,
+    messages: Array<{ role: string; content: string }>,
+    opts?: { model?: string; temperature?: number; maxTokens?: number; jsonMode?: boolean; timeoutMs?: number },
+  ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null; raw: string; error?: string }> {
+    const body: Record<string, unknown> = { messages };
+    if (opts?.model) body.model = opts.model;
+    if (opts?.temperature !== undefined) body.temperature = opts.temperature;
+    if (opts?.maxTokens !== undefined) body.max_tokens = opts.maxTokens;
+    if (opts?.jsonMode) body.response_format = { type: 'json_object' };
+    const url = `${this.baseUrl}/api/ai-proxy.php`;
+    const rawBody = JSON.stringify(body);
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-OpenFlow-Plugin-Id': pluginId,
+      'X-OpenFlow-Tenant': this.tenant,
+    };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? 60_000);
+    try {
+      const resp = await fetch(url, { method: 'POST', headers, body: rawBody, signal: controller.signal });
+      const raw = await resp.text();
+      let data: Record<string, unknown> | null = null;
+      try { data = JSON.parse(raw) as Record<string, unknown>; } catch { data = null; }
+      return { ok: resp.ok, status: resp.status, data, raw, error: resp.ok ? undefined : `HTTP ${resp.status}` };
+    } catch (err) {
+      return { ok: false, status: 0, data: null, raw: '', error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+/**
+ * Resolve OpenFlow AI Proxy endpoint & headers from environment variables.
+ * Returns null when neither OPENFLOW_AI_PROXY_URL nor OPENFLOW_BASE_URL is configured.
+ */
+export function resolveAiProxyConfig(
+  pluginId: string,
+  env: Record<string, string | undefined> = process.env,
+): { url: string; token: string; tenant: string; headers: Record<string, string> } | null {
+  const explicit = (env.OPENFLOW_AI_PROXY_URL ?? '').trim();
+  const base = (env.OPENFLOW_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const url = explicit || (base ? `${base}/api/ai-proxy.php` : '');
+  const token = (env.OPENFLOW_AI_PROXY_TOKEN ?? env.OPENFLOW_BRIDGE_SECRET ?? env.OF_BRIDGE_SECRET ?? '').trim();
+  if (!url || !token) return null;
+  const tenant = (env.OPENFLOW_TENANT ?? 'default').trim() || 'default';
+  return {
+    url,
+    token,
+    tenant,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-OpenFlow-Plugin-Id': pluginId,
+      'X-OpenFlow-Tenant': tenant,
+    },
+  };
 }

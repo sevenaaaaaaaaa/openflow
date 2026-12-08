@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -243,6 +244,94 @@ class OpenFlowClient:
     def redeem_pairing_code(self, plugin_id: str, code: str, device: str = "Python Client") -> dict[str, Any]:
         """Exchange a 60-second client pairing code (`ofp_*`) for a persistent PAT (`ofc_*`)."""
         return self.request("POST", f"/api/plugin/{plugin_id}/pair/redeem", {"code": code, "device": device})
+
+    def ai_chat(
+        self,
+        plugin_id: str,
+        messages: list[dict[str, Any]],
+        *,
+        model: str = "",
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
+    ) -> dict[str, Any]:
+        """Call OpenFlow's unified OpenAI-compatible AI Gateway (`/api/ai-proxy.php`)."""
+        url = f"{self.base_url}/api/ai-proxy.php"
+        payload: dict[str, Any] = {"messages": messages}
+        if model:
+            payload["model"] = model
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers: dict[str, str] = {
+            "Accept": "application/json",
+            "Content-Type": "application/json; charset=utf-8",
+            "X-OpenFlow-Plugin-Id": plugin_id,
+            "X-OpenFlow-Tenant": self.tenant,
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        req = urllib.request.Request(url, data=raw, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return {"ok": 200 <= resp.status < 300, "status": resp.status, "data": _safe_json(body), "raw": body}
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            return {"ok": False, "status": exc.code, "data": _safe_json(body), "raw": body, "error": f"HTTP {exc.code}"}
+        except urllib.error.URLError as exc:
+            return {"ok": False, "status": 0, "data": None, "raw": "", "error": str(exc.reason)}
+
+
+def verify_forward_auth_from_env(
+    headers: Mapping[str, str],
+    env: Mapping[str, str] | None = None,
+    *,
+    skew: int = 300,
+    now: int | None = None,
+) -> OpenFlowActor | None:
+    """Verify OpenFlow ForwardAuth headers using `OPENFLOW_BRIDGE_SECRET` / `OF_BRIDGE_SECRET`."""
+    src = os.environ if env is None else env
+    secret = (src.get("OPENFLOW_BRIDGE_SECRET") or src.get("OF_BRIDGE_SECRET") or "").strip()
+    if not secret:
+        return None
+    return verify_actor_headers(headers, secret, skew=skew, now=now)
+
+
+def resolve_ai_proxy_config(
+    plugin_id: str,
+    env: Mapping[str, str] | None = None,
+    *,
+    tenant: str = "",
+) -> dict[str, Any] | None:
+    """Resolve OpenFlow AI Proxy URL & headers from env (`OPENFLOW_AI_PROXY_URL` or `OPENFLOW_BASE_URL`)."""
+    src = os.environ if env is None else env
+    explicit = (src.get("OPENFLOW_AI_PROXY_URL") or "").strip()
+    base = (src.get("OPENFLOW_BASE_URL") or "").strip().rstrip("/")
+    url = explicit or (f"{base}/api/ai-proxy.php" if base else "")
+    token = (
+        src.get("OPENFLOW_AI_PROXY_TOKEN")
+        or src.get("OPENFLOW_BRIDGE_SECRET")
+        or src.get("OF_BRIDGE_SECRET")
+        or ""
+    ).strip()
+    if not url or not token:
+        return None
+    eff_tenant = (tenant or src.get("OPENFLOW_TENANT") or "default").strip() or "default"
+    return {
+        "url": url,
+        "token": token,
+        "tenant": eff_tenant,
+        "headers": {
+            "Authorization": f"Bearer {token}",
+            "X-OpenFlow-Plugin-Id": plugin_id,
+            "X-OpenFlow-Tenant": eff_tenant,
+        },
+    }
 
 
 def _safe_json(text: str) -> Any:
