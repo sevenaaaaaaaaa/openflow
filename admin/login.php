@@ -6,13 +6,24 @@ if ($redirect === '' && !empty($_SESSION['pending_2fa']['redirect'])) {
     $redirect = of_safe_redirect((string)$_SESSION['pending_2fa']['redirect']);
 }
 
+$defaultHome = static function (): string {
+    $role = (string)($_SESSION['admin_role'] ?? '');
+    if ($role !== '' && $role !== 'admin') {
+        $perms = role_perms()[$role] ?? [];
+        if (in_array('prodeck', $perms, true) && array_diff($perms, ['prodeck', 'security']) === []) {
+            return '/p';
+        }
+    }
+    $ob = json_read(DATA_DIR . '/onboarding.json');
+    return empty($ob['completed']) ? '/onboarding' : '/workspace';
+};
+
 if (is_logged_in()) {
     if ($redirect !== '') {
         header("Location: " . $redirect);
         exit;
     }
-    $ob = json_read(DATA_DIR . '/onboarding.json');
-    header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
+    header("Location: " . $defaultHome());
     exit;
 }
 
@@ -43,7 +54,7 @@ if ($now - $ipAttempts['last'] > 900) {
 }
 
 // 完成登录的公共收尾
-$finishLogin = function (array $users, string $username, string $targetRedirect = '') use (&$rateData, $ip, $rateFile) {
+$finishLogin = function (array $users, string $username, string $targetRedirect = '') use (&$rateData, $ip, $rateFile, $defaultHome) {
     unset($rateData[$ip]);
     json_write($rateFile, $rateData);
     session_regenerate_id(true);
@@ -60,8 +71,7 @@ $finishLogin = function (array $users, string $username, string $targetRedirect 
         header("Location: " . $safe);
         exit;
     }
-    $ob = json_read(DATA_DIR . '/onboarding.json');
-    header("Location: " . (empty($ob['completed']) ? "/onboarding" : "/workspace"));
+    header("Location: " . $defaultHome());
     exit;
 };
 
@@ -187,7 +197,7 @@ admin_header('登录');
   <div class="login-box">
     <div style="display:flex;justify-content:center;margin-bottom:6px"><img src="/favicon.svg" alt="OpenFlow" width="56" height="56" style="border-radius:14px"></div>
     <h1>OpenFlow</h1>
-    <p class="sub"><?= $redirect !== '' && (str_starts_with($redirect, '/p/') || str_starts_with($redirect, '/r/') || str_starts_with($redirect, '/prodeck')) ? 'ProDeck 项目访问登录' : '管理后台登录' ?></p>
+    <p class="sub"><?= $redirect !== '' && ($redirect === '/p' || str_starts_with($redirect, '/p/') || str_starts_with($redirect, '/p?') || str_starts_with($redirect, '/r/') || str_starts_with($redirect, '/prodeck')) ? 'ProDeck 项目访问登录' : '管理后台登录' ?></p>
     <?php if ($redirect !== ''): ?>
     <div class="msg" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:12.5px;line-height:1.5;word-break:break-all">
       登录后将自动返回：<code><?=htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8')?></code>

@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ProDeck.php';
 require_login();
-require_perm('settings');
+require_perm('prodeck');
 
 $msg = '';
 $err = '';
@@ -109,11 +109,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($t !== '') $msg = '分享链接：' . rtrim(SITE_URL, '/') . '/p/' . $postSlug . '?t=' . $t;
             else $err = '生成失败';
         } elseif ($act === 'delete') {
-            if (rh_delete_project($postSlug)) {
+            if (($_SESSION['admin_role'] ?? '') !== 'admin') {
+                $err = '仅超级管理员可删除项目';
+            } elseif (rh_delete_project($postSlug)) {
                 header('Location: /prodeck?msg=deleted');
                 exit;
+            } else {
+                $err = '删除失败';
             }
-            $err = '删除失败';
         }
     } catch (Throwable $e) {
         $err = $e->getMessage();
@@ -159,6 +162,7 @@ admin_header($detail ? ('ProDeck · ' . (string)$detail['name']) : 'ProDeck 项�
     </p>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn-sm" href="/p" target="_blank" rel="noopener">前台项目目录 /p ↗</a>
     <?php if ($detail): ?>
       <a class="btn btn-primary btn-sm" href="<?= htmlspecialchars(rtrim(SITE_URL, '/')) ?>/p/<?= htmlspecialchars((string)$detail['slug']) ?>" target="_blank" rel="noopener">打开协作空间 ↗</a>
       <a class="btn btn-sm" href="/prodeck">← 返回全部项目</a>

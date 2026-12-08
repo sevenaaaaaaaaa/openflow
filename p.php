@@ -16,13 +16,14 @@ require_once $root . '/lib/ProDeck.php';
 
 $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
 $path = (string)parse_url($uri, PHP_URL_PATH);
-$prefix = str_starts_with($path, '/r/') ? '/r/' : '/p/';
-$rest = preg_replace('~^/[pr]/~', '', $path);
+$prefix = str_starts_with($path, '/r/') || $path === '/r' ? '/r/' : '/p/';
+$rest = preg_replace('~^/[pr](?:/|$)~', '', $path);
 $rest = trim((string)$rest, '/');
 
+// /p（或 /p/）：独立前台 ProDeck 项目工作空间目录页
 if ($rest === '') {
-    http_response_code(404);
-    exit('Not found');
+    require $root . '/includes/prodeck-portal.php';
+    exit;
 }
 
 $segments = array_map('rawurldecode', explode('/', $rest));
@@ -58,15 +59,15 @@ $buildLoginUrl = static function (bool $stripInvalidToken = false) use ($uri, $p
 $versionRow = rh_active_version((int)$project['id']);
 $explicitVer = 0;
 if ($segments && preg_match('/^v(\d+)$/', $segments[0], $m)) {
-    if (empty($_SESSION['admin_login'])) {
+    if (!pd_can_manage()) {
         $sendNoCache();
         $isExplicitRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && count($segments) > 1);
-        if (!$isExplicitRaw && $wantsHtml) {
+        if (!is_logged_in() && !$isExplicitRaw && $wantsHtml) {
             header('Location: ' . $buildLoginUrl(false), true, 302);
             exit;
         }
         http_response_code(403);
-        exit('指定版本需要登录');
+        exit('指定版本需要 ProDeck 管理权限');
     }
     $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [(int)$project['id'], (int)$m[1]]);
     if (!$vr) { http_response_code(404); exit('版本不存在'); }
@@ -163,7 +164,10 @@ if (!$isRaw) {
     $rawUrl = $prefix . rawurlencode($slug) . '/' . $verSeg . $entryEncoded . '?' . implode('&', $qsParts);
 
     $rank = pd_role_rank($actorCtx['role']);
-    $versions = $rank >= 4 ? rh_versions($pid) : [];
+    $canManage = pd_can_manage();
+    $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
+    $versions = ($rank >= 4 || $canManage) ? rh_versions($pid) : [];
+    $manageUrl = '/p?manage=' . rawurlencode($slug);
     $collabsSafe = array_map(static function (array $c) use ($rank): array {
         $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
         if ($rank >= 4) $row['identity'] = (string)$c['identity'];
@@ -288,13 +292,18 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 <body>
 <header class="pd-bar">
   <div class="pd-bar-l">
+    <?php if ($isAuthed): ?>
+    <a class="pd-brand" href="/p" style="text-decoration:none" title="返回 ProDeck 项目目录">ProDeck</a>
+    <a class="pd-btn sm" href="/p" title="返回全部项目">← 目录</a>
+    <?php else: ?>
     <span class="pd-brand">ProDeck</span>
+    <?php endif; ?>
     <span class="pd-name" title="<?= $title ?>"><?= $title ?></span>
     <span class="pd-badge"><?= htmlspecialchars($kind) ?> · v<?= $verNum ?></span>
     <span class="pd-live" id="pdLiveNote" hidden></span>
   </div>
   <div class="pd-bar-r">
-    <?php if ($rank >= 4 && count($versions) > 1): ?>
+    <?php if (($rank >= 4 || $canManage) && count($versions) > 1): ?>
     <select class="pd-btn sm" onchange="if(this.value)location.href=this.value" aria-label="切换版本">
       <?php foreach ($versions as $v):
         $vUrl = $prefix . rawurlencode($slug) . '/v' . (int)$v['version'] . ($token !== '' ? '?t=' . rawurlencode($token) : '');
@@ -312,8 +321,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <?php if ($kind !== 'dynamic'): ?>
     <a class="pd-btn" href="<?= htmlspecialchars($rawUrl) ?>" target="_blank" rel="noopener">⛶ 纯净全屏</a>
     <?php endif; ?>
-    <?php if ($rank >= 4): ?>
-    <a class="pd-btn" href="/prodeck?slug=<?= rawurlencode($slug) ?>">⚙ 管理</a>
+    <?php if ($rank >= 4 || $canManage): ?>
+    <a class="pd-btn" href="<?= htmlspecialchars($manageUrl, ENT_QUOTES, 'UTF-8') ?>">⚙ 编辑 / 发版</a>
     <?php endif; ?>
   </div>
 </header>

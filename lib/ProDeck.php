@@ -869,6 +869,29 @@ function pd_remove_collaborator(int $projectId, string $identity): bool {
 }
 
 /**
+ * 当前登录会话是否具备 ProDeck 独立管理权限（可新建项目、改元信息、发版、建分享链接）
+ */
+function pd_can_manage(): bool {
+    if (empty($_SESSION['admin_login'])) return false;
+    if (($_SESSION['admin_role'] ?? '') === 'admin') return true;
+    return function_exists('has_perm') && has_perm('prodeck');
+}
+
+/**
+ * 当前账号是否为纯 ProDeck 协作成员（无其他后台模块权限，默认入口应直达 /p 前台目录）
+ */
+function pd_is_portal_only_user(): bool {
+    if (empty($_SESSION['admin_login'])) return false;
+    $role = (string)($_SESSION['admin_role'] ?? '');
+    if ($role === 'admin' || $role === '') return false;
+    if (!function_exists('role_perms')) return false;
+    $perms = role_perms()[$role] ?? [];
+    if (!in_array('prodeck', $perms, true)) return false;
+    $extra = array_diff($perms, ['prodeck', 'security']);
+    return $extra === [];
+}
+
+/**
  * 解析当前会话在指定项目中的协作角色与身份
  * @return array{allowed:bool,role:string,actor:string}
  */
@@ -881,7 +904,31 @@ function pd_resolve_actor(array $project, ?array $share = null): array {
 
     if ($isAdmin) {
         $actor = (string)($_SESSION['admin_user'] ?? 'admin');
-        return ['allowed' => true, 'role' => 'owner', 'actor' => $actor];
+        $adminRole = (string)($_SESSION['admin_role'] ?? '');
+        if ($adminRole === 'admin') {
+            return ['allowed' => true, 'role' => 'owner', 'actor' => $actor];
+        }
+        // 检查项目级显式协作者角色
+        $explicitRole = '';
+        foreach (pd_collaborators((int)$project['id']) as $c) {
+            if ((string)$c['identity'] === $actor) {
+                $explicitRole = (string)$c['role'];
+                break;
+            }
+        }
+        // 具备 prodeck 独立权限：全项目至少具备 editor 编辑权（若显式授予 owner 则升级为 owner）
+        if (function_exists('has_perm') && has_perm('prodeck')) {
+            $role = $explicitRole === 'owner' ? 'owner' : 'editor';
+            return ['allowed' => true, 'role' => $role, 'actor' => $actor];
+        }
+        if ($explicitRole !== '') {
+            return ['allowed' => true, 'role' => $explicitRole, 'actor' => $actor];
+        }
+        $validShare = ($share !== null && (int)$share['project_id'] === (int)$project['id']);
+        if ($vis === 'public' || $vis === 'members' || $validShare || ($vis === 'password' && $unlocked)) {
+            return ['allowed' => true, 'role' => 'commenter', 'actor' => $actor];
+        }
+        return ['allowed' => false, 'role' => 'none', 'actor' => ''];
     }
 
     // 查显式协作者表（支持 member_email / member_name / member_id）
@@ -909,6 +956,42 @@ function pd_resolve_actor(array $project, ?array $share = null): array {
         return ['allowed' => true, 'role' => 'commenter', 'actor' => $actor];
     }
     return ['allowed' => true, 'role' => 'viewer', 'actor' => '访客'];
+}
+
+/**
+ * 列出当前登录会话有权限访问的全部 ProDeck 项目（附带角色、最新版本与待处理评论数）
+ * @return array<int,array<string,mixed>>
+ */
+function pd_accessible_projects(): array {
+    rh_ensure();
+    $canManage = pd_can_manage();
+    $out = [];
+    foreach (rh_projects() as $p) {
+        $ctx = pd_resolve_actor($p, null);
+        if (!$ctx['allowed']) continue;
+        $pid = (int)$p['id'];
+        $act = rh_active_version($pid);
+        $openCmts = count(pd_comments($pid, 'open'));
+        $rank = pd_role_rank($ctx['role']);
+        $out[] = [
+            'id' => $pid,
+            'slug' => (string)$p['slug'],
+            'name' => (string)$p['name'],
+            'description' => (string)($p['description'] ?? ''),
+            'kind' => (string)($p['kind'] ?: 'static'),
+            'tags' => (string)($p['tags'] ?? ''),
+            'visibility' => (string)$p['visibility'],
+            'updated_at' => (string)($p['updated_at'] ?? ''),
+            'version' => (int)($act['version'] ?? 0),
+            'file_count' => (int)($act['file_count'] ?? 0),
+            'bytes' => (int)($act['bytes'] ?? 0),
+            'open_comments' => $openCmts,
+            'role' => $ctx['role'],
+            'can_edit' => $rank >= 3 || $canManage,
+            'can_manage' => $canManage,
+        ];
+    }
+    return $out;
 }
 
 function pd_comments(int $projectId, string $status = ''): array {

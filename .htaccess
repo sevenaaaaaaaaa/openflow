@@ -28,7 +28,8 @@ RedirectMatch 410 ^/wp-includes/.*$
 RedirectMatch 410 ^/wp-json/.*$
 RewriteRule ^$ index.php [L,QSA]
 
-# ProDeck 项目展示与协作空间：/p/{slug}[/{path}]（兼容 /r/{slug}）
+# ProDeck 前台项目目录与协作展示空间：/p、/p/{slug}[/{path}]（兼容 /r/{slug}）
+RewriteRule ^p/?$ p.php [L,QSA]
 RewriteRule ^p/(.*)$ p.php [L,QSA]
 RewriteRule ^r/(.*)$ r.php [L,QSA]
 

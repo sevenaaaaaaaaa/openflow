@@ -26,6 +26,7 @@ $groups = [
     '销售 / CRM' => ['crm','leads','consultation','wechat-mp','social'],
     '电商'       => ['commerce','shop-settings','marketplace','subscription','membership','coupons','orders'],
     '社区 / 内容运营' => ['community-config','community-mod','moderation','reviews','approvals','events','tasks','survey','nps','live','featured','bookmarks','follows','messages'],
+    'ProDeck 项目空间' => ['prodeck'],
     '站点 / 系统' => ['themes','navigation','site-builder','plugins','scripts','settings','devops','users','security','storage','activity','qr','ai-config'],
 ];
 $all = of_perm_registry();

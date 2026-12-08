@@ -29,6 +29,63 @@ $action = (string)($_GET['action'] ?? ($input['action'] ?? 'sync'));
 $slug = strtolower(trim((string)($_GET['slug'] ?? ($input['slug'] ?? ''))));
 $token = (string)($_GET['t'] ?? ($input['t'] ?? ''));
 
+$requireManageCsrf = static function (): void {
+    if (!pd_can_manage()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => '需要 ProDeck 编辑管理权限'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $tok = (string)($_POST['_csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if ($tok === '' || empty($_SESSION['csrf_token']) || !hash_equals((string)$_SESSION['csrf_token'], $tok)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'CSRF 校验失败，请刷新页面后重试'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+};
+
+// ── 目录与新建项目（无需预先存在 $slug）──
+if ($action === 'list') {
+    if (!is_logged_in() && empty($_SESSION['member_id'])) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => '请先登录'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $actor = is_logged_in()
+        ? (string)($_SESSION['admin_user'] ?? 'admin')
+        : (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])));
+    echo json_encode([
+        'ok' => true,
+        'actor' => $actor,
+        'can_manage' => pd_can_manage(),
+        'is_admin' => is_logged_in() && (($_SESSION['admin_role'] ?? '') === 'admin'),
+        'total_bytes' => rh_total_bytes(),
+        'projects' => pd_accessible_projects(),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($action === 'project_create') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => '仅支持 POST'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $requireManageCsrf();
+    $res = rh_create_project(
+        $slug,
+        trim((string)($input['name'] ?? '')),
+        trim((string)($input['description'] ?? '')),
+        (string)($input['visibility'] ?? 'members'),
+        (string)($_SESSION['admin_user'] ?? 'admin'),
+        (string)($input['kind'] ?? 'dynamic'),
+        trim((string)($input['tags'] ?? '')),
+        (string)($input['template'] ?? 'default')
+    );
+    if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+    echo json_encode($res, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $project = $slug !== '' ? rh_project($slug) : null;
 if (!$project) {
     http_response_code(404);
@@ -48,6 +105,56 @@ $pid = (int)$project['id'];
 $role = $ctx['role'];
 $actor = $ctx['actor'];
 $rank = pd_role_rank($role);
+
+// ── 单项目详情（供 /p 前台管理抽屉加载版本与分享链接）──
+if ($action === 'detail') {
+    if (!pd_can_manage()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => '需要 ProDeck 编辑管理权限'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $isSuper = (($_SESSION['admin_role'] ?? '') === 'admin');
+    $shares = array_map(static fn(array $s): array => [
+        'id' => (int)$s['id'],
+        'token' => (string)$s['token'],
+        'url' => of_abs_url('/p/' . $slug . '?t=' . $s['token']),
+        'note' => (string)($s['note'] ?? ''),
+        'expires_at' => (string)($s['expires_at'] ?? ''),
+        'created_at' => (string)($s['created_at'] ?? ''),
+    ], array_slice(rh_shares($pid), 0, 10));
+    $versions = array_map(static fn(array $v): array => [
+        'version' => (int)$v['version'],
+        'note' => (string)($v['note'] ?? ''),
+        'entry' => (string)($v['entry'] ?? ''),
+        'file_count' => (int)($v['file_count'] ?? 0),
+        'bytes' => (int)($v['bytes'] ?? 0),
+        'status' => (string)($v['status'] ?? ''),
+        'created_by' => (string)($v['created_by'] ?? ''),
+        'created_at' => (string)($v['created_at'] ?? ''),
+    ], rh_versions($pid));
+    $collabs = array_map(static function (array $c) use ($isSuper): array {
+        $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
+        if ($isSuper) $row['identity'] = (string)$c['identity'];
+        return $row;
+    }, pd_collaborators($pid));
+    echo json_encode([
+        'ok' => true,
+        'project' => [
+            'id' => $pid,
+            'slug' => $slug,
+            'name' => (string)$project['name'],
+            'description' => (string)($project['description'] ?? ''),
+            'kind' => (string)($project['kind'] ?: 'static'),
+            'tags' => (string)($project['tags'] ?? ''),
+            'visibility' => (string)$project['visibility'],
+            'updated_at' => (string)($project['updated_at'] ?? ''),
+        ],
+        'versions' => $versions,
+        'shares' => $shares,
+        'collaborators' => $collabs,
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $needRank = static function (int $minRank, string $msg) use ($rank): void {
     if ($rank < $minRank) {
@@ -232,6 +339,72 @@ switch ($action) {
         $needRank(4, '仅项目所有者可移除协作者');
         pd_remove_collaborator($pid, (string)($input['identity'] ?? ''));
         echo json_encode(['ok' => true, 'collaborators' => pd_collaborators($pid)], JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'project_update': {
+        $requireManageCsrf();
+        $res = rh_update_project(
+            $slug,
+            trim((string)($input['name'] ?? $project['name'])),
+            trim((string)($input['description'] ?? ($project['description'] ?? ''))),
+            trim((string)($input['tags'] ?? ($project['tags'] ?? '')))
+        );
+        if ($res['ok'] && isset($input['visibility']) && (string)$input['visibility'] !== '') {
+            $visOk = rh_set_visibility($pid, (string)$input['visibility'], (string)($input['password'] ?? ''));
+            if (!$visOk) $res = ['ok' => false, 'error' => '可见性参数无效'];
+        }
+        if (!$res['ok']) http_response_code(400);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'project_publish': {
+        $requireManageCsrf();
+        $note = trim((string)($_POST['note'] ?? ''));
+        $by = (string)($_SESSION['admin_user'] ?? $actor);
+        if (!empty($_FILES['zip']['tmp_name']) && is_uploaded_file((string)$_FILES['zip']['tmp_name'])) {
+            $res = rh_publish_zip($slug, (string)$_FILES['zip']['tmp_name'], $note, $by);
+        } elseif (!empty($_FILES['files']['name'][0])) {
+            $batch = [];
+            $names = (array)$_FILES['files']['name'];
+            $tmps = (array)$_FILES['files']['tmp_name'];
+            $errs = (array)$_FILES['files']['error'];
+            foreach ($names as $i => $fname) {
+                if (($errs[$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && is_uploaded_file((string)$tmps[$i])) {
+                    $batch[] = ['name' => (string)$fname, 'tmp_name' => (string)$tmps[$i]];
+                }
+            }
+            $res = rh_publish_static_files($slug, $batch, $note, $by);
+        } else {
+            $res = ['ok' => false, 'status' => 400, 'error' => '请选择要上传的 ZIP 项目包或静态文件'];
+        }
+        if (!$res['ok']) http_response_code((int)($res['status'] ?? 400));
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'project_activate': {
+        $requireManageCsrf();
+        $ver = (int)($input['version'] ?? 0);
+        if ($ver > 0 && rh_activate($pid, $ver)) {
+            echo json_encode(['ok' => true, 'version' => $ver], JSON_UNESCAPED_UNICODE);
+        } else {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '版本切换失败'], JSON_UNESCAPED_UNICODE);
+        }
+        break;
+    }
+    case 'share_create': {
+        $requireManageCsrf();
+        $t = rh_make_share($slug, trim((string)($input['note'] ?? '')));
+        if ($t !== '') {
+            echo json_encode([
+                'ok' => true,
+                'token' => $t,
+                'url' => of_abs_url('/p/' . $slug . '?t=' . $t),
+            ], JSON_UNESCAPED_UNICODE);
+        } else {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '生成分享链接失败'], JSON_UNESCAPED_UNICODE);
+        }
         break;
     }
     default:

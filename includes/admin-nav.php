@@ -83,7 +83,7 @@ function admin_nav_pinned(): array {
             'id' => 'studio', 'label' => 'Studio 模式', 'tag' => '编排', 'icon' => $I['ai'],
             'subs' => [
                 ['id' => 'studio',          'label' => 'OpenFlow Studio', 'href' => '/studio'],
-                ['id' => 'prodeck',         'label' => 'ProDeck 项目空间', 'href' => '/prodeck', 'hint' => '静态包 · 协作动态项目'],
+                ['id' => 'prodeck',         'label' => 'ProDeck 项目空间', 'href' => '/prodeck', 'perm' => 'prodeck', 'hint' => '静态包 · 协作动态项目'],
                 ['id' => 'flow-workspace',  'label' => 'Flow 工作台',     'href' => '/flow-workspace'],
                 ['id' => 'loop-workspace',  'label' => 'Loop 工作台',     'href' => '/loop-workspace'],
                 ['id' => 'brain',           'label' => '增长大脑',        'href' => '/brain'],

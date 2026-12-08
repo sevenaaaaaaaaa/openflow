@@ -46,7 +46,8 @@ if (preg_match('~^/growth/(.*)$~', $path, $m)) $path = '/' . $m[1];
 $rules = [
     '~^/([a-f0-9]{32})\.txt$~'          => 'api/indexnow-key.php?key=$1',
 
-    // ProDeck 项目展示与协作空间：/p/{slug}[/{path}]（兼容 /r/{slug}）
+    // ProDeck 前台项目目录与协作展示空间：/p、/p/{slug}[/{path}]（兼容 /r/{slug}）
+    '~^/p/?$~'                           => 'p.php',
     '~^/p/(.+)$~'                        => 'p.php',
     '~^/r/(.+)$~'                        => 'r.php',
 
