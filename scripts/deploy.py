@@ -101,6 +101,9 @@ SITE_OWNER = os.environ.get("OF_DEPLOY_OWNER", "501:games")
 DATA_OWNER = os.environ.get("OF_DEPLOY_DATA_OWNER", "712:712")
 
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes"]
+BIND_ADDR = os.environ.get("OF_DEPLOY_BIND_ADDR", "").strip()
+if BIND_ADDR:
+    SSH_OPTS += ["-o", f"BindAddress={BIND_ADDR}"]
 
 # 允许部署的顶层路径（相对仓库根）
 ALLOW_PREFIXES = ("admin/", "api/", "lib/", "includes/", "assets/", "plugins/", "scripts/", "deploy/",

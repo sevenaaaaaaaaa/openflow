@@ -192,9 +192,11 @@ sync_ops() {
     || die "ops/ 同步需要 OF_DEPLOY_HOST / OF_DEPLOY_USER / OF_DEPLOY_OPS_ROOT（先跑 python3 scripts/deploy.py --init-env 一次；勿提交 .env）"
   step "ops/ → ${OPS_REMOTE}/（--update，只增不删）"
   local dry=(); [ "$DRY" = 1 ] && dry=(-n -v)
+  local ssh_bind=""
+  [ -n "${OF_DEPLOY_BIND_ADDR:-}" ] && ssh_bind=" -o BindAddress=${OF_DEPLOY_BIND_ADDR}"
   rsync -az --update ${dry[@]+"${dry[@]}"} --exclude=.DS_Store \
     --rsync-path="mkdir -p ${OPS_REMOTE} && rsync" \
-    -e "ssh -p ${OPS_PORT} -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o BatchMode=yes" \
+    -e "ssh -p ${OPS_PORT} -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o BatchMode=yes${ssh_bind}" \
     ops/ "${OPS_USER}@${OPS_HOST}:${OPS_REMOTE}/" || die "ops/ 同步失败：${OPS_REMOTE}/"
 }
 sync_ops
