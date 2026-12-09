@@ -1,142 +1,365 @@
 <p align="center">
-  <a href="https://nownexts.com"><img src="docs/readme/banner-en.png" alt="Understory — You don't lack the how. You lack the what." width="100%"></a>
+  <a href="https://nownexts.com">
+    <img src="docs/readme/banner-en.png" alt="Understory · OpenFlow — You don't lack the how. You lack the what." width="100%">
+  </a>
 </p>
+
+<h1 align="center">OpenFlow · The Open Growth OS Kernel by Understory</h1>
 
 <p align="center">
   <b>Most growth tools assume you have a team. Understory is built for people who don't.</b><br>
-  It watches the signals, drafts the content and tracks who needs a follow-up. You make the calls; it does the work.
+  An <b>MIT-licensed, AI-native, polyglot-extensible</b> growth operating system kernel—it watches signals, drafts content, attributes revenue, and queues your daily priorities. You make the calls; it does the legwork.
 </p>
 
 <p align="center">
-  <a href="https://nownexts.com">Website</a> ·
-  <a href="#the-product-family">Products</a> ·
-  <a href="#quick-start">Get started free</a> ·
-  <a href="docs/USAGE-GUIDE.md">Docs (Chinese)</a> ·
-  <a href="README.md">中文</a>
+  <a href="https://nownexts.com"><strong>Live Demo (nownexts.com)</strong></a> ·
+  <a href="#quick-start"><strong>5-Min Self-Host</strong></a> ·
+  <a href="#inside-openflow-real-ui-tour">UI Tour</a> ·
+  <a href="#platform-v3-architecture-for-engineers">Platform v3 Architecture</a> ·
+  <a href="#vision-open-source-pledge--roadmap">Vision &amp; Roadmap</a> ·
+  <a href="#the-product-family">12-Product Open Family</a> ·
+  <a href="README.md"><strong>中文</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://nownexts.com"><img src="https://img.shields.io/badge/site-nownexts.com-3E6B4A" alt="Website"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/OpenFlow-MIT-2563eb" alt="License: MIT"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.5.0-7c5cff" alt="Version 2.5.0"></a>
+  <a href="https://nownexts.com"><img src="https://img.shields.io/badge/Live_Site-nownexts.com-3E6B4A?style=flat-square" alt="Website"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb?style=flat-square" alt="License: MIT"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/OpenFlow-v2.5_%2B_Platform_v3.1-7c5cff?style=flat-square" alt="Version"></a>
+  <a href="docs/PLUGIN-PLATFORM-RFC.md"><img src="https://img.shields.io/badge/SDK-PHP_%7C_Python_%7C_TypeScript-0f766e?style=flat-square" alt="Polyglot SDK"></a>
+  <a href="api/v1/docs.php"><img src="https://img.shields.io/badge/OpenAPI-3.1.0-1d4ed8?style=flat-square" alt="OpenAPI 3.1.0"></a>
+  <a href="docs/MCP-SETUP.md"><img src="https://img.shields.io/badge/MCP-23_Tools-b45309?style=flat-square" alt="23 MCP Tools"></a>
+  <a href="scripts/ci.sh"><img src="https://img.shields.io/badge/Contract_Tests-181_Suites-15803d?style=flat-square" alt="181 Contract Test Suites"></a>
 </p>
 
-<p align="center"><sub>Made by Seven, ten years running growth · Open core, forever · Your data stays on your server</sub></p>
+<p align="center"><sub>Built from 10 years of hands-on growth · Open-source core forever (MIT) · Flow family stays open source · 100% self-hosted data sovereignty</sub></p>
 
 ---
 
-## Sound familiar?
+### Find your path in 30 seconds
 
-- "I spend three hours a day hunting for topics and editing drafts. The decisions that matter never get my time."
-- "I know what growth needs. I just can't tell which parts to hand to an agent and which to keep."
-- "I tried a few tools. Every one of them ended with: I still have to do it myself."
-
-Marketing automation assumes a marketing team. A CRM assumes salespeople. Analytics assumes an analyst.
-Five tools, five jobs waiting for someone to feed them. **A one-person company was never short of tools. It's short of people.**
-
-## What is Understory?
-
-The understory is the layer beneath the forest canopy: easy to overlook, yet it keeps the whole forest growing. One-person companies are like that too.
-
-Understory (林下) serves one kind of person: someone carrying a whole company alone.
-AI means "nobody to do it" no longer means "it can't be done". We built twelve products in three layers. Wherever you're short of hands, pick the one that fills the gap.
-
-## The product family
-
-Each product runs on its own. They talk over public APIs, so you can unplug any one and the rest keep working.
-
-**Entry layer: the whole system, lowest barrier**
-
-| Product | What it does | For | Links |
-|---|---|---|---|
-| **OpenFlow** (开务) | Content, visitor data, automated outreach and checkout: a growth system one person can run | Solo founders and small teams who want the full set | [Page](https://nownexts.com/product/openflow) · [GitHub](https://github.com/sevenaaaaaaaaa/openflow) · [Self-host](#quick-start) |
-
-**Flow layer: go deeper on one job**
-
-| Product | What it does | For | Links |
-|---|---|---|---|
-| **MFlow** (风媒) | AI drafting, multi-channel publishing, light outreach. Keep your CMS, pick any model | Creators, online sellers | [Page](https://nownexts.com/product/mflow) · [GitHub](https://github.com/sevenaaaaaaaaa/mflow) · [Try it](https://nownexts.com/mflow/) |
-| **WebsFlow** (魔块) | A landing-page workshop for paid traffic: build, launch, read the data, scale, all in a day | Media buyers, campaign managers | [Page](https://nownexts.com/product/webs-flow) · [GitHub](https://github.com/sevenaaaaaaaaa/websflow) · [Try it](https://nownexts.com/webflow/) |
-| **UserLoop** (触级) | Tracking, identity merge and segments in one data hub that plugs into any marketing automation | Multi-channel teams, agencies | [Page](https://nownexts.com/product/userloop) · [GitHub](https://github.com/sevenaaaaaaaaa/userloop) |
-| **inFlow** (洞澜) | Watches the outside world for you: trends, sentiment, competitors, delivered daily | Brands, content strategists | [Page](https://nownexts.com/product/inflow) · [GitHub](https://github.com/sevenaaaaaaaaa/inflow) |
-| **PayFlow** (芭乐 Pay) | One line of code on any page: payments, subscriptions, referral commissions | Creators, indie developers | [Page](https://nownexts.com/product/payflow) · [GitHub](https://github.com/sevenaaaaaaaaa/payflow) |
-| **LearnFlow** (林下学院) | Lessons, progress, quizzes and certificates, all from one dashboard | Instructors, coaches, cohort hosts | [Page](https://nownexts.com/product/learnflow) · [GitHub](https://github.com/sevenaaaaaaaaa/learnflow) |
-
-**Studio layer: tools that live on your desktop**
-
-| Product | What it does | For | Links |
-|---|---|---|---|
-| **Litmus** (鹿蕊) | A knowledge OS: you jot things down, AI organises them, everything stays plain Markdown on disk | Knowledge workers, developers | [Page](https://nownexts.com/product/litmus) · [GitHub](https://github.com/sevenaaaaaaaaa/litmus) · [Download](https://github.com/sevenaaaaaaaaa/litmus/releases/latest) |
-| **Liana** (松萝) | A private keyboard: keystrokes never leave your device, zero telemetry, peer-to-peer encrypted sync | Privacy-minded power users | [Page](https://nownexts.com/product/liana) · [GitHub](https://github.com/sevenaaaaaaaaa/liana) · [Download](https://github.com/sevenaaaaaaaaa/liana/releases/latest) |
-| **ConFlow** (成章) | Turn one video into a publishable article and a slide deck you can present | Content teams, educators | [Page](https://nownexts.com/product/conflow) · [GitHub](https://github.com/sevenaaaaaaaaa/V2HTML) |
-| **LinkTo** (林可兔) | An email workspace: AI triage, summaries and reply drafts, with all data kept local | Heavy email users | [Page](https://nownexts.com/product/linkto) · [GitHub](https://github.com/sevenaaaaaaaaa/linkto) · [Download](https://github.com/sevenaaaaaaaaa/linkto/releases/latest) |
-| **ZeroZen** (零真) | A browser extension: local rules block ads and pop-ups, AI catches what rules miss | Anyone with a browser | [Page](https://nownexts.com/product/zerozen) · [GitHub](https://github.com/sevenaaaaaaaaa/zerozen) · [Download](https://github.com/sevenaaaaaaaaa/zerozen/releases/latest) |
-
-> Product pages are in Chinese. The full map lives at [nownexts.com/product](https://nownexts.com/product).
-
-## Where should I start?
-
-| Your situation | Start here |
-|---|---|
-| Just need payments / a landing page / market intel | PayFlow / WebsFlow / inFlow. No dependencies, usable today |
-| Ads → checkout → customer data | WebsFlow + PayFlow + UserLoop |
-| A one-person editorial team | inFlow + MFlow + UserLoop |
-| Selling courses or running cohorts | LearnFlow + PayFlow + MFlow |
-| The whole system, data in one place | **OpenFlow** |
-
-Start with OpenFlow, because the barrier is lowest. Go deeper with a Flow product, because each one is stronger at its job. Work in Studio, because the whole family will end up on your desktop.
-
-## A day with OpenFlow
-
-| | |
-|---|---|
-| <img src="docs/screenshots/01-today.png" alt="Today view"> | <img src="docs/screenshots/05-agent-posts.png" alt="AI roles"> |
-| **You open your laptop and today's priorities are already lined up.** Money and deadlines first, then today's goals. | **Drafts are waiting for your edit.** AI roles track trends, pitch topics and write. You always approve what gets published. |
-| <img src="docs/screenshots/02-dashboard.png" alt="Dashboard"> | <img src="assets/images/product/automation.png" alt="Automation"> |
-| **See which source actually brings in sales.** Visitors, leads, orders and revenue on one dashboard. | **Your playbook becomes a flow that runs every day.** Welcome sequences, post-purchase care: create in one click, switch on when you're ready. |
-
-Screenshots show the Chinese interface.
-
-## TIPS: four jobs, one loop
-
-TIPS is the method behind Understory. The four parts form a loop: what closes (and what doesn't) flows back into insight, and insight reshapes content and channels.
-
-| | Job | Products |
+| Who you are | What you want to know | Jump straight to |
 |---|---|---|
-| **T** Touch | Get the right content to the right people at the right time | OpenFlow · MFlow · LinkTo |
-| **I** Insight | Pull the few numbers that matter out of hundreds | UserLoop · inFlow |
-| **P** Personality | Say the right thing to the right person at the right moment | OpenFlow · UserLoop |
-| **S** Sales | Turn attention into revenue | PayFlow · LearnFlow |
+| **Solo Founder / Creator / End User** | How does it actually help my day-to-day without writing code? | [Real UI Tour](#inside-openflow-real-ui-tour) · [5-Min Quick Start](#quick-start) · [Open Core &amp; Hosting](#open-core-commercialization--pricing) |
+| **Product Manager / Growth Lead** | How does the TIPS loop work? Where does AI stop and human approval start? | [Why OpenFlow](#why-openflow) · [The TIPS Loop](#tips-four-jobs-one-closed-loop) · [Honest Boundaries](#who-its-for--honest-boundaries) |
+| **Engineer / Plugin Builder** | Is the stack modern? Can I extend it in Python / TS / Go / Rust? Is it tested? | [Platform v3 Architecture](#platform-v3-architecture-for-engineers) · [Build a Plugin in 30s](#build-a-polyglot-plugin-in-30-seconds) · [Vision &amp; Roadmap](#vision-open-source-pledge--roadmap) |
 
-Known playbooks run as Flows. Uncertain paths start as suggestions from a supervised Loop. You can change gears; the steering wheel stays in your hands.
+---
 
-## Quick start
+## Why OpenFlow
 
-**Take a look first**: [nownexts.com](https://nownexts.com) runs on OpenFlow.
+Mainstream growth software is really **multi-team coordination software**. A CRM assumes salespeople; marketing automation assumes a marketing department; analytics assumes an analyst; a CMS assumes designers and engineers. When a solo founder buys all five, they don't get a team—they get **five hungry dashboards waiting to be fed**.
 
-**Don't want to run a server**: managed hosting starts at ¥99/month. [Get in touch](https://nownexts.com/consultation).
+> **A one-person company was never short of tools. It's short of hands.** AI is the first time "no team" stops meaning "can't execute".
 
-**Self-host with Docker**:
+| Dimension | Patchwork Stack (5 Disconnected SaaS) | OpenFlow + Understory Ecosystem |
+|---|---|---|
+| **Data & Cost** | Contacts scattered across 5 clouds; per-seat & per-contact tax scales aggressively | **100% data on your own server**; MIT core forever, zero seat tax |
+| **Daily Workflow** | Copy-pasting CSVs and reconciling numbers across 5 tabs | Open **Today's Mainline**: revenue & deadlines ranked first, drafts waiting for approval |
+| **AI Integration** | A chat widget bolted onto a text box—you still move everything by hand | **Scheduled AI Roles + 23 native MCP tools + unified AI Gateway with budget caps** |
+| **Scaling Ceiling** | Outgrow one tool → painful migration & rewrite | **Start with 1 container (PHP + SQLite)**; scale on demand via `docker compose --profile` to Redis Streams, PostgreSQL & polyglot Flow engines |
+
+**Three verifiable promises you can inspect in code today:**
+
+1. **Your site recognizes every visitor**: Built-in real-time CDP merges anonymous sessions into known profiles so you see who came back, what they read, and which post drove actual revenue.
+2. **AI does the busywork; your hands stay on the wheel**: AI Roles monitor signals and draft content on your schedule, while **publishing, mass messaging, pricing, and payments always require explicit human approval** (`AutonomyGuard` + `ActionApprovalView`). No LLM key configured? Everything still runs cleanly with graceful degradation.
+3. **Your entire website becomes Agent-callable**: Beyond UI buttons, OpenFlow exposes **23 native MCP tools** and **126 API endpoints** (OpenAPI 3.1.0), so Claude, Cursor, or your own agents can read analytics, manage leads, and draft content directly.
+
+---
+
+## Inside OpenFlow: Real UI Tour
+
+All **196 admin views** share one calm editorial design system (`assets/tokens.css` + `admin-ui.css`), a global `⌘K` command palette, and TIPS top-bar navigation—built to feel intuitive on minute one without a 200-page manual. *(Screenshots show the Chinese interface; 11 UI locales are built in.)*
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/01-today.png" alt="Today's Mainline — Action spine" width="100%">
+      <br>
+      <b>1. Today's Mainline: open your laptop, priorities are already lined up</b><br>
+      <sub>Overdue tasks, unworked leads, AI morning briefing, and next best actions distilled into one queue—money and deadlines first.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/05-agent-posts.png" alt="AI Roles — Digital teammates with KPIs" width="100%">
+      <br>
+      <b>2. AI Roles: digital teammates with KPIs and strict guardrails</b><br>
+      <sub>Assign tool allowlists, schedules, and weekly output targets. Drafts always queue for review; underperforming roles auto-downgrade to suggest-only.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/02-dashboard.png" alt="Executive Dashboard — Visitors, leads, orders and revenue" width="100%">
+      <br>
+      <b>3. Executive Dashboard: see which channel actually drives revenue</b><br>
+      <sub>30-day visitors, CRM leads, paid orders, revenue trends, UTM attribution, and AI anomaly summaries on one screen.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/03-cdp.png" alt="Real-time CDP — Profiles, retention, RFM and funnels" width="100%">
+      <br>
+      <b>4. Real-Time CDP: know every visitor and spot funnel drop-offs</b><br>
+      <sub>Event tracking, unified profiles, retention/RFM/path/funnel analytics, and live segments—runs on SQLite out of the box, scales with Redis.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/07-studio.png" alt="OpenFlow Studio — Canvas, Flows, Loops and Approvals" width="100%">
+      <br>
+      <b>5. OpenFlow Studio: Flows, Loops, Canvas &amp; Approvals in one hub</b><br>
+      <sub>Visual journey builder, deterministic Flows, supervised AI Loops, action approval center, and decision traces—every step auditable and reversible.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/06-content-hub.png" alt="Content Hub — Articles, pages, downloads and podcasts" width="100%">
+      <br>
+      <b>6. Content Hub: articles, landing pages, downloads &amp; multilingual CMS</b><br>
+      <sub>Batch import, SEO/GEO health scoring, 48 visual building blocks, 11 languages, and an editorial review queue fed by AI Roles or plugins.</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Expand: A day running on OpenFlow (timeline)</b></summary>
+
+| Time | What OpenFlow runs for you | What you do |
+|---|---|---|
+| **Before you wake up** | Collects industry signals on your configured schedule and prepares prioritized topics &amp; draft articles | Sleep |
+| **Morning coffee** | Today's Mainline surfaces 48-hour unworked leads, overdue tasks, and a 3-minute AI briefing | Spend 10 minutes approving drafts &amp; making calls |
+| **While you deliver** | Recognizes returning visitors with tailored content; form submissions flow into CRM &amp; welcome Flows | Focus on customers and craft |
+| **After hours** | `SelfEvolve` audits 404s, slow routes, empty sections, and error logs into an actionable checklist | Unplug |
+| **Weekly review** | Attributes real orders back to content and channels to recalibrate next week's priorities | Decide strategy—not spreadsheet chores |
+
+</details>
+
+---
+
+## TIPS: Four Jobs, One Closed Loop
+
+Understory is built around **TIPS**—not four disconnected tabs, but a closed feedback loop where revenue truth continuously sharpens insight and future outreach:
+
+```mermaid
+flowchart LR
+    T["<b>T · Touch</b><br/>Site / Content / Landing Pages / SEO·GEO / Academy"] --> I["<b>I · Insight</b><br/>Real-time CDP / Attribution / Market Intel / Conversational BI"]
+    I --> P["<b>P · Personalize</b><br/>Live Segments / Journey Canvas / Frequency Caps / AI Roles"]
+    P --> S["<b>S · Sales</b><br/>CRM Leads / Checkout &amp; Subscriptions / Courses / Referrals"]
+    S -. "Revenue truth recalibrates insight" .-> I
+```
+
+- **Deterministic playbooks run as Flows**: welcome sequences, post-purchase delivery, scheduled publishing, refund revocation—configure once, execute reliably every day.
+- **Uncertain bets run as supervised Loops**: `LoopRuntime` (read-only analysis) emits `ActionProposal` cards, gated by human approval (`ActionApprovalView`) with full `DecisionTrace` audit trails.
+
+---
+
+## Platform v3 Architecture (For Engineers)
+
+A fair first question from any engineer: *"PHP + SQLite? Won't that lock out modern AI/frontend stacks or hit a wall under concurrency?"*
+
+**Our answer is pragmatic by design:** OpenFlow keeps **PHP 8.1+ & SQLite** as the zero-dependency **L0 Kernel** so anyone can boot the full OS in 10 seconds—while **Platform v3** turns OpenFlow into a modern, **language-agnostic plugin platform** with ForwardAuth gateway isolation, dual-active secret rotation, CloudEvents 1.0 + Redis Streams, PostgreSQL per-plugin schemas, and a micro-frontend App Bridge.
+
+```mermaid
+flowchart TB
+    subgraph Edge["Unified Edge Gateway (Optional Caddy ForwardAuth / Nginx / Built-in router.php)"]
+        GW["Unified TLS · Collision-Free Routing<br/>/api/v1/* → Core Contracts | /plugin-admin/{id} → Admin | /svc/{id}/* → Polyglot Services | /p/{slug} → ProDeck"]
+        FA["ForwardAuth (/api/internal-auth.php)<br/>Unified Admin/Member Principal · HMAC-SHA256 · Dual-Active Rotation (SECRET + SECRET_PREV)"]
+    end
+
+    subgraph Kernel["L0 · OpenFlow Growth OS Kernel (PHP 8.1+ · strict_types · Frozen Scope)"]
+        Core["TIPS Shell · Content &amp; Knowledge Truth · CDP · RBAC · Fail-Closed ApiPolicy"]
+        Bridge["Micro-Frontend Bridge (openflow-bridge.js)<br/>Theme Token Sync · Auto-Height · Toast · Navigation"]
+        Cap["CapabilityProvider (10 Domain Slots)<br/>Priority Takeover · Auto-Fallback to Native"]
+        AI["Unified AI Gateway (/api/ai-proxy.php)<br/>OpenAI-Compatible · Per-(tenant, plugin) Budget Caps"]
+        MCP["Unified MCP Hub (mcp-server.php)<br/>23 Core Tools + Dynamic Aggregation from Enabled Plugins"]
+    end
+
+    subgraph Plugins["L1 Official (11) &amp; L2 Community Plugins (3 Isolated Runtimes · Zero-Residue on Disable)"]
+        SVC["<b>runtime: service</b> (Process / Container Isolated)<br/>Python / TypeScript / Go / Rust<br/>WebsFlow · MFlow · UserLoop · inFlow · ConFlow"]
+        CLI["<b>runtime: client</b> (60s Pairing Code → Scoped PAT)<br/>Desktop Apps &amp; Browser Extensions<br/>Litmus · LinkTo · Liana · ZeroZen"]
+        PHP["<b>runtime: php-inproc</b> (Audited First-Party Modules)<br/>PayFlow · LearnFlow"]
+    end
+
+    subgraph Infra["Pluggable Scale Layer (Accelerate on Demand, Always Degrade Gracefully)"]
+        BUS["EventBus (CloudEvents 1.0)<br/>File Outbox (atomic flock) ⇄ OF_REDIS_URL enables Redis Streams + DLQ Replay"]
+        DB["Database + MigrationRunner<br/>SQLite WAL (per-plugin plugin.db) ⇄ OF_DB_DRIVER=pgsql enables PostgreSQL (plugin_{id} schema)"]
+    end
+
+    Edge --> Kernel
+    FA -. "X-OpenFlow-Actor/Tenant/Signature" .-> SVC
+    Kernel <--> Plugins
+    Kernel --> Infra
+    Plugins --> Infra
+```
+
+### Verifiable Engineering Standards
+
+| Area | What's Actually in the Repo | Proof / Entry Point |
+|---|---|---|
+| **Codebase Scale** | 196 admin pages · 126 API endpoints · 253 core libs · 23 MCP tools · 18 bundled plugins | `php scripts/metrics.php` |
+| **3-Layer Version Contracts** | Manifest v3 (v2 compatible with 12-month deprecation window &amp; auto-migrator), `/api/v1/*` `ApiEnvelope` (OpenAPI 3.1.0), CloudEvents 1.0 additive-only events | [ApiEnvelope.php](lib/ApiEnvelope.php) · `/api/v1/platform/contracts` |
+| **Fail-Closed Security** | Third-party plugins run container-isolated (`service`); unreviewed new `api/*.php` endpoints fail CI via `ApiPolicy`; full CSRF; zero-downtime `OF_GATEWAY_SECRET_PREV` key rotation | [ApiPolicy.php](lib/ApiPolicy.php) · [FamilyBridge.php](lib/FamilyBridge.php) |
+| **Storage &amp; Queue Safety** | Atomic `tmp + LOCK_EX + rename` JSON writes; isolated `Database::pluginConn()` per plugin; opt-in Redis Streams &amp; PostgreSQL via env vars with zero-config fallback | [Database.php](lib/Database.php) · [EventBus.php](lib/EventBus.php) · [MigrationRunner.php](lib/MigrationRunner.php) |
+| **CI Quality Ratchets** | 181 isolated `OF_DATA_DIR` contract test suites · PHPStan Level 5 · `strict_types=1` ratchet · `ruff` · cross-language PHP/Python/TS HMAC parity · `gitleaks` | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
+| **Zero-Dep Polyglot SDKs** | Pure-stdlib Python, TypeScript, and PHP plugin SDKs + starter templates, cross-verified on every CI run | [sdk/README.md](sdk/README.md) · [PLUGIN-PLATFORM-RFC.md](docs/PLUGIN-PLATFORM-RFC.md) |
+
+### Build a Polyglot Plugin in 30 Seconds
+
+Write your tool or AI agent in Python or TypeScript—zero PHP required—and plug directly into OpenFlow's navigation, ForwardAuth, AI Gateway, and EventBus:
+
+```bash
+# 1. Scaffold a Platform v3 plugin (--lang=python | ts | php, or --runtime=client)
+php bin/of plugin new my-growth-agent --runtime=service --lang=python --area=insight
+
+# 2. Validate manifest, permissions, capability slots & route safety (RFC-003)
+php bin/of plugin validate plugins/my-growth-agent
+
+# 3. Everyday platform ops CLI (supports --json for agent automation)
+php bin/of migrate up                   # Idempotent versioned migrations (SQLite / PostgreSQL)
+php bin/of events stats                 # Inspect EventBus driver (file_outbox / redis_streams) & DLQ
+php bin/of auth rotate-secret           # Zero-downtime dual-active ForwardAuth secret rotation
+php bin/of plugin migrate plugins/old   # Smoothly upgrade legacy v2 plugin.json to v3
+```
+
+---
+
+## Quick Start
+
+> **See it live first**: [nownexts.com](https://nownexts.com) itself runs on OpenFlow.
+
+### Option 1: Single-Container Docker (Recommended · Zero External Dependencies)
 
 ```bash
 git clone https://github.com/sevenaaaaaaaaa/openflow.git && cd openflow
-docker compose up -d        # open http://127.0.0.1:8080 and follow the setup wizard
+docker compose up -d
+# Visit http://127.0.0.1:8080/setup-wizard.php to complete the 1-minute setup
 ```
 
-**Local preview (PHP 8.1+)**:
+### Option 2: Scale Up with Declarative Docker Compose Profiles
+
+No data migration needed—add the async worker, Caddy ForwardAuth gateway, Redis Streams, PostgreSQL, or any Flow family engine whenever you are ready:
+
+```bash
+# Add async EventBus worker + Caddy ForwardAuth gateway + Redis Streams + PostgreSQL
+docker compose --profile worker --profile gateway --profile queue --profile postgres up -d
+
+# Or launch the full stack with Flow family sidecars
+docker compose --profile flow-all up -d
+```
+
+### Option 3: 10-Second Local Preview (PHP 8.1+ Only — No MySQL, Redis, or Node Required)
 
 ```bash
 php -S 127.0.0.1:8080 router.php
 ```
 
-All you need is PHP 8 and SQLite: no MySQL, Redis or Node. For servers, the cron heartbeat and Cloudflare, see the [deployment guide](docs/DEPLOYMENT.md) (Chinese).
-
-The open-source edition is free forever under MIT, with every core feature included. You pay for saved time, not unlocked features. See [pricing](https://nownexts.com/pricing).
+For production server setups (Docker, Apache, Nginx, NAS, Cloudflare), see the [Deployment Guide](docs/DEPLOYMENT.md) and [Guides Index](docs/guides/README.md) *(Chinese)*.
 
 ---
 
-**Community**: [nownexts.com/community](https://nownexts.com/community) · [GitHub Issues](https://github.com/sevenaaaaaaaaa/openflow/issues) · hello@nownexts.com
+## Open Core, Commercialization & Pricing
 
-**License**: OpenFlow is [MIT](LICENSE). Other products state their licence in their own repos.
+### Why we commercialize OpenFlow—and keep the ecosystem open
 
-<p align="center"><sub>Made by Understory · <a href="https://nownexts.com">nownexts.com</a></sub></p>
+We want our business model to be transparent to every developer and customer:
+
+1. **OpenFlow Core (MIT) and our Flow family products remain open source.** You can clone, self-host, audit, and build on them freely—your code and customer data never leave your control.
+2. **Commercializing OpenFlow is how we fund and incubate the entire open-source ecosystem.**
+   Open-source tools built purely on spare time rarely survive three years. Managed cloud hosting, enterprise private deployments, and custom integrations on OpenFlow generate sustainable revenue—keeping every open-source Flow product actively maintained while giving community plugin authors a real distribution channel and incubation home.
+3. **Build with us**: Whether you code in Python, TypeScript, Go, Rust, or PHP, scaffold a plugin in 30 seconds or submit your open-source repo at [nownexts.com/developers](https://nownexts.com/developers).
+
+| Plan | Price | What you pay for | Best for |
+|---|---|---|---|
+| **Open Source (MIT)** | **$0 · Forever** | Full open-source core + Platform v3 + MCP/OpenAPI + bring your own LLM key | Developers, technical solo founders, strict compliance teams |
+| **Managed Cloud · Solo** | **¥99 / mo** (¥990/yr) | Zero-ops hosting + automated backups/HTTPS + starter AI quota + full export anytime | Solo operators who want to focus on business, not servers |
+| **Managed Cloud · Growth** | **¥299 / mo** (¥2,990/yr) | Multi-seat RBAC + higher AI quota + priority support + one-click Flow engines | Lean 2–5 person growth teams &amp; studios |
+| **Private / Enterprise** | **Custom** | Dedicated PG + Redis + Caddy cluster + bespoke plugins &amp; system integrations | Organizations with compliance or custom integration needs |
+
+> You pay to save operations time—never to unlock crippled open-source basics. See [pricing](https://nownexts.com/pricing) or [book a 30-min diagnostic](https://nownexts.com/consultation).
+
+---
+
+## Vision, Open-Source Pledge & Roadmap
+
+### Philosophy & Vision
+
+The **Understory (林下)** is the quiet layer beneath the forest canopy—easy to overlook, yet it sustains the entire forest's growth. Solo founders, indie creators, open-source maintainers, and lean teams play that exact role in the modern economy.
+
+Our vision is simple: **give people without a 20-person department an open, modular, AI-assisted growth operating system they truly own.**
+OpenFlow enforces strict L0 kernel discipline: any new vertical capability that can be unplugged without breaking the core belongs in an open plugin—never bloated into a closed monolith (see [Platform Long-Term Evolution Governance](docs/PLATFORM-EVOLUTION-GOVERNANCE.md)).
+
+### Public Roadmap (Honest Split: Shipped vs. Next)
+
+| Phase | Status | Key Deliverables |
+|---|---|---|
+| **v2.5 · Action Spine &amp; TIPS Core** | ✅ Shipped | Today's Mainline, AI Roles, unified person CDP, conversational BI, 48 visual blocks, courses/live/events, 23 MCP tools |
+| **Platform v3.0–3.1 · Open Plugin OS** | ✅ Shipped | 3 runtimes (`service`/`client`/`php-inproc`), 11 official family plugin bridges, unified AI Gateway, Redis Streams &amp; PostgreSQL dual-mode, per-plugin isolated storage, dual-active ForwardAuth key rotation, `/api/v1/*` `ApiEnvelope`, Python/TS/PHP SDKs &amp; CI contract ratchets |
+| **Phase Next · Zero-Friction UX &amp; Modularization** | 🚧 In Progress | 3-step first-login onboarding &amp; scenario templates; extracting Feishu/WeCom approvals (`connector-feishu-wecom`), BI warehouse export (`warehouse-sync`), and ad attribution (`ads-bridge`) into L1 official plugins; interactive public MCP playground |
+| **Phase Horizon · Open Growth Network** | 🔭 Planned | Official multi-agent skill pack (`loop-agent-pack`) &amp; B2B portal plugin (`tob-portal`); community plugin marketplace incubation &amp; revenue sharing; PostgreSQL `pgvector` semantic knowledge search; deep local-cloud sync across the Studio desktop suite |
+
+---
+
+## Who It's For & Honest Boundaries
+
+| Great fit | Honestly, not built for |
+|---|---|
+| Solo founders, creators, consultants, and 2–5 person teams | Large enterprises with dedicated marketing, sales ops, and data teams |
+| Content-, GEO/SEO-, course-, or digital-product-driven businesses | Heavy multi-department corporate ERP approval chains |
+| Teams that require data sovereignty and open extensibility | Bespoke agency showcase sites needing bespoke WebGL art direction |
+
+**Our engineering honesty pledge:**
+- **AI proposes; humans approve**: Publishing, mass outreach, pricing, and billing always stay behind explicit approval gates.
+- **No fabricated ROI claims**: `SelfEvolve` produces verifiable audit checklists—it never silently rewrites your code, and we never invent "+X% conversion" claims without real authorized case data.
+- **Production runtime**: Serverless hosts are great for quick demos; use Docker or a standard Linux/NAS server for production.
+
+---
+
+## The Product Family
+
+**Understory's 3-Layer, 12-Product Open-Source Ecosystem** — every product stands on its own, ships in its own repository, and connects via public APIs &amp; OpenFlow Platform v3. **Unplug any one, and the rest keep running.**
+
+### Layer 1 · Entry Layer: The Open Growth OS Kernel
+
+| Product | Stack | One-liner | Best for | Links |
+|---|---|---|---|---|
+| **OpenFlow** (开务) | `PHP 8` · `SQLite / PG` · `Platform v3` | All-in-one open growth OS kernel &amp; polyglot plugin hub (content, CDP, automation, revenue) | Solo founders, small teams &amp; builders wanting one unified hub | [Page](https://nownexts.com/product/openflow) · [GitHub](https://github.com/sevenaaaaaaaaa/openflow) · [Quick Start](#quick-start) |
+
+### Layer 2 · Flow Family: Open-Source Vertical Engines (Standalone &amp; Open Source)
+
+| Product | Stack | One-liner | Best for | Links |
+|---|---|---|---|---|
+| **MFlow** (风媒) | `Python` | Multilingual AI content &amp; GEO factory with 3-stage QA gates and multi-channel publishing—keep any CMS or LLM | Creators, GEO operators, online sellers | [Page](https://nownexts.com/product/mflow) · [GitHub](https://github.com/sevenaaaaaaaaa/mflow) · [Live Demo](https://nownexts.com/mflow/) |
+| **WebsFlow** (魔块) | `Node / JS` | High-converting landing page workshop for paid traffic: build, launch, test, and scale in a single day | Media buyers, campaign managers, DTC brands | [Page](https://nownexts.com/product/webs-flow) · [GitHub](https://github.com/sevenaaaaaaaaa/websflow) · [Live Demo](https://nownexts.com/webflow/) |
+| **UserLoop** (触级) | `Python` | Standalone omnichannel CDP &amp; journey hub: tracking, identity resolution, segments &amp; any-MA connectors | Multi-channel teams &amp; agencies | [Page](https://nownexts.com/product/userloop) · [GitHub](https://github.com/sevenaaaaaaaaa/userloop) |
+| **inFlow** (洞澜) | `Python` | External market intelligence radar: trends, sentiment, and competitor moves delivered daily | Brands, strategists, researchers | [Page](https://nownexts.com/product/inflow) · [GitHub](https://github.com/sevenaaaaaaaaa/inflow) |
+| **PayFlow** (芭乐 Pay) | `PHP 8` | One line of code on any page: checkout, recurring subscriptions, coupons &amp; referral commissions | Indie devs, creators, micro-SaaS founders | [Page](https://nownexts.com/product/payflow) · [GitHub](https://github.com/sevenaaaaaaaaa/payflow) |
+| **LearnFlow** (林下学院) | `PHP 8` | Course &amp; cohort delivery platform: pacing, check-ins, assignments, quizzes &amp; certificates | Instructors, coaches, cohort hosts | [Page](https://nownexts.com/product/learnflow) · [GitHub](https://github.com/sevenaaaaaaaaa/learnflow) |
+
+### Layer 3 · Studio Suite: Local-First Desktop &amp; Browser Tools
+
+| Product | Stack | One-liner | Best for | Links |
+|---|---|---|---|---|
+| **Litmus** (鹿蕊) | `Rust` | Local-first AI Knowledge OS: jot freely, let AI organize—everything stays plain Markdown on disk | Knowledge workers, developers, researchers | [Page](https://nownexts.com/product/litmus) · [GitHub](https://github.com/sevenaaaaaaaaa/litmus) · [Download](https://github.com/sevenaaaaaaaaa/litmus/releases/latest) |
+| **Liana** (松萝) | `Rust` | Privacy-first input method: keystrokes never leave your device, zero telemetry, synced personal knowledge lexicon | Privacy-conscious power users | [Page](https://nownexts.com/product/liana) · [GitHub](https://github.com/sevenaaaaaaaaa/liana) · [Download](https://github.com/sevenaaaaaaaaa/liana/releases/latest) |
+| **ConFlow** (成章) | `Python` | Turn any video into a publishable article and a 30-theme presentation deck (also built into Litmus) | Content teams, educators, creators | [Page](https://nownexts.com/product/conflow) · [Open in Litmus](https://nownexts.com/litmus/) · [Engine Repo](https://github.com/sevenaaaaaaaaa/V2HTML) |
+| **LinkTo** (林可兔) | `Desktop` | Local-data AI email &amp; approval workspace: triage noise, draft replies, and approve OpenFlow publishes in one click | Heavy email users &amp; solo operators | [Page](https://nownexts.com/product/linkto) · [GitHub](https://github.com/sevenaaaaaaaaa/linkto) · [Download](https://github.com/sevenaaaaaaaaa/linkto/releases/latest) |
+| **ZeroZen** (零真) | `Browser Ext` | Cross-browser ad purifier &amp; web clipper: local rules block clutter; one-click clip straight to your source &amp; topic library | Anyone with a browser | [Page](https://nownexts.com/product/zerozen) · [GitHub](https://github.com/sevenaaaaaaaaa/zerozen) · [Download](https://github.com/sevenaaaaaaaaa/zerozen/releases/latest) |
+
+### Pick Your Starting Stack
+
+| Your situation right now | Recommended starting combo (zero lock-in) |
+|---|---|
+| Want one unified growth hub with all data in one place | **OpenFlow** (start with 1 container, enable plugins as you grow) |
+| Only need checkout / landing pages / market intelligence | Run **PayFlow** / **WebsFlow** / **inFlow** standalone today |
+| Paid ads → landing page → checkout → customer data | **WebsFlow** + **PayFlow** + **UserLoop** |
+| One-person multilingual editorial &amp; GEO newsroom | **inFlow** + **MFlow** + **UserLoop** + **ZeroZen** |
+| Selling courses, running cohorts &amp; building community | **LearnFlow** + **PayFlow** + **OpenFlow** |
+
+> **Start with OpenFlow, because the barrier is lowest. Go deeper with the open-source Flow family, because each one excels at its craft. Work in Studio, because the whole ecosystem will live right on your desktop.** Explore the full map at [nownexts.com/product](https://nownexts.com/product).
+
+---
+
+## Community, Docs & Contributing
+
+- **Documentation**: [Platform v3 RFC](docs/PLUGIN-PLATFORM-RFC.md) · [Long-Term Governance](docs/PLATFORM-EVOLUTION-GOVERNANCE.md) · [Polyglot SDK Guide](sdk/README.md) · [Deployment Guide](docs/DEPLOYMENT.md) · [Contributing](CONTRIBUTING.md) *(most guides are in Chinese)*
+- **Community &amp; Support**: [nownexts.com/community](https://nownexts.com/community) · [Developers Portal](https://nownexts.com/developers) · [GitHub Issues](https://github.com/sevenaaaaaaaaa/openflow/issues) · `hello@nownexts.com`
+- **License**: OpenFlow is released under the [MIT License](LICENSE). Individual products in the Understory family state their open-source licenses in their respective repositories.
+
+<p align="center">
+  If OpenFlow or any tool in the Understory family helps your work, give us a ⭐ <b>Star</b> and join us in building an open growth ecosystem.<br>
+  <sub>Made by Understory · <a href="https://nownexts.com">nownexts.com</a></sub>
+</p>

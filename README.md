@@ -1,239 +1,414 @@
 <p align="center">
-  <a href="https://nownexts.com"><img src="docs/readme/banner.png" alt="林下 Understory —— 你不缺怎么做，你缺该做什么" width="100%"></a>
+  <a href="https://nownexts.com">
+    <img src="docs/readme/banner.png" alt="林下 Understory · OpenFlow —— 你不缺怎么做，你缺该做什么" width="100%">
+  </a>
 </p>
+
+<h1 align="center">OpenFlow（开务）· 林下 Understory 开放增长操作系统</h1>
 
 <p align="center">
   <b>别人的增长工具，默认你有一支团队。林下 Understory 做的，是给没有团队的人的那一套。</b><br>
-  它自己爬信号、自己出草稿、自己盯该跟进谁——你只做判断，不做事。
+  一套 <b>MIT 开源、AI 原生、支持多语言插件扩展</b>的增长操作系统内核——它自己盯信号、出草稿、算归因、排主线；你只做判断，不做事。
 </p>
 
 <p align="center">
-  <a href="https://nownexts.com">官网</a> ·
-  <a href="#产品矩阵">产品矩阵</a> ·
-  <a href="#快速开始">免费开始</a> ·
-  <a href="docs/USAGE-GUIDE.md">文档</a> ·
-  <a href="README.en.md">English</a>
+  <a href="https://nownexts.com"><strong>访问官网（线上实机）</strong></a> ·
+  <a href="#快速开始"><strong>5 分钟部署</strong></a> ·
+  <a href="#真实界面眼见为实">界面预览</a> ·
+  <a href="#platform-v3-技术架构面向工程师">Platform v3 架构</a> ·
+  <a href="#愿景开源初心与路线图">愿景与路线图</a> ·
+  <a href="#产品矩阵">12 件开源产品家族</a> ·
+  <a href="README.en.md"><strong>English</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://nownexts.com"><img src="https://img.shields.io/badge/官网-nownexts.com-3E6B4A" alt="官网"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/OpenFlow-MIT-2563eb" alt="License: MIT"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.5.0-7c5cff" alt="Version 2.5.0"></a>
+  <a href="https://nownexts.com"><img src="https://img.shields.io/badge/Live_Site-nownexts.com-3E6B4A?style=flat-square" alt="官网"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb?style=flat-square" alt="License: MIT"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/OpenFlow-v2.5_%2B_Platform_v3.1-7c5cff?style=flat-square" alt="Version"></a>
+  <a href="docs/PLUGIN-PLATFORM-RFC.md"><img src="https://img.shields.io/badge/SDK-PHP_%7C_Python_%7C_TypeScript-0f766e?style=flat-square" alt="Polyglot SDK"></a>
+  <a href="api/v1/docs.php"><img src="https://img.shields.io/badge/OpenAPI-3.1.0-1d4ed8?style=flat-square" alt="OpenAPI 3.1.0"></a>
+  <a href="docs/MCP-SETUP.md"><img src="https://img.shields.io/badge/MCP-23_Tools-b45309?style=flat-square" alt="23 MCP Tools"></a>
+  <a href="scripts/ci.sh"><img src="https://img.shields.io/badge/Contract_Tests-181_Suites-15803d?style=flat-square" alt="181 Contract Test Suites"></a>
 </p>
 
-<p align="center"><sub>Seven · 十年增长操盘 · 核心能力永久开源 · 数据在你自己的服务器</sub></p>
+<p align="center"><sub>Seven · 十年增长操盘实战沉淀 · 核心能力永久 MIT 开源 · 全部 Flow 家族坚持开源 · 数据 100% 留在你自己的服务器</sub></p>
 
 ---
 
-## 你可能正在经历
+### 30 秒找到你想看的内容
 
-- 「每天花 3 小时找选题、改文章，真正该做的判断反而没时间做。」
-- 「知道增长该做什么，但哪些交给 Agent、哪些必须自己来，一直没想清楚。」
-- 「试了几个工具，最后都变成：还得我自己来。」
+| 你的角色 | 你最关心的问题 | 直达入口 |
+|---|---|---|
+| **一人公司 / 主理人 / 最终用户** | 装上之后每天怎么用？零代码能不能跑通内容到成交？ | [真实界面预览](#真实界面眼见为实) · [5 分钟快速开始](#快速开始) · [开源与托管方案](#开源与商业化方案) |
+| **产品经理 / 增长操盘手** | TIPS 闭环怎么落地？AI 自动执行和人工审批的边界在哪？ | [为什么是 OpenFlow](#为什么是-openflow) · [TIPS 闭环与双档位](#tips四件事收进同一条增长回路) · [能力边界](#适合谁与诚实边界) |
+| **程序员 / 架构师 / 插件开发者** | 架构是否过时？如何用 Python / TS / Go / Rust 扩展？工程质量如何？ | [Platform v3 架构](#platform-v3-技术架构面向工程师) · [30 秒写插件](#30-秒开发一个跨语言插件) · [开源生态与路线图](#愿景开源初心与路线图) |
 
-营销自动化默认你有市场团队，CRM 默认你有销售，数据分析默认你有分析师。
-五个工具，五份等着人来喂的工作。**一人公司缺的从来不是工具，是人。**
+---
 
-## 林下是什么
+## 为什么是 OpenFlow
 
-林下，是树冠之下的那一层：不起眼，却撑着整片林子的生长。一人公司也是这样。
+市面上的主流增长工具，本质都是**多人协作软件**——CRM 默认你有销售，MA 默认你有市场部，BI 默认你有数据分析师，CMS 默认你有开发和设计。一个人的公司把这五样买齐，得到的不是一支团队，而是**五个等着人来喂数据的后台**。
 
-林下 Understory 只服务一种人：一个人扛着一家公司的人。
-AI 让「没有人」第一次不等于「做不了」。我们把十二件产品排成三层，哪段缺人，就用哪件补上。
+> **一人公司与小团队缺的从来不是工具，是人。** AI 让「没有人」第一次不等于「做不了」。
 
-## 产品矩阵
+| 对比维度 | 传统拼装方案（5 个 SaaS 各自为战） | OpenFlow + 林下生态 |
+|---|---|---|
+| **数据归属与成本** | 客户名单散落 5 家云厂商，按席位/联系人数层层加价 | **数据 100% 留在你自己的服务器**；核心 MIT 永久开源，零按人头税 |
+| **日常工作方式** | 每天在 5 个后台间复制粘贴、手工对账 | 打开**「今日主线」**，钱与时效优先排好，草稿与待办直接等你拍板 |
+| **AI 参与深度** | 在输入框旁挂一个聊天按钮，产出仍需手工搬运 | **AI 岗位每日交班 + 23 个 MCP 工具 + 统一 AI 网关预算熔断**，原生融入全站数据 |
+| **扩展与成长上限** | 换工具 = 推倒重写 + 迁移地狱 | **单容器零依赖起步**，长大后一键按 `docker compose --profile` 叠加 Redis / PostgreSQL 与 11 个官方跨语言引擎 |
 
-每件都能单独跑、单独见效；互通走公开 API——拔掉任何一个，其余照常运行。
+**三条可立刻进代码核验的承诺：**
 
-> 命名口径见 [docs/NAMING.md](docs/NAMING.md)：中文名是品牌名，代码/仓库/技术文档用拉丁名；旧名「芭乐派」已作废。
+1. **你的网站认得出每一个访客**：内置实时 CDP 画像与匿名 → 实名自动归并，看清谁来过几次、看过什么、哪篇内容真正带来成交。
+2. **AI 替你干脏活，方向盘永远在你手里**：AI 岗位按你设的周期盯热点、出选题、写草稿，但**发布、群发、调价、收款全部过人工审批闸门**（`AutonomyGuard` + `ActionApprovalView`）；即使不配任何模型 Key，整套系统也能优雅降级运行。
+3. **整个网站都能被 Agent 直接调用**：不止后台有 AI，内置 **<!--m:mcp_tools-->23<!--/m--> 个 MCP 工具**与 **<!--m:api_endpoints-->126<!--/m--> 个 API 端点**（OpenAPI 3.1），Claude / Cursor / 自研 Agent 可直接读写内容、查线索、看营收。
 
-**入口层 · 一整套系统，门槛最低**
+---
 
-| 产品 | 一句话 | 适合谁 | 入口 |
-|---|---|---|---|
-| **开务 OpenFlow** | 内容、访客数据、自动触达、在线成交，一个人跑得完的增长系统 | 想一次配齐整套系统的一人公司、小团队 | [产品页](https://nownexts.com/product/openflow) · [GitHub](https://github.com/sevenaaaaaaaaa/openflow) · [自托管](#快速开始) |
+## 真实界面：眼见为实
 
-**进阶层 · Flow 家族，单点更深**
+全站 <!--m:admin_pages-->196<!--/m--> 个后台页面采用统一的暖纸编辑部设计系统（`assets/tokens.css` + `admin-ui.css`）、全局 `⌘K` 命令面板与 TIPS 顶栏导航——复杂能力按场景折叠，打开就能上手，不需要读完厚手册才敢点第一下。
 
-| 产品 | 一句话 | 适合谁 | 入口 |
-|---|---|---|---|
-| **风媒 MFlow** | AI 生成、多平台分发、轻触达；不换 CMS，不锁模型 | 内容创作者、电商卖家 | [产品页](https://nownexts.com/product/mflow) · [GitHub](https://github.com/sevenaaaaaaaaa/mflow) · [在线体验](https://nownexts.com/mflow/) |
-| **魔块 WebsFlow** | 面向投放的落地页工场：出页、上线、看数据、放量，当天闭环 | 投手、活动运营 | [产品页](https://nownexts.com/product/webs-flow) · [GitHub](https://github.com/sevenaaaaaaaaa/websflow) · [在线体验](https://nownexts.com/webflow/) |
-| **触级 UserLoop** | 埋点、身份合并、分群，对接任何 MA 的全域数据中枢 | 多平台团队、代理商 | [产品页](https://nownexts.com/product/userloop) · [GitHub](https://github.com/sevenaaaaaaaaa/userloop) |
-| **洞澜 inFlow** | 替你盯外部世界：趋势、舆情、竞品，每天给出情报 | 品牌方、内容策划 | [产品页](https://nownexts.com/product/inflow) · [GitHub](https://github.com/sevenaaaaaaaaa/inflow) |
-| **芭乐 Pay PayFlow** | 一行代码嵌进任何页面：收款、订阅、老带新返佣 | 创作者、独立开发者 | [产品页](https://nownexts.com/product/payflow) · [GitHub](https://github.com/sevenaaaaaaaaa/payflow) |
-| **林下学院 LearnFlow** | 上课、进度、测验、证书，课程交付一个后台管完 | 讲师、教练、训练营主理人 | [产品页](https://nownexts.com/product/learnflow) · [GitHub](https://github.com/sevenaaaaaaaaa/learnflow) |
-
-**工作台层 · Studio，长在你的桌面上**
-
-| 产品 | 一句话 | 适合谁 | 入口 |
-|---|---|---|---|
-| **鹿蕊 Litmus** | 知识 OS：人随手记、AI 帮你建，知识是磁盘上的普通 Markdown | 知识工作者、开发者 | [产品页](https://nownexts.com/product/litmus) · [GitHub](https://github.com/sevenaaaaaaaaa/litmus) · [下载](https://github.com/sevenaaaaaaaaa/litmus/releases/latest) |
-| **松萝 Liana** | 隐私输入法：按键不离开设备，零遥测，P2P 端到端同步 | 重隐私人群、效率用户 | [产品页](https://nownexts.com/product/liana) · [GitHub](https://github.com/sevenaaaaaaaaa/liana) · [下载](https://github.com/sevenaaaaaaaaa/liana/releases/latest) |
-| **成章 ConFlow** | 看完一条视频，得到可发布的文章和可放映的幻灯片（引擎已并入 Litmus） | 内容团队、知识博主 | [产品页](https://nownexts.com/product/conflow) · [在 Litmus 里打开加工](https://nownexts.com/litmus/) · [引擎仓库](https://github.com/sevenaaaaaaaaa/V2HTML) |
-| **林可兔 LinkTo** | 邮件工作台：AI 分类降噪、摘要起草，数据全在本地 | 邮件重度用户、商务人士 | [产品页](https://nownexts.com/product/linkto) · [GitHub](https://github.com/sevenaaaaaaaaa/linkto) · [下载](https://github.com/sevenaaaaaaaaa/linkto/releases/latest) |
-| **零真 ZeroZen** | 浏览器扩展：本地规则拦广告和弹窗，规则管不到的交给 AI | 所有浏览器用户 | [产品页](https://nownexts.com/product/zerozen) · [GitHub](https://github.com/sevenaaaaaaaaa/zerozen) · [下载](https://github.com/sevenaaaaaaaaa/zerozen/releases/latest) |
-
-> 鹿蕊、松萝、林可兔、零真，名字都取自林下生态。三层的全貌见 [nownexts.com/product](https://nownexts.com/product)。
-
-## 我该从哪件开始
-
-| 你的情况 | 从这里开始 |
-|---|---|
-| 只缺收款 / 只缺落地页 / 只缺情报 | PayFlow / WebsFlow / inFlow，零依赖，今天就能用 |
-| 投放 → 收款 → 沉淀 | WebsFlow 承接页 + PayFlow 收款 + UserLoop 数据 |
-| 一个人当编辑部 | inFlow 情报 + MFlow 生产分发 + UserLoop 效果回流 |
-| 卖课、开训练营 | LearnFlow 交付 + PayFlow 收款 + MFlow 触达 |
-| 想要一整套，数据在一处 | **OpenFlow** |
-
-从 OpenFlow 开始，因为门槛最低；在 Flow 里变深，因为单点更强；用 Studio 工作，因为矩阵终将长在每个人的桌面上。
-
-## OpenFlow 一天替你干什么
-
-| | |
-|---|---|
-| <img src="docs/screenshots/01-today.png" alt="今日主线"> | <img src="docs/screenshots/05-agent-posts.png" alt="AI 岗位"> |
-| **你打开电脑，今天先做什么已经排好。** 全站信号收成一条主线：先处理钱与时效，再推进今日目标。 | **草稿等你改，不用从空白页开始。** AI 岗位每天盯热点、出选题、写稿，发布永远由你拍板。 |
-| <img src="docs/screenshots/02-dashboard.png" alt="经营驾驶舱"> | <img src="assets/images/product/automation.png" alt="营销自动化"> |
-| **哪个来源真的带来成交，一眼看清。** 访客、线索、订单、收入在一张驾驶舱里。 | **你的方法，变成每天自动跑的流程。** 新线索欢迎、购买后关怀，一键创建，确认后再启用。 |
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/01-today.png" alt="今日主线 —— 全站信号收成一条行动队列" width="100%">
+      <br>
+      <b>① 今日主线：打开电脑，今天先做什么已经排好</b><br>
+      <sub>全站线索、逾期任务、每日晨会简报与 AI 判断收成一条行动脊柱——先处理钱与时效，再推进今日目标。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/05-agent-posts.png" alt="AI 岗位 —— 有 KPI 与工具白名单的数字员工" width="100%">
+      <br>
+      <b>② AI 岗位：不是一次性对话，是每天交班的数字员工</b><br>
+      <sub>给每个 AI 岗位设工具白名单、节奏与目标（如每周 3 篇待审草稿），草稿永远待审，连续不达标自动降级为「仅建议」。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/02-dashboard.png" alt="经营驾驶舱 —— 访客、线索、订单与收入一屏看清" width="100%">
+      <br>
+      <b>③ 经营驾驶舱：哪个来源真的带来成交，一眼看清</b><br>
+      <sub>近 30 天访客、CRM 线索、已支付订单、收入趋势、UTM 来源归因与 AI 异常解读汇聚在同一张经营面板。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/03-cdp.png" alt="CDP 数据中台 —— 实时画像、留存、RFM 与行为漏斗" width="100%">
+      <br>
+      <b>④ CDP 数据中台：认出每一个访客，自动发现转化漏点</b><br>
+      <sub>内置行为追踪、用户画像、留存/RFM/路径/漏斗分析与实时分群；单机 SQLite 即可跑通，高并发可无缝接入 Redis。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/07-studio.png" alt="OpenFlow Studio —— 画布、Flow、Loop 与审批中心统一编排台" width="100%">
+      <br>
+      <b>⑤ OpenFlow Studio：画布、Flow、Loop 与审批中心合一</b><br>
+      <sub>把可视化流程画布、确定性 Flow、受控 AI Loop、行动审批中心、决策轨迹与广告回传收在同一入口，操作可回溯、可撤销。</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/06-content-hub.png" alt="内容中心 —— 文章、页面、下载资料与播客统一管理" width="100%">
+      <br>
+      <b>⑥ 内容中心：文章、落地页、下载资料、播客与多语言一处管完</b><br>
+      <sub>支持批量导入、SEO/GEO 健康分体检、48 种展示区块构建器、11 种界面语言，以及来自 AI 岗位或外部插件的待审草稿流。</sub>
+    </td>
+  </tr>
+</table>
 
 <details>
-<summary>它的一天，按时间看</summary>
+<summary><b>展开查看：OpenFlow 替你干活的一天（按时间线）</b></summary>
 
-| 时间 | 它在做什么 |
-|---|---|
-| 你还没起床 | 爬完行业热点，选题按优先级排好 |
-| 你打开电脑 | 草稿等你改；昨天该跟进的人已经列好 |
-| 你在忙交付 | 认出老访客，给他看更相关的内容；表单留资自动进 CRM |
-| 你下班之后 | 巡检全站：哪页报错、哪页慢、哪块内容是空的 |
-| 每周 | 把「哪个来源真的带来成交」算给你 |
+| 时段 | OpenFlow 在后台替你做什么 | 你需要做什么 |
+|---|---|---|
+| **你还没起床** | 按你设定的周期采集行业热点，结合站点数据生成优先级选题与待审草稿 | 什么都不用做 |
+| **你打开电脑** | 「今日主线」已把 48 小时未跟进的高意向线索、逾期任务、AI 晨会摘要排在最上方 | 花 10 分钟审核草稿、拍板发布与跟进 |
+| **你在忙交付** | 自动识别回访老客并展示相关内容；表单留资自动入 CRM 并触发欢迎流 | 专注服务客户与打磨产品 |
+| **你下班之后** | `SelfEvolve` 自动巡检全站 404、慢页面、空模块与异常日志，输出可核验改进清单 | 安心休息 |
+| **每周复盘** | 汇总「哪篇文章 / 哪个渠道真正带来订单与收入」，回流校准下一周选题策略 | 做战略判断，而不是做 Excel 搬运工 |
 
-运行周期由你设定。
 </details>
 
-## TIPS：四件事放进同一条链路
+---
 
-林下的方法论叫 TIPS。四力不是四个功能区，而是一条回路：成交的真相回流洞察，洞察再调整内容与渠道。
+## TIPS：四件事收进同一条增长回路
 
-| 力 | 它负责 | 承载产品 |
+林下的方法论叫 **TIPS**。它不是四个割裂的功能菜单，而是一条首尾相连的数据与行动闭环——成交的真相回流到洞察，洞察再驱动下一轮内容与个性化触达：
+
+```mermaid
+flowchart LR
+    T["<b>T · 触达 Touch</b><br/>官网 / 内容 / 落地页 / SEO·GEO / 学院"] --> I["<b>I · 洞察 Insight</b><br/>实时 CDP / 归因漏斗 / 外部情报 / 对话式 BI"]
+    I --> P["<b>P · 个性化 Personalize</b><br/>动态分群 / 旅程画布 / 全局频控 / AI 岗位"]
+    P --> S["<b>S · 销售 Sales</b><br/>CRM 线索 / 收款订阅 / 课程交付 / 分佣裂变"]
+    S -. "成交真相回流校准" .-> I
+```
+
+- **确定性路径走 Flow**：欢迎序列、购后交付、定时分发、退款撤权——一次编排，每天稳定执行。
+- **探索性路径走受控 Loop**：没把握的增长假设，由 `LoopRuntime`（只读分析）提出 `ActionProposal`，经 `ActionApprovalView` 人工确认后执行，全程记录 `DecisionTrace`。**挡位可以换，方向盘永远在你手里。**
+
+---
+
+## Platform v3 技术架构（面向工程师）
+
+很多人一看到 PHP 会本能地问：「这技术栈会不会过时？AI 和现代前端怎么接？并发上来了 SQLite 扛得住吗？」
+
+**我们的工程答案非常务实——不堆砌重型框架，也不用单语言锁死生态：**
+OpenFlow 用 **零依赖的 PHP 8.1+ / SQLite** 守住 L0 内核的「30 秒单容器可运行」极简门槛，同时在 **Platform v3** 上完成了彻底的现代平台化升级——引入统一网关、多语言插件运行时、双活密钥轮换、CloudEvents 异步总线、双模存储与微前端桥接。
+
+```mermaid
+flowchart TB
+    subgraph Edge["统一边缘网关（可选 Caddy ForwardAuth / Nginx / 内置 router.php）"]
+        GW["统一 TLS · 路由隔离<br/>/api/v1/* → 核心契约 | /plugin-admin/{id} → 后台 | /svc/{id}/* → 跨语言服务 | /p/{slug} → ProDeck"]
+        FA["ForwardAuth (/api/internal-auth.php)<br/>统一主体 Admin/Member · HMAC-SHA256 · 双活密钥轮换 (SECRET + SECRET_PREV)"]
+    end
+
+    subgraph Kernel["L0 · OpenFlow Growth OS Kernel（PHP 8.1+ · strict_types · 冻结瘦身）"]
+        Core["TIPS 导航壳 · 内容/知识真源 · CDP · 权限 RBAC · ApiPolicy Fail-Closed"]
+        Bridge["微前端壳 openflow-bridge.js<br/>主题 Token 同步 · 高度自适应 · Toast · 路由"]
+        Cap["CapabilityProvider（10 大能力槽）<br/>高优先级接管 · 离线自动降级 native"]
+        AI["统一 AI Gateway (/api/ai-proxy.php)<br/>OpenAI 兼容 · 按 (tenant, plugin) 预算熔断"]
+        MCP["统一 MCP Hub (mcp-server.php)<br/>23 核心工具 + 动态聚合已启用插件工具"]
+    end
+
+    subgraph Plugins["L1 官方 11 件 & L2 社区插件（三种隔离运行时 · 禁用即清零）"]
+        SVC["<b>runtime: service</b>（默认进程/容器隔离）<br/>Python / TypeScript / Go / Rust<br/>WebsFlow · MFlow · UserLoop · inFlow · ConFlow"]
+        CLI["<b>runtime: client</b>（60s 一次性配对码 → 最小 Scope PAT）<br/>桌面应用与浏览器扩展<br/>Litmus · LinkTo · Liana · ZeroZen"]
+        PHP["<b>runtime: php-inproc</b>（官方审签同进程模块）<br/>PayFlow · LearnFlow"]
+    end
+
+    subgraph Infra["可插拔加速基础设施（无它必降级 · 零外部依赖起步）"]
+        BUS["EventBus（CloudEvents 1.0）<br/>默认 File Outbox (flock 原子写) ⇄ 配置 OF_REDIS_URL 自动切 Redis Streams + DLQ 重放"]
+        DB["Database + MigrationRunner<br/>默认 SQLite WAL (插件独立 plugin.db) ⇄ OF_DB_DRIVER=pgsql 自动切 PostgreSQL (独立 Schema plugin_{id})"]
+    end
+
+    Edge --> Kernel
+    FA -. "X-OpenFlow-Actor/Tenant/Signature" .-> SVC
+    Kernel <--> Plugins
+    Kernel --> Infra
+    Plugins --> Infra
+```
+
+### 工程师会关心的 6 项硬指标与工程护栏
+
+| 工程维度 | 真实实现与可核验证据 | 代码 / 规范落点 |
 |---|---|---|
-| **T** 触达 Touch | 在对的时间、渠道，把内容递到人面前 | OpenFlow · MFlow · 林可兔 LinkTo |
-| **I** 洞察 Insight | 从几百个指标里捞出该看的那几个 | UserLoop · inFlow |
-| **P** 个性化 Personality | 给对的人，在对的时刻，说对的话 | OpenFlow · UserLoop |
-| **S** 销售 Sales | 从触达到成交，让收入流向你 | PayFlow · LearnFlow |
+| **代码体量与模块化** | <!--m:admin_pages-->196<!--/m--> 后台页 · <!--m:api_endpoints-->126<!--/m--> API 端点 · <!--m:lib_files-->253<!--/m--> 核心类 · <!--m:mcp_tools-->23<!--/m--> MCP 工具 · <!--m:plugins-->18<!--/m--> 仓库插件 | `php scripts/metrics.php` |
+| **三层显式版本契约** | Manifest v3（向下兼容 v2 并提供 12 个月过渡期与自动迁移）、`/api/v1/*` 标准 `ApiEnvelope`（OpenAPI 3.1.0）、CloudEvents 1.0 只增字段契约 | [ApiEnvelope.php](lib/ApiEnvelope.php) · `/api/v1/platform/contracts` |
+| **安全默认 Fail-Closed** | 第三方插件强制容器隔离；新建 `api/*.php` 未在 `ApiPolicy` 显式定级直接阻断 CI；后台写操作全量 CSRF；ForwardAuth 支持 `OF_GATEWAY_SECRET_PREV` 零停机密钥轮换 | [ApiPolicy.php](lib/ApiPolicy.php) · [FamilyBridge.php](lib/FamilyBridge.php) |
+| **数据安全与双模扩容** | `json_write` 采用 `tmp + LOCK_EX + rename` 原子写防写穿；插件通过 `Database::pluginConn()` 严格隔离存储；配置 `OF_REDIS_URL` / `OF_DB_DRIVER=pgsql` 平滑扩容 | [Database.php](lib/Database.php) · [EventBus.php](lib/EventBus.php) · [MigrationRunner.php](lib/MigrationRunner.php) |
+| **自动化质量棘轮** | <!--m:php_tests-->181<!--/m--> 套隔离临时 `OF_DATA_DIR` 契约测试 · PHPStan Level 5 · `strict_types=1` 覆盖率棘轮 · `ruff` · 故事线/设计护栏 · `gitleaks` 零泄露扫描 | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
+| **跨语言 SDK 零依赖** | 官方提供纯标准库 Python / TypeScript / PHP 插件 SDK 与脚手架，CI 每次自动执行三语言 ForwardAuth 与 HMAC 互验 | [sdk/README.md](sdk/README.md) · [PLUGIN-PLATFORM-RFC.md](docs/PLUGIN-PLATFORM-RFC.md) |
 
-已知的方法交给 Flow 稳定执行；没把握的路径，由受控的 Loop 从建议开始。挡位可以换，方向盘永远在你手里。
-想读完整的思路，见 [docs/VISION.md](docs/VISION.md)。
+### 30 秒开发一个跨语言插件
+
+不需要写一行 PHP，用你最顺手的 Python 或 TypeScript 就能把工具或 AI Agent 接入 OpenFlow 后台菜单、权限体系、AI 网关与事件总线：
+
+```bash
+# 1. 生成 Platform v3 跨语言插件骨架（支持 --lang=python | ts | php，或 --runtime=client）
+php bin/of plugin new my-growth-agent --runtime=service --lang=python --area=insight
+
+# 2. 按 RFC-003 规范自动校验清单、权限、能力槽与路由防撞车（0 错误即可接入）
+php bin/of plugin validate plugins/my-growth-agent
+
+# 3. 平台日常运维 CLI（全部支持 --json 输出，Agent 友好）
+php bin/of migrate up                   # 幂等执行数据库版本化迁移（SQLite / PostgreSQL）
+php bin/of events stats                 # 查看 EventBus 驱动（file_outbox / redis_streams）与死信队列
+php bin/of auth rotate-secret           # 零停机双活轮换 ForwardAuth 内部网关密钥
+php bin/of plugin migrate plugins/old   # 将旧版 v2 plugin.json 一键平滑升级为 v3
+```
+
+---
 
 ## 快速开始
 
-**先看一眼**：[nownexts.com](https://nownexts.com) 本身就跑在 OpenFlow 上。
+> **先体验再决定**：[nownexts.com](https://nownexts.com) 本身就运行在 OpenFlow 上，你可以直接体验真实前台、能力地图与开发者中心。
 
-**不想碰服务器**：云托管个人版 ¥99/月起，[咨询开通](https://nownexts.com/consultation)。
-
-**自己装（Docker，推荐）**：
+### 方式一：Docker 单容器极速启动（推荐 · 零外部依赖）
 
 ```bash
 git clone https://github.com/sevenaaaaaaaaa/openflow.git && cd openflow
 docker compose up -d
-# 打开 http://127.0.0.1:8080/setup-wizard.php 完成安装（未安装时首页不会自动跳向导）
+# 访问 http://127.0.0.1:8080/setup-wizard.php 完成 1 分钟初始化
 ```
 
-**本地预览（PHP 8.1+）**：
+### 方式二：按需叠加平台基础设施与 Flow 生态（Docker Compose Profiles）
+
+随着业务增长，无需迁移数据，一行命令按需叠加异步 Worker、Caddy ForwardAuth 网关、Redis Streams、PostgreSQL 或任意 Flow 家族引擎：
+
+```bash
+# 叠加常驻事件 Worker + Caddy 网关 + Redis Streams + PostgreSQL
+docker compose --profile worker --profile gateway --profile queue --profile postgres up -d
+
+# 或一键拉起包含 Flow 家族 Sidecar 的完整生态栈
+docker compose --profile flow-all up -d
+```
+
+### 方式三：本机 10 秒零依赖预览（仅需 PHP 8.1+，无需 MySQL / Redis / Node）
 
 ```bash
 php -S 127.0.0.1:8080 router.php
 ```
 
-只需要 PHP 8 + SQLite，不用 MySQL、Redis、Node。
+- 完整部署方案选型（Docker / Apache / Nginx / NAS / 宝塔与 1Panel）：[部署指南索引](docs/guides/README.md)
+- 从零到上线验收：[快速开始](docs/guides/quickstart.md) · [上线五项验收清单](docs/guides/go-live-checklist.md) · [部署总指南](docs/DEPLOYMENT.md)
 
-- 部署形态怎么选：[部署指南索引](docs/guides/README.md)（Docker / Apache / Nginx / NAS / 宝塔与 1Panel）
-- 从零到能访问：[快速开始](docs/guides/quickstart.md)
-- 上线前逐项确认：[上线验收清单](docs/guides/go-live-checklist.md)（五项全绿才算上线）
-- 内部运维口径：[Agent 部署指南](docs/AGENT-DEPLOY.md)
+---
 
-## 开源与定价
+## 开源与商业化方案
 
-付费买的是省下你的时间，不是解锁功能。
+### 为什么我们要推进 OpenFlow 的商业化？
 
-| 方案 | 价格 | 适合谁 |
+我们想把话说在明处：
+
+1. **我们坚持对 OpenFlow 核心及全部 Flow 家族产品保持开源。** 你随时可以免费克隆、私有部署、二次开发，数据与代码永远在你手里。
+2. **OpenFlow 的商业化，不是为了给开源功能上锁，而是为了给整个开源家族与社区插件建立可持续的「生存与孵化空间」。**
+   单靠个人用爱发电，开源工具很难走过三年。我们通过 OpenFlow 提供省心的云托管、企业私有化交付、专属集成与生态服务获得健康现金流，反哺整个 Flow 家族的长期迭代，同时也让外部开发者基于 Platform v3 打造的开源/商业插件能够直接触达真实付费用户，形成正向循环。
+3. **欢迎所有开发者共建生态**：无论你写 Python、TypeScript、Go、Rust 还是 PHP，都可以用 30 秒脚手架把自己的垂直工具或 AI Agent 接入 OpenFlow，或通过 [nownexts.com/developers](https://nownexts.com/developers) 提交开源项目自动适配上架。
+
+| 方案 | 价格 | 你买到的是什么 | 适合谁 |
+|---|---|---|---|
+| **开源自部署（MIT）** | **¥0 · 永久** | 完整开源核心能力 + Platform v3 插件底座 + MCP/OpenAPI + 自带模型 Key | 开发者、技术型一人公司、强数据合规团队 |
+| **云托管 · 个人版** | **¥99 / 月**（年付 ¥990） | 零运维开箱即用 + 自动备份/HTTPS + 含基础模型额度 + 随时全量导出数据 | 专注业务与内容、不想碰服务器的超级个体 |
+| **云托管 · 增长版** | **¥299 / 月**（年付 ¥2,990） | 多席位 RBAC 协作 + 更高额度 + 优先支持 + 官方 Flow 引擎快捷开通 | 2–5 人精干增长团队与工作室 |
+| **企业私有化 / 定制** | **按需报价** | 私有集群部署（PG + Redis + Caddy 网关）+ 专属插件/企业系统集成 | 有合规审计与定制集成要求的组织 |
+
+> 付费买的是**省下你的运维时间与托管服务**，不是靠阉割开源版逼你升级。完整对比见 [nownexts.com/pricing](https://nownexts.com/pricing) · [预约 30 分钟诊断](https://nownexts.com/consultation)。
+
+---
+
+## 愿景、开源初心与路线图
+
+### 理念与愿景
+
+**林下（Understory）**，是森林树冠之下不起眼、却托举整片森林生命力的那一层。一人公司、独立创作者、开源开发者与小团队也是如此。
+
+我们的愿景很朴素：**让没有庞大团队的人，今天就能用上一套开放、模块化、由 AI 协力运转且完全属于自己的增长操作系统。**
+OpenFlow 守住「极简、稳定、开放」的 L0 内核纪律——未来凡是「关掉它系统依然完整」的新垂直能力，一律做成独立开源插件与社区共建，绝不把核心做成封闭臃肿的商业黑盒（详见 [平台长期演进与治理规范](docs/PLATFORM-EVOLUTION-GOVERNANCE.md)）。
+
+### 公开路线图（诚实区分「已验证落地」与「下一步」）
+
+| 阶段 | 状态 | 核心里程碑 |
 |---|---|---|
-| 开源自部署 | **¥0**，永久 | 动手能力强、在意数据。MIT 协议，全部核心能力 |
-| 云托管 · 个人版 | ¥99/月（年付 ¥990） | 一个人的公司，不想管运维 |
-| 云托管 · 增长版 | ¥299/月（年付 ¥2,990） | 2–5 人小团队，要席位与权限 |
-| 私有化 / 定制 | 按需报价 | 有合规与集成要求的组织 |
+| **v2.5 · 行动脊柱与 TIPS 闭环** | ✅ 已落地 | 今日主线、AI 岗位交班、统一「人」对象 CDP、对话式 BI、48 区块构建器、课程/直播/活动打通、<!--m:mcp_tools-->23<!--/m--> 个 MCP 工具 |
+| **Platform v3.0–3.1 · 开放插件平台底座** | ✅ 已落地 | 三类运行时（`service`/`client`/`php-inproc`）、11 件官方家族插件协议贯通、统一 AI Gateway、Redis Streams / PostgreSQL 双模适配、插件独立存储、ForwardAuth 双活轮换、`/api/v1/*` 契约信封、Python/TS/PHP SDK 与 CI 契约棘轮 |
+| **Phase Next · 极致上手与插件瘦身** | 🚧 推进中 | 首登 3 步零摩擦向导与行业场景模板库；将企微/飞书审批与 Bot（`connector-feishu-wecom`）、数仓导出（`warehouse-sync`）、广告归因回传（`ads-bridge`）模块化为官方 L1 插件；公开 MCP 接入示例与互动文档 |
+| **Phase Horizon · 开发者生态与智能协同** | 🔭 规划中 | 官方多 Agent 技能包（`loop-agent-pack`）与 B2B 客户门户插件（`tob-portal`）；社区插件市场孵化与创作者分润机制；PostgreSQL `pgvector` 原生知识检索；Studio 桌面套件与全线 Flow 引擎的本地-云端无缝联动 |
 
-以上是 OpenFlow 的价格，[完整对比](https://nownexts.com/pricing)；其他产品见各自产品页。
+---
 
-## 适合谁，不适合谁
+## 适合谁与诚实边界
 
-| 适合 | 不适合 |
+主动说出边界，比含糊其辞更能赢得信任。
+
+| 最适合使用 OpenFlow 的人 | 坦诚说，暂时不适合的场景 |
 |---|---|
-| 一个人（或两三个人）在做的公司、品牌、工作室 | 已有成熟市场团队 + 数据团队的中大型公司——对你们是重复建设 |
-| 内容驱动获客：写文章、做课程、接咨询、卖数字产品 | 需要复杂多人审批流的组织 |
-| 在意数据自主权，不想把客户名单交给别人的云 | 想要像素级自由设计的品牌官网 |
+| 一个人或 2–5 人运营的公司、个人品牌、咨询与知识工作室 | 已有成熟市场部 + 数据团队的中大型企业（对你们属于重复建设） |
+| 靠内容、GEO/SEO、课程、数字产品或专业服务获客的团队 | 需要超重型多级跨部门 ERP/审批流的传统集团 |
+| 重视数据主权、希望用 AI 与开源生态长期复利的开发者与创业者 | 追求纯艺术级像素动画定制的品牌展示型官网 |
+
+**我们坚持的工程诚实边界：**
+- **AI 产出皆为草稿与建议**：高风险写操作（发布、群发、调价、退款）必须人工确认。
+- **区分为「已实现 / 已验证」与「演进方向」**：`SelfEvolve` 自动体检并产出可核验改进清单，不会未经授权私自改你的代码；没有真实客户授权数据前，绝不编造「提升 X%」的营销口径。
+- **生产部署建议**：Serverless 平台仅适合静态演示，生产环境请使用 Docker 或标准 Linux/NAS 服务器部署。
+
+---
+
+## 产品矩阵
+
+**林下 Understory 三层十二件开源产品家族**——每件都是独立产品，能单独安装、单独见效；彼此通过公开 API 与 OpenFlow Platform v3 互通，**拔掉任何一个，其余照常运行**。
+
+> 命名口径见 [docs/NAMING.md](docs/NAMING.md)：中文名是品牌名，代码/仓库与技术文档使用拉丁名。我们坚持对 Flow 家族全部产品保持开源，欢迎给感兴趣的单品点 Star、提 PR 或独立部署使用。
+
+### 第一层 · 入口层：开放增长操作系统内核
+
+| 产品 | 技术栈 | 一句话定位 | 适合谁 | 直达入口 |
+|---|---|---|---|---|
+| **开务 OpenFlow** | `PHP 8` · `SQLite / PG` · `Platform v3` | 内容、CDP、自动化触达、交易变现与多语言插件生态合一的增长操作系统内核 | 想一套配齐并作为矩阵中枢的一人公司、小团队与开发者 | [产品页](https://nownexts.com/product/openflow) · [GitHub](https://github.com/sevenaaaaaaaaa/openflow) · [快速开始](#快速开始) |
+
+### 第二层 · 进阶层：开源 Flow 家族（单点更深 · 坚持开源 · 独立可用）
+
+| 产品 | 技术栈 | 一句话定位 | 适合谁 | 直达入口 |
+|---|---|---|---|---|
+| **风媒 MFlow** | `Python` | AI 多语内容生产、三轮质检门禁与多平台分发引擎；不换 CMS，不锁模型 | 内容创作者、GEO 运营、电商卖家 | [产品页](https://nownexts.com/product/mflow) · [GitHub](https://github.com/sevenaaaaaaaaa/mflow) · [在线体验](https://nownexts.com/mflow/) |
+| **魔块 WebsFlow** | `Node / JS` | 面向投放的高转化落地页工场：可视化出页、上线、看数据、放量当天闭环 | 广告投手、活动运营、独立站卖家 | [产品页](https://nownexts.com/product/webs-flow) · [GitHub](https://github.com/sevenaaaaaaaaa/websflow) · [在线体验](https://nownexts.com/webflow/) |
+| **触级 UserLoop** | `Python` | 独立全域营销数据中枢：埋点、实名合并、动态分群与旅程触达，对接任意 MA | 多平台运营团队、代理商 | [产品页](https://nownexts.com/product/userloop) · [GitHub](https://github.com/sevenaaaaaaaaa/userloop) |
+| **洞澜 inFlow** | `Python` | 替你盯外部世界的情报增长站：趋势、舆情、竞品监控，每日输出可执行情报 | 品牌方、内容策划、市场研究 | [产品页](https://nownexts.com/product/inflow) · [GitHub](https://github.com/sevenaaaaaaaaa/inflow) |
+| **芭乐 Pay · PayFlow** | `PHP 8` | 一行代码嵌进任何页面：统一收款、订阅续费、优惠券与老带新分佣结算 | 创作者、独立开发者、SaaS 主理人 | [产品页](https://nownexts.com/product/payflow) · [GitHub](https://github.com/sevenaaaaaaaaa/payflow) |
+| **林下学院 LearnFlow** | `PHP 8` | 课程与训练营交付工作台：开营节奏、进度打卡、作业测验与证书一处管完 | 讲师、教练、训练营主理人 | [产品页](https://nownexts.com/product/learnflow) · [GitHub](https://github.com/sevenaaaaaaaaa/learnflow) |
+
+### 第三层 · 工作台层：Studio 桌面套件（本地优先 · 隐私可控 · 与家族打通）
+
+| 产品 | 技术栈 | 一句话定位 | 适合谁 | 直达入口 |
+|---|---|---|---|---|
+| **鹿蕊 Litmus** | `Rust` | AI 原生本地知识 OS：人随手记、AI 帮你建，知识永远是磁盘上的普通 Markdown | 知识工作者、开发者、研究者 | [产品页](https://nownexts.com/product/litmus) · [GitHub](https://github.com/sevenaaaaaaaaa/litmus) · [下载](https://github.com/sevenaaaaaaaaa/litmus/releases/latest) |
+| **松萝 Liana** | `Rust` | 隐私优先跨平台输入法：按键永不离开设备，零遥测，支持同步个人知识库词条 | 重隐私人群、重度文字效率用户 | [产品页](https://nownexts.com/product/liana) · [GitHub](https://github.com/sevenaaaaaaaaa/liana) · [下载](https://github.com/sevenaaaaaaaaa/liana/releases/latest) |
+| **成章 ConFlow** | `Python` | 视频转可发布文章与 30 套主题可放映幻灯片（引擎已同步并入 Litmus「加工」） | 知识博主、内容团队、教育者 | [产品页](https://nownexts.com/product/conflow) · [Litmus 内打开](https://nownexts.com/litmus/) · [引擎仓库](https://github.com/sevenaaaaaaaaa/V2HTML) |
+| **林可兔 LinkTo** | `Desktop` | 本地数据 AI 邮件与通知审批工作台：降噪分类、摘要起草、一键确认发布 | 邮件重度用户、商务与运营负责人 | [产品页](https://nownexts.com/product/linkto) · [GitHub](https://github.com/sevenaaaaaaaaa/linkto) · [下载](https://github.com/sevenaaaaaaaaa/linkto/releases/latest) |
+| **零真 ZeroZen** | `Browser Ext` | 跨浏览器广告净化与网页剪藏扩展：本地规则拦截，一键剪藏素材直通知识/选题库 | 所有浏览器用户、内容搜集者 | [产品页](https://nownexts.com/product/zerozen) · [GitHub](https://github.com/sevenaaaaaaaaa/zerozen) · [下载](https://github.com/sevenaaaaaaaaa/zerozen/releases/latest) |
+
+### 常见组合：按你的当下需求直接起步
+
+| 你的当下场景 | 推荐组合（零前置依赖） |
+|---|---|
+| 想要一整套增长底座，数据与账号全在一处 | **OpenFlow**（单容器起步，按需开启其他插件） |
+| 只缺收款 / 只缺投放落地页 / 只缺行业情报 | 直接单用 **PayFlow** / **WebsFlow** / **inFlow** |
+| 广告投放 → 高转化承接 → 收款 → 数据沉淀 | **WebsFlow** + **PayFlow** + **UserLoop** |
+| 一个人运转专业编辑部与多语 GEO 矩阵 | **inFlow** + **MFlow** + **UserLoop** + **ZeroZen** |
+| 卖课、开训练营、沉淀私域社群与复购 | **LearnFlow** + **PayFlow** + **OpenFlow** |
+
+> **从 OpenFlow 开始，因为门槛最低；在 Flow 里变深，因为单点更强；用 Studio 工作，因为整个生态终将长在每个人的桌面上。** 三层全景见 [nownexts.com/product](https://nownexts.com/product)。
+
+---
 
 ## 常见问题
 
 <details>
-<summary><b>要写代码吗？</b></summary>
+<summary><b>不懂代码能用吗？</b></summary>
 
-不用。四力都能可视化配置；想深入的开发者有 API、Webhook、MCP 和插件可以接。
+可以。内容发布、落地页搭建、CDP 画像、自动化触达、收款与课程交付全部支持可视化操作；同时为工程师完整保留 OpenAPI 3.1、Webhook、23 个 MCP 工具、CLI 与多语言插件 SDK。
 </details>
 
 <details>
-<summary><b>能只用其中一件吗？</b></summary>
+<summary><b>可以只用某一件产品，而不装 OpenFlow 吗？</b></summary>
 
-能。十二件都独立可用，不要求你先装任何东西。哪天想升级，数据可以平滑并入。
+完全可以。12 件产品都是独立仓库、独立可用，不强制先装任何母体系统；未来需要统一账号、数据与 AI 预算时，可通过标准公开 API 平滑并入。
 </details>
 
 <details>
-<summary><b>数据放在哪？</b></summary>
+<summary><b>AI 模型要额外收费吗？不配模型能跑吗？</b></summary>
 
-自部署时，数据 100% 在你自己的服务器，随时导出，无云端回传。云托管的数据也能随时完整导出。
+开源版接入你自己的模型 Key（支持主流 OpenAI 兼容接口），费用直接付给模型厂商，并内置 `AiBudget` 按租户/插件预算熔断；云托管版含月度额度。不配置任何模型也可以正常建站、收线索、跑自动化与交易，只是不自动写稿。
 </details>
 
 <details>
-<summary><b>AI 要额外花钱吗？</b></summary>
+<summary><b>数据存在哪里？如何避免厂商锁定？</b></summary>
 
-开源版接你自己的模型 Key，费用直接付给模型厂商；云托管含月度额度。没配模型也照样跑，只是不自动写稿。
+自部署时，全部代码与数据 100% 落在你自己的服务器（SQLite / JSON 或你自管的 PostgreSQL），无任何云端回传，打包 `./data` 与 `./uploads` 即可完成全量备份迁移；云托管版同样支持随时全量导出。
 </details>
 
 <details>
-<summary><b>林下和 OpenFlow 是什么关系？</b></summary>
+<summary><b>如何参与贡献或发布自己的插件？</b></summary>
 
-林下 Understory 是品牌与产品矩阵之名，讲方法论、做社区；OpenFlow 是它的入口层，MIT 开源的增长操作系统。方法论告诉你怎么做，OpenFlow 让你真的能做。
+阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [RFC-003 Platform v3 规范](docs/PLUGIN-PLATFORM-RFC.md)，运行 `php bin/of plugin new` 即可在 30 秒内生成 Python / TypeScript / PHP 插件骨架。你也可以直接在 [nownexts.com/developers](https://nownexts.com/developers) 提交你的开源仓库参与生态共建。
 </details>
-
-## 用过的人怎么说
-
-> 「一个人做播客加卖课，数据原来散在三个地方。现在选题、发布、转化在一条线上，月底复盘不用再翻六个后台。」
-> —— 林之然，播客主理人
-
-> 「开源版装在自己服务器，数据不出域这点对我们行业是硬要求。评估了三个 SaaS，最后是这个谈得最痛快。」
-> —— 沈亦舟，财税咨询
-
-## 边界
-
-- AI 的产出都是草稿和建议；发布、群发、价格、支付永远要你确认。
-- 「高意向线索 → 成交」的自动闭环还在真实数据里验证；自我进化是方向，不是现状。
-- Vercel 等 Serverless 形态只适合演示，生产请用 Docker 或服务器部署。
-
-我们区分已实现、已接入、已被使用、已验证有效，不把远景写成现状。
 
 ---
 
-<details>
-<summary><b>文档索引</b></summary>
+## 文档导航与社区共建
 
-- [使用指南](docs/USAGE-GUIDE.md) · [部署指南](docs/DEPLOYMENT.md) · [功能总附录](docs/APPENDIX-FEATURES.md)
-- [产品北极星与设计思路](docs/VISION.md) · [功能地图](docs/PRODUCT-MAP.md)
-- [插件开发](docs/PLUGIN-DEV.md) · [MCP 接入](docs/MCP-SETUP.md) · [架构规范](docs/handbook/ARCHITECTURE.md)
-- [变更日志](CHANGELOG.md)
+<details>
+<summary><b>展开完整文档索引（架构 / 部署 / 插件开发 / 治理规范）</b></summary>
+
+- **快速上手与部署**：[使用指南](docs/USAGE-GUIDE.md) · [部署总指南](docs/DEPLOYMENT.md) · [多环境部署索引](docs/guides/README.md) · [功能总附录](docs/APPENDIX-FEATURES.md)
+- **平台架构与插件开发**：[Platform v3 协议规范 (RFC-003)](docs/PLUGIN-PLATFORM-RFC.md) · [长期演进与治理规范](docs/PLATFORM-EVOLUTION-GOVERNANCE.md) · [多语言 SDK 手册](sdk/README.md) · [插件开发指南](docs/PLUGIN-DEV.md) · [MCP 接入指南](docs/MCP-SETUP.md)
+- **产品理念与贡献**：[产品北极星](docs/VISION.md) · [功能地图](docs/PRODUCT-MAP.md) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md)
+
 </details>
 
-**社区**：[增长社区](https://nownexts.com/community) · [学院](https://nownexts.com/academy) · [GitHub Issues](https://github.com/sevenaaaaaaaaa/openflow/issues) · hello@nownexts.com
+- **官网与社区**：[nownexts.com](https://nownexts.com) · [增长社区](https://nownexts.com/community) · [林下学院](https://nownexts.com/academy) · [开发者中心](https://nownexts.com/developers)
+- **问题反馈与交流**：[GitHub Issues](https://github.com/sevenaaaaaaaaa/openflow/issues) · [GitHub Discussions](https://github.com/sevenaaaaaaaaa/openflow/discussions) · `hello@nownexts.com`
+- **开源协议**：OpenFlow 以 [MIT License](LICENSE) 开源；家族其他产品的开源协议详见各自仓库。
 
-**License**：OpenFlow 以 [MIT](LICENSE) 开源。其他产品的协议见各自仓库。
-
-<p align="center"><sub>林下 Understory 出品 · <a href="https://nownexts.com">nownexts.com</a></sub></p>
+<p align="center">
+  如果这个项目或林下家族的某件开源工具帮到了你，欢迎点一颗 ⭐ <b>Star</b> 支持我们与更多生态开发者同行。<br>
+  <sub>林下 Understory 出品 · <a href="https://nownexts.com">nownexts.com</a></sub>
+</p>
