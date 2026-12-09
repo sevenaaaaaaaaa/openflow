@@ -12,10 +12,10 @@ class ApiDocs {
      */
     public static function generate(): array {
         $openapi = [
-            'openapi' => '3.0.3',
+            'openapi' => '3.1.0',
             'info' => [
-                'title' => site_config_get('site_name', 'OpenFlow XMP') . ' API',
-                'description' => 'OpenFlow XMP 开放接口文档',
+                'title' => site_config_get('site_name', 'OpenFlow') . ' API',
+                'description' => 'OpenFlow Platform v3 开放接口文档（对外承诺 /api/v1/* 统一信封契约，老 api/*.php 仅保持向后兼容）',
                 'version' => of_version(),
                 'contact' => [
                     'name' => 'OpenFlow',
@@ -120,6 +120,32 @@ class ApiDocs {
                         'error' => ['type' => 'string'],
                     ],
                 ],
+                'ApiEnvelope' => [
+                    'type' => 'object',
+                    'description' => 'Platform v3 `/api/v1/*` 统一标准信封（向后兼容只增不删字段）',
+                    'required' => ['ok', 'data', 'error', 'meta'],
+                    'properties' => [
+                        'ok' => ['type' => 'boolean'],
+                        'data' => ['description' => '成功载荷，失败时为 null'],
+                        'error' => [
+                            'type' => ['object', 'null'],
+                            'properties' => [
+                                'code' => ['type' => 'string'],
+                                'message' => ['type' => 'string'],
+                                'details' => ['description' => '可选错误明细'],
+                            ],
+                        ],
+                        'meta' => [
+                            'type' => 'object',
+                            'required' => ['api_version', 'request_id', 'timestamp'],
+                            'properties' => [
+                                'api_version' => ['type' => 'string', 'example' => '1.0'],
+                                'request_id' => ['type' => 'string', 'example' => 'req_a1b2c3d4e5f67890'],
+                                'timestamp' => ['type' => 'string', 'format' => 'date-time'],
+                            ],
+                        ],
+                    ],
+                ],
             ],
         ];
     }
@@ -128,11 +154,68 @@ class ApiDocs {
      * 获取 API 路径定义
      */
     /**
-     * 路径定义：从 api/*.php **自动生成**（真实端点），鉴权档位取自 ApiPolicy。
+     * 路径定义：汇总 Platform v3 `/api/v1/*` 契约端点 + 从 api/*.php **自动生成**的兼容端点，鉴权档位取自 ApiPolicy。
      * 人工整理的域分组与用途说明见 docs/API-INVENTORY.md。
      */
     private static function getPaths(): array {
-        $paths = [];
+        $paths = [
+            '/api/v1/platform/contracts' => [
+                'get' => [
+                    'tags' => ['Platform v3'],
+                    'summary' => '查询 OpenFlow Platform v3 三层版本契约与协议协商元数据（公开）',
+                    'responses' => [
+                        '200' => [
+                            'description' => '标准 ApiEnvelope 成功响应',
+                            'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/ApiEnvelope']]],
+                        ],
+                    ],
+                ],
+            ],
+            '/api/v1/platform/capabilities' => [
+                'get' => [
+                    'tags' => ['Platform v3'],
+                    'summary' => '查询 10 个 CapabilityProvider 业务能力槽与当前接管状态',
+                    'security' => [['adminSession' => []], ['bearerAuth' => []]],
+                    'responses' => [
+                        '200' => ['description' => '标准 ApiEnvelope 能力槽列表'],
+                        '401' => ['description' => '未认证'],
+                    ],
+                ],
+            ],
+            '/api/v1/platform/plugins' => [
+                'get' => [
+                    'tags' => ['Platform v3'],
+                    'summary' => '查询已安装插件清单（含 schema_version、runtime、弃用窗口提示）',
+                    'security' => [['adminSession' => []], ['bearerAuth' => []]],
+                    'responses' => [
+                        '200' => ['description' => '标准 ApiEnvelope 插件列表'],
+                        '401' => ['description' => '未认证'],
+                    ],
+                ],
+            ],
+            '/api/v1/platform/events' => [
+                'get' => [
+                    'tags' => ['Platform v3'],
+                    'summary' => '查询 EventBus 队列驱动（file_outbox / redis_streams）、订阅数与死信队列状态',
+                    'security' => [['adminSession' => []], ['bearerAuth' => []]],
+                    'responses' => [
+                        '200' => ['description' => '标准 ApiEnvelope EventBus 状态'],
+                        '401' => ['description' => '未认证'],
+                    ],
+                ],
+            ],
+            '/api/v1/platform/storage' => [
+                'get' => [
+                    'tags' => ['Platform v3'],
+                    'summary' => '查询 Database 驱动（sqlite / pgsql）、插件隔离策略与版本化迁移状态',
+                    'security' => [['adminSession' => []], ['bearerAuth' => []]],
+                    'responses' => [
+                        '200' => ['description' => '标准 ApiEnvelope 存储与迁移状态'],
+                        '401' => ['description' => '未认证'],
+                    ],
+                ],
+            ],
+        ];
         foreach (glob(__DIR__ . '/../api/*.php') ?: [] as $file) {
             $slug = basename($file, '.php');
             if (in_array($slug, ['plugin'], true)) continue;   // 插件路由：/api/plugin/{id}/{path}
@@ -241,7 +324,7 @@ class ApiDocs {
     private static function getTags(): array {
         return array_map(
             fn($t) => ['name' => $t, 'description' => $t . '类端点'],
-            ['内容/CMS', 'AI/Agent', '数据/CDP', '营销/触达', '商业/交易', '社区/活动/课程', '账户', 'SEO/搜索', '站点/运维', '其他']
+            ['Platform v3', '内容/CMS', 'AI/Agent', '数据/CDP', '营销/触达', '商业/交易', '社区/活动/课程', '账户', 'SEO/搜索', '站点/运维', '其他']
         );
     }
 

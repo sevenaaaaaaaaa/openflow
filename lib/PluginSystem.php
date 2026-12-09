@@ -150,6 +150,9 @@ class PluginSystem {
             $meta['category'] = $category;
             $meta['bundled'] = !isset($registry['installed'][$pluginId]);
             $meta['dir'] = $dir;
+            if ($meta['schema_version'] < 3 && empty($meta['deprecation_notice'])) {
+                $meta['deprecation_notice'] = "plugin.json (v{$meta['schema_version']}) 仍受向后兼容支持（至少保留 12 个月 / 2 个大版本过渡期），建议运行 `php bin/of plugin migrate plugins/{$pluginId}` 平滑升级为 openflow-plugin.json v3。";
+            }
 
             // Check if plugin is enabled in registry
             $enabled = (bool)($registry['enabled'][$pluginId] ?? ($meta['enabled_by_default'] ?? true));

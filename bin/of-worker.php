@@ -56,13 +56,13 @@ if (function_exists('pcntl_signal')) {
 
 if (!$daemon) {
     $res = $runTick();
-    echo json_encode(['ok' => true, 'mode' => 'once', 'ts' => date('c')] + $res, JSON_UNESCAPED_UNICODE) . "\n";
+    echo json_encode(['ok' => true, 'mode' => 'once', 'driver' => EventBus::driver(), 'ts' => date('c')] + $res, JSON_UNESCAPED_UNICODE) . "\n";
     flock($lockFp, LOCK_UN);
     fclose($lockFp);
     exit(0);
 }
 
-echo "[of-worker] daemon started (interval={$interval}s, limit={$limit})\n";
+echo "[of-worker] daemon started (driver=" . EventBus::driver() . ", interval={$interval}s, limit={$limit})\n";
 while (!$stop) {
     $res = $runTick();
     if ($res['bus']['processed'] > 0 || (int)($res['schedules']['ran'] ?? 0) > 0) {

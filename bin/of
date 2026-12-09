@@ -226,22 +226,96 @@ switch ($cmd) {
             if (empty($res['ok'])) {
                 exit(1);
             }
+        } elseif ($sub === 'migrate' && $targetArg !== '') {
+            $dryRun = in_array('--dry-run', $params, true) || (($pOpts['dry-run'] ?? '') === '1');
+            $res = PluginScaffolder::migrateV2ToV3($targetArg, $dryRun);
+            of_json($res);
+            if (empty($res['ok'])) {
+                exit(1);
+            }
         } elseif ($sub === 'list') {
             $rows = [];
             foreach (PluginSystem::get_plugins() as $id => $m) {
                 $rows[] = [
-                    'id'             => $id,
-                    'name'           => $m['name'] ?? $id,
-                    'version'        => $m['version'] ?? '',
-                    'schema_version' => (int)($m['schema_version'] ?? 2),
-                    'runtime'        => $m['runtime'] ?? 'php-inproc',
-                    'category'       => $m['category'] ?? 'community',
-                    'enabled'        => !empty($m['enabled']),
+                    'id'                 => $id,
+                    'name'               => $m['name'] ?? $id,
+                    'version'            => $m['version'] ?? '',
+                    'schema_version'     => (int)($m['schema_version'] ?? 2),
+                    'runtime'            => $m['runtime'] ?? 'php-inproc',
+                    'category'           => $m['category'] ?? 'community',
+                    'enabled'            => !empty($m['enabled']),
+                    'deprecation_notice' => (string)($m['deprecation_notice'] ?? ''),
                 ];
             }
             of_json(['ok' => true, 'plugins' => $rows]);
         } else {
-            of_out('用法: php bin/of plugin new <id> [--runtime=service|client|php-inproc] [--lang=python|ts|php] [--area=touch|insight|personalize|sales|studio] [--dir=<path>] | plugin validate <path> | plugin list');
+            of_out('用法: php bin/of plugin new <id> [--runtime=service|client|php-inproc] [--lang=python|ts|php] [--area=touch|insight|personalize|sales|studio] [--dir=<path>] | plugin validate <path> | plugin migrate <path> [--dry-run] | plugin list');
+        }
+        break;
+
+    // ─── migrate（版本化数据库迁移：SQLite / PostgreSQL 双模）───
+    case 'migrate':
+        require_once __DIR__ . '/../lib/MigrationRunner.php';
+        $sub = $params[0] ?? 'status';
+        $dryRun = in_array('--dry-run', $params, true);
+        $scope = null;
+        foreach ($params as $tok) {
+            if (str_starts_with($tok, '--scope=')) {
+                $scope = substr($tok, 8);
+            }
+        }
+        if ($sub === 'up') {
+            $res = MigrationRunner::up($scope, $dryRun);
+            of_json($res);
+            if (empty($res['ok'])) exit(1);
+        } elseif ($sub === 'status') {
+            of_json(['ok' => true] + MigrationRunner::status($scope));
+        } else {
+            of_out('用法: php bin/of migrate [status|up] [--dry-run] [--scope=core]');
+        }
+        break;
+
+    // ─── events（EventBus 监控、消费与死信队列重放）───
+    case 'events':
+        require_once __DIR__ . '/../lib/EventBus.php';
+        $sub = $params[0] ?? 'stats';
+        $limit = 50;
+        $jobId = null;
+        foreach ($params as $tok) {
+            if (str_starts_with($tok, '--limit=')) $limit = max(1, min(500, (int)substr($tok, 8)));
+            if (str_starts_with($tok, '--job=')) $jobId = substr($tok, 6);
+        }
+        if ($sub === 'stats') {
+            of_json(['ok' => true] + EventBus::stats());
+        } elseif ($sub === 'drain') {
+            of_json(['ok' => true] + EventBus::drain($limit));
+        } elseif ($sub === 'dlq') {
+            $dlq = EventBus::deadLetters();
+            of_json(['ok' => true, 'count' => count($dlq), 'items' => $dlq]);
+        } elseif ($sub === 'replay') {
+            of_json(EventBus::replayDeadLetters($jobId, $limit));
+        } else {
+            of_out('用法: php bin/of events [stats|drain|dlq|replay] [--limit=50] [--job=<job_id>]');
+        }
+        break;
+
+    // ─── auth（Platform v3 ForwardAuth 双活密钥轮换）───
+    case 'auth':
+        require_once __DIR__ . '/../lib/FamilyBridge.php';
+        $sub = $params[0] ?? 'status';
+        if ($sub === 'rotate-secret') {
+            of_json(FamilyBridge::rotateAuthSecret());
+        } elseif ($sub === 'status') {
+            $secrets = FamilyBridge::internalAuthSecrets();
+            of_json([
+                'ok'                 => true,
+                'active_key_count'   => count($secrets),
+                'dual_secret_active' => count($secrets) > 1,
+                'primary_fingerprint'=> substr(hash('sha256', $secrets[0]), 0, 12),
+                'prev_fingerprint'   => isset($secrets[1]) ? substr(hash('sha256', $secrets[1]), 0, 12) : '',
+            ]);
+        } else {
+            of_out('用法: php bin/of auth [status|rotate-secret]');
         }
         break;
 
@@ -255,5 +329,5 @@ switch ($cmd) {
         }
         of_out("OpenFlow CLI");
         of_out("用法: php bin/of <命令>");
-        of_out("命令: articles / article / pages / members / leads / orders / sentiment / topic / cron / search / plugin");
+        of_out("命令: articles / article / pages / members / leads / orders / sentiment / topic / cron / search / plugin / migrate / events / auth");
 }

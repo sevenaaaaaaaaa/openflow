@@ -13,13 +13,13 @@ parameters:
         - data
         - tests
         - src
-        - node_modules
+        - node_modules (?)
         - deploy
         - scripts
         - docs
-        - .deploy
+        - .deploy (?)
         - phpstan-bootstrap.php
-        - uploads
+        - uploads (?)
     bootstrapFiles:
         - phpstan-bootstrap.php
     treatPhpDocTypesAsCertain: false

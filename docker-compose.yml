@@ -27,6 +27,15 @@ services:
       OF_ENV: ${OF_ENV:-prod}
       SITE_URL: ${SITE_URL:-}
       OF_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+      OF_GATEWAY_SECRET: ${OF_GATEWAY_SECRET:-}
+      OF_GATEWAY_SECRET_PREV: ${OF_GATEWAY_SECRET_PREV:-}
+      OF_REDIS_URL: ${OF_REDIS_URL:-}
+      OF_DB_DRIVER: ${OF_DB_DRIVER:-sqlite}
+      OF_PG_HOST: ${OF_PG_HOST:-postgres}
+      OF_PG_PORT: ${OF_PG_PORT:-5432}
+      OF_PG_DB: ${OF_PG_DB:-openflow}
+      OF_PG_USER: ${OF_PG_USER:-openflow}
+      OF_PG_PASSWORD: ${OF_PG_PASSWORD:-}
     restart: unless-stopped
     networks:
       - openflow-net
@@ -43,6 +52,15 @@ services:
     environment:
       OF_ENV: ${OF_ENV:-prod}
       OF_BRIDGE_SECRET: ${OF_BRIDGE_SECRET:-}
+      OF_GATEWAY_SECRET: ${OF_GATEWAY_SECRET:-}
+      OF_GATEWAY_SECRET_PREV: ${OF_GATEWAY_SECRET_PREV:-}
+      OF_REDIS_URL: ${OF_REDIS_URL:-}
+      OF_DB_DRIVER: ${OF_DB_DRIVER:-sqlite}
+      OF_PG_HOST: ${OF_PG_HOST:-postgres}
+      OF_PG_PORT: ${OF_PG_PORT:-5432}
+      OF_PG_DB: ${OF_PG_DB:-openflow}
+      OF_PG_USER: ${OF_PG_USER:-openflow}
+      OF_PG_PASSWORD: ${OF_PG_PASSWORD:-}
     depends_on:
       - openflow
     restart: unless-stopped

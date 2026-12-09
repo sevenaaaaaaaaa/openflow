@@ -243,4 +243,54 @@ if (!function_exists('api_policy_defaults')) {
         echo json_encode(['ok' => false, 'error' => $msg, 'code' => $r['reason']], JSON_UNESCAPED_UNICODE);
         exit;
     }
+
+    /**
+     * 显式登记的存量公开 / 自带鉴权端点白名单（解 B4：新建 api/*.php 必须显式定级，未登记将在 CI 红灯阻断）。
+     *
+     * 规范：新接口优先走 `/api/v1/*` 标准信封，若确需在 `api/*.php` 新增端点，必须同步登记到
+     * `api_policy_defaults()`（admin / member / token）或经安全复核后加入本表。
+     *
+     * @return list<string>
+     */
+    function api_policy_public_allowlist(): array {
+        return [
+            'ab-event', 'activation', 'address', 'ads', 'agent', 'ai-article', 'ai-block',
+            'ai-canvas', 'ai-form', 'ai-landing', 'ai-repurpose', 'ambassador', 'article-export',
+            'article-stats', 'article-stats-batch', 'articles', 'ask-data-bi', 'bookmark',
+            'build-skill', 'builder-preview', 'cart', 'cdp', 'click-tracks', 'comment',
+            'community', 'community-config', 'consent', 'consultation', 'conversion', 'course',
+            'course-progress', 'cover-preview', 'create', 'developer', 'download',
+            'dynamic-content', 'event-register', 'evolution-report', 'follow', 'form-submit',
+            'geo-citable', 'growth-signal', 'help-feedback', 'hosted', 'indexnow-key',
+            'landing', 'lang', 'live', 'mail-track', 'mainline-ai', 'mall', 'marketplace',
+            'matrix', 'member', 'message', 'mp-login', 'nav-click', 'nav-submit', 'newsletter',
+            'nps-submit', 'oauth-callback', 'pages', 'pets', 'plugin', 'prodeck', 'promo',
+            'provision', 'public-content', 'publish-adapters', 'recommend', 'report', 'reports',
+            'scripts', 'sdk', 'search', 'search-public', 'seo', 'share', 'shop', 'site-agent',
+            'site-structure', 'sso', 'survey-submit', 'theme', 'tob-apply', 'tools', 'track',
+            'trend-radar', 'unsubscribe',
+        ];
+    }
+
+    /**
+     * 扫描 `api/*.php`，返回既不在 `api_policy_defaults()` 也不在 `api_policy_public_allowlist()` 中的未登记端点。
+     *
+     * @return list<string>
+     */
+    function api_policy_unregistered_endpoints(?string $apiDir = null): array {
+        $dir = $apiDir ?? (dirname(__DIR__) . '/api');
+        $registered = array_fill_keys(array_keys(api_policy_defaults()), true);
+        foreach (api_policy_public_allowlist() as $slug) {
+            $registered[$slug] = true;
+        }
+        $missing = [];
+        foreach (glob(rtrim($dir, '/') . '/*.php') ?: [] as $file) {
+            $slug = basename($file, '.php');
+            if (!isset($registered[$slug])) {
+                $missing[] = $slug;
+            }
+        }
+        sort($missing);
+        return $missing;
+    }
 }

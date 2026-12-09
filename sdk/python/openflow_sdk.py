@@ -81,18 +81,35 @@ def sign_actor_headers(
     }
 
 
+def _normalize_secrets(secret: str | list[str] | tuple[str, ...], prev_secret: str = "") -> list[str]:
+    candidates: list[str] = []
+    if isinstance(secret, str):
+        if secret.strip():
+            candidates.append(secret.strip())
+    else:
+        for item in secret:
+            s = str(item).strip()
+            if s:
+                candidates.append(s)
+    if prev_secret.strip():
+        candidates.append(prev_secret.strip())
+    return list(dict.fromkeys(candidates))
+
+
 def verify_actor_headers(
     headers: Mapping[str, str],
-    secret: str,
+    secret: str | list[str] | tuple[str, ...],
     *,
+    prev_secret: str = "",
     skew: int = 300,
     now: int | None = None,
 ) -> OpenFlowActor | None:
-    """Verify ForwardAuth headers from OpenFlow gateway.
+    """Verify ForwardAuth headers from OpenFlow gateway (supports dual-active secret rotation).
 
     Returns an `OpenFlowActor` on success, or `None` if signature/timestamp is invalid.
     """
-    if not secret:
+    secrets = _normalize_secrets(secret, prev_secret)
+    if not secrets:
         return None
     norm = _normalize_headers(headers)
     ts_str = norm.get("x-openflow-timestamp", "").strip()
@@ -114,8 +131,13 @@ def verify_actor_headers(
     tenant = norm.get("x-openflow-tenant", "")
 
     canonical = "\n".join([ts_str, actor_type, actor_id, role, tenant])
-    expected = "sha256=" + hmac.new(secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    matched = False
+    for sec in secrets:
+        expected = "sha256=" + hmac.new(sec.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(expected, sig):
+            matched = True
+            break
+    if not matched:
         return None
 
     raw_perms = norm.get("x-openflow-permissions", "")
@@ -142,13 +164,15 @@ def sign_webhook_body(raw_body: bytes | str, secret: str, *, timestamp: int | No
 def verify_webhook_signature(
     headers: Mapping[str, str],
     raw_body: bytes | str,
-    secret: str,
+    secret: str | list[str] | tuple[str, ...],
     *,
+    prev_secret: str = "",
     skew: int = 300,
     now: int | None = None,
 ) -> bool:
     """Verify HMAC-SHA256 signature on incoming EventBus / FamilyBridge HTTP deliveries."""
-    if not secret:
+    secrets = _normalize_secrets(secret, prev_secret)
+    if not secrets:
         return False
     norm = _normalize_headers(headers)
     ts_str = norm.get("x-openflow-timestamp", "").strip()
@@ -164,8 +188,11 @@ def verify_webhook_signature(
     if abs(current - ts_val) > skew:
         return False
 
-    _, expected = sign_webhook_body(raw_body, secret, timestamp=ts_val)
-    return hmac.compare_digest(expected, sig)
+    for sec in secrets:
+        _, expected = sign_webhook_body(raw_body, sec, timestamp=ts_val)
+        if hmac.compare_digest(expected, sig):
+            return True
+    return False
 
 
 def parse_cloud_event(raw_body: bytes | str) -> CloudEvent:
@@ -294,12 +321,23 @@ def verify_forward_auth_from_env(
     skew: int = 300,
     now: int | None = None,
 ) -> OpenFlowActor | None:
-    """Verify OpenFlow ForwardAuth headers using `OPENFLOW_BRIDGE_SECRET` / `OF_BRIDGE_SECRET`."""
+    """Verify OpenFlow ForwardAuth headers using `OF_GATEWAY_SECRET` / `OPENFLOW_BRIDGE_SECRET` (+ `*_PREV` rotation)."""
     src = os.environ if env is None else env
-    secret = (src.get("OPENFLOW_BRIDGE_SECRET") or src.get("OF_BRIDGE_SECRET") or "").strip()
-    if not secret:
+    secrets = [
+        s.strip()
+        for s in (
+            src.get("OF_GATEWAY_SECRET") or "",
+            src.get("OF_GATEWAY_SECRET_PREV") or "",
+            src.get("OPENFLOW_BRIDGE_SECRET") or "",
+            src.get("OPENFLOW_BRIDGE_SECRET_PREV") or "",
+            src.get("OF_BRIDGE_SECRET") or "",
+            src.get("OF_BRIDGE_SECRET_PREV") or "",
+        )
+        if s.strip()
+    ]
+    if not secrets:
         return None
-    return verify_actor_headers(headers, secret, skew=skew, now=now)
+    return verify_actor_headers(headers, secrets, skew=skew, now=now)
 
 
 def resolve_ai_proxy_config(

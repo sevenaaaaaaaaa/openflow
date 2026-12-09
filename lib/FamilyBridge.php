@@ -35,7 +35,7 @@ class FamilyBridge
     }
 
     /**
-     * 获取或生成平台级 ForwardAuth 内部签名密钥（落盘 data/platform-auth.key，永不入库）
+     * 获取或生成平台级 ForwardAuth 内部签名主密钥（落盘 data/platform-auth.key，永不入库）
      */
     public static function internalAuthSecret(): string
     {
@@ -51,6 +51,73 @@ class FamilyBridge
         @file_put_contents($file, $k . "\n", LOCK_EX);
         @chmod($file, 0600);
         return $k;
+    }
+
+    /**
+     * 获取双活轮换期上一代签名密钥（OF_GATEWAY_SECRET_PREV 或 data/platform-auth.prev.key）
+     */
+    public static function internalAuthPrevSecret(): string
+    {
+        $env = getenv('OF_GATEWAY_SECRET_PREV');
+        if (is_string($env) && trim($env) !== '') return trim($env);
+        $file = (defined('DATA_DIR') ? DATA_DIR : (__DIR__ . '/../data')) . '/platform-auth.prev.key';
+        if (is_file($file)) {
+            $k = trim((string)@file_get_contents($file));
+            if ($k !== '') return $k;
+        }
+        return '';
+    }
+
+    /**
+     * 返回当前所有有效验签密钥（主密钥 + 轮换过渡期旧密钥），支持零停机双活轮换
+     *
+     * @return list<string>
+     */
+    public static function internalAuthSecrets(): array
+    {
+        $primary = self::internalAuthSecret();
+        $prev = self::internalAuthPrevSecret();
+        $list = [$primary];
+        if ($prev !== '' && !hash_equals($primary, $prev)) {
+            $list[] = $prev;
+        }
+        return $list;
+    }
+
+    /**
+     * 原子轮换本地 ForwardAuth 密钥：旧主密钥降级为 prev 保留双活验签窗口，新主密钥立即生效。
+     *
+     * @return array{ok:bool,rotated_at:string,has_prev:bool,fingerprint:string,prev_fingerprint:string,env_override:bool}
+     */
+    public static function rotateAuthSecret(?string $newSecret = null): array
+    {
+        $dir = defined('DATA_DIR') ? DATA_DIR : (__DIR__ . '/../data');
+        @mkdir($dir, 0755, true);
+        $keyFile = $dir . '/platform-auth.key';
+        $prevFile = $dir . '/platform-auth.prev.key';
+
+        $old = is_file($keyFile) ? trim((string)@file_get_contents($keyFile)) : '';
+        if ($old === '') {
+            $old = self::internalAuthSecret();
+        }
+        $next = ($newSecret !== null && trim($newSecret) !== '')
+            ? trim($newSecret)
+            : ('ofgw_' . bin2hex(random_bytes(24)));
+
+        @file_put_contents($prevFile, $old . "\n", LOCK_EX);
+        @chmod($prevFile, 0600);
+        @file_put_contents($keyFile, $next . "\n", LOCK_EX);
+        @chmod($keyFile, 0600);
+
+        $envOverride = is_string(getenv('OF_GATEWAY_SECRET')) && trim((string)getenv('OF_GATEWAY_SECRET')) !== '';
+        return [
+            'ok'               => true,
+            'rotated_at'       => gmdate('Y-m-d\TH:i:s\Z'),
+            'has_prev'         => $old !== '',
+            'fingerprint'      => substr(hash('sha256', $next), 0, 12),
+            'prev_fingerprint' => substr(hash('sha256', $old), 0, 12),
+            'env_override'     => $envOverride,
+        ];
     }
 
     /**
@@ -84,10 +151,21 @@ class FamilyBridge
         ];
     }
 
-    /** 校验下游收到的 ForwardAuth 头签名（允许 ±300 秒时钟偏移） */
-    public static function verifyActorHeaders(array $headers, ?string $secret = null, int $skew = 300): bool
+    /**
+     * 校验下游收到的 ForwardAuth 头签名（允许 ±300 秒时钟偏移；支持双活密钥轮换）。
+     *
+     * @param array<string,mixed>       $headers
+     * @param string|list<string>|null  $secret  留空时自动尝试主密钥与 OF_GATEWAY_SECRET_PREV
+     */
+    public static function verifyActorHeaders(array $headers, string|array|null $secret = null, int $skew = 300): bool
     {
-        $sec = $secret ?? self::internalAuthSecret();
+        $secrets = match (true) {
+            is_array($secret)  => array_values(array_filter(array_map('strval', $secret), static fn(string $s): bool => $s !== '')),
+            is_string($secret) => ($secret !== '' ? [$secret] : []),
+            default            => self::internalAuthSecrets(),
+        };
+        if ($secrets === []) return false;
+
         $norm = [];
         foreach ($headers as $k => $v) $norm[strtolower((string)$k)] = (string)$v;
         $ts = $norm['x-openflow-timestamp'] ?? '';
@@ -100,8 +178,13 @@ class FamilyBridge
             $norm['x-openflow-role'] ?? '',
             $norm['x-openflow-tenant'] ?? '',
         ]);
-        $expect = 'sha256=' . hash_hmac('sha256', $canonical, $sec);
-        return hash_equals($expect, $sig);
+        foreach ($secrets as $sec) {
+            $expect = 'sha256=' . hash_hmac('sha256', $canonical, $sec);
+            if (hash_equals($expect, $sig)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

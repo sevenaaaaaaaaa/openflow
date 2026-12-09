@@ -89,16 +89,28 @@ export function signActorHeaders(
   };
 }
 
+function normalizeSecrets(secret: string | string[], prevSecret?: string): string[] {
+  const raw = Array.isArray(secret) ? secret : [secret];
+  if (prevSecret) raw.push(prevSecret);
+  const out: string[] = [];
+  for (const item of raw) {
+    const s = String(item ?? '').trim();
+    if (s && !out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
 /**
- * Verify ForwardAuth headers injected by OpenFlow Caddy/Nginx gateway.
+ * Verify ForwardAuth headers injected by OpenFlow Caddy/Nginx gateway (supports dual-active secret rotation).
  * Returns null if the signature is missing, tampered, or outside +/- skew seconds.
  */
 export function verifyActorHeaders(
   headers: HeaderMap,
-  secret: string,
-  opts?: { skew?: number; now?: number },
+  secret: string | string[],
+  opts?: { skew?: number; now?: number; prevSecret?: string },
 ): OpenFlowActor | null {
-  if (!secret) return null;
+  const secrets = normalizeSecrets(secret, opts?.prevSecret);
+  if (secrets.length === 0) return null;
   const norm = normalizeHeaders(headers);
   const tsStr = (norm['x-openflow-timestamp'] ?? '').trim();
   const sig = (norm['x-openflow-signature'] ?? '').trim();
@@ -117,8 +129,11 @@ export function verifyActorHeaders(
   const tenant = norm['x-openflow-tenant'] ?? '';
 
   const canonical = [tsStr, actorType, actorId, role, tenant].join('\n');
-  const expected = 'sha256=' + createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
-  if (!constantTimeEquals(expected, sig)) return null;
+  const matched = secrets.some((sec) => {
+    const expected = 'sha256=' + createHmac('sha256', sec).update(canonical, 'utf8').digest('hex');
+    return constantTimeEquals(expected, sig);
+  });
+  if (!matched) return null;
 
   const perms = (norm['x-openflow-permissions'] ?? '')
     .split(',')
@@ -152,15 +167,16 @@ export function signWebhookBody(
 }
 
 /**
- * Verify HMAC-SHA256 signature on incoming EventBus / FamilyBridge HTTP deliveries.
+ * Verify HMAC-SHA256 signature on incoming EventBus / FamilyBridge HTTP deliveries (supports dual-active rotation).
  */
 export function verifyWebhookSignature(
   headers: HeaderMap,
   rawBody: string | Buffer,
-  secret: string,
-  opts?: { skew?: number; now?: number },
+  secret: string | string[],
+  opts?: { skew?: number; now?: number; prevSecret?: string },
 ): boolean {
-  if (!secret) return false;
+  const secrets = normalizeSecrets(secret, opts?.prevSecret);
+  if (secrets.length === 0) return false;
   const norm = normalizeHeaders(headers);
   const tsStr = (norm['x-openflow-timestamp'] ?? '').trim();
   const sig = (norm['x-openflow-signature'] ?? '').trim();
@@ -173,8 +189,30 @@ export function verifyWebhookSignature(
   const skew = opts?.skew ?? 300;
   if (Math.abs(now - tsVal) > skew) return false;
 
-  const { signature: expected } = signWebhookBody(rawBody, secret, tsVal);
-  return constantTimeEquals(expected, sig);
+  return secrets.some((sec) => {
+    const { signature: expected } = signWebhookBody(rawBody, sec, tsVal);
+    return constantTimeEquals(expected, sig);
+  });
+}
+
+/**
+ * Verify OpenFlow ForwardAuth headers from environment variables (`OF_GATEWAY_SECRET` / `OPENFLOW_BRIDGE_SECRET` + `*_PREV`).
+ */
+export function verifyForwardAuthFromEnv(
+  headers: HeaderMap,
+  env: Record<string, string | undefined> = process.env,
+  opts?: { skew?: number; now?: number },
+): OpenFlowActor | null {
+  const secrets = normalizeSecrets([
+    env.OF_GATEWAY_SECRET ?? '',
+    env.OF_GATEWAY_SECRET_PREV ?? '',
+    env.OPENFLOW_BRIDGE_SECRET ?? '',
+    env.OPENFLOW_BRIDGE_SECRET_PREV ?? '',
+    env.OF_BRIDGE_SECRET ?? '',
+    env.OF_BRIDGE_SECRET_PREV ?? '',
+  ]);
+  if (secrets.length === 0) return null;
+  return verifyActorHeaders(headers, secrets, opts);
 }
 
 /**

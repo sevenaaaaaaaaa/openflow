@@ -66,6 +66,16 @@ else
   grn "✓ strict_types 覆盖 ${STRICT_COV}（>= ${STRICT_MIN}）"
 fi
 
+hdr "0.9/5 Platform v3 兼容棘轮（插件清单校验 + ApiPolicy 登记守卫 + 路由与跨语言双活互验）"
+if php scripts/check-platform-contracts.php >/tmp/of_ci_platform.log 2>&1; then
+  cat /tmp/of_ci_platform.log
+  grn "✓ Platform v3 契约门禁通过"
+else
+  red "✗ Platform v3 契约门禁失败"
+  cat /tmp/of_ci_platform.log
+  FAIL=1
+fi
+
 hdr "1/5 契约与单元测试（tests/*_test.php）"
 P=0; F=0
 for t in tests/*_test.php; do

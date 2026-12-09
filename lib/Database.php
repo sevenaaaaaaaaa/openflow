@@ -8,9 +8,140 @@ declare(strict_types=1);
 
 class Database {
     private static ?PDO $pdo = null;
+    private static string $activeDriver = 'sqlite';
+    /** @var array<string, PDO> */
+    private static array $pluginPdos = [];
+
+    public static function driver(): string {
+        if (self::$pdo !== null) {
+            return self::$activeDriver;
+        }
+        $env = strtolower(trim((string)(getenv('OF_DB_DRIVER') ?: '')));
+        $dsn = trim((string)(getenv('OF_PG_DSN') ?: ''));
+        return ($env === 'pgsql' || $env === 'postgres' || $env === 'postgresql' || $dsn !== '') ? 'pgsql' : 'sqlite';
+    }
+
+    public static function isPgsql(): bool {
+        return self::driver() === 'pgsql';
+    }
+
+    public static function autoIncrementPk(): string {
+        return self::isPgsql() ? 'BIGSERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    }
+
+    /** 关闭并重置缓存的数据库连接（用于测试隔离或切换驱动） */
+    public static function reset(): void {
+        self::$pdo = null;
+        self::$pluginPdos = [];
+        self::$activeDriver = 'sqlite';
+    }
+
+    /** 规范化插件隔离 Schema 名：plugin_{safe} */
+    public static function pluginSchema(string $pluginId): string {
+        $safe = strtolower(preg_replace('/[^a-z0-9_]/i', '_', $pluginId) ?? '');
+        $safe = trim($safe, '_');
+        if ($safe === '') {
+            throw new \InvalidArgumentException('无效的插件 ID');
+        }
+        return 'plugin_' . substr($safe, 0, 50);
+    }
+
+    /**
+     * 获取插件隔离数据库连接：
+     *  - PostgreSQL 模式：自动建独立 Schema `plugin_{id}` 并切换 search_path（严禁直写 public 宿主表）
+     *  - SQLite 模式（默认零依赖）：为每个插件分配独立 `DATA_DIR/plugins/{id}/plugin.db`（WAL 模式）
+     */
+    public static function pluginConn(string $pluginId): PDO {
+        $schema = self::pluginSchema($pluginId);
+        if (isset(self::$pluginPdos[$schema])) {
+            return self::$pluginPdos[$schema];
+        }
+        if (self::isPgsql()) {
+            $pdo = self::createPgsqlPdo();
+            $pdo->exec('CREATE SCHEMA IF NOT EXISTS "' . $schema . '"');
+            $pdo->exec('SET search_path TO "' . $schema . '", public');
+            self::$pluginPdos[$schema] = $pdo;
+            return $pdo;
+        }
+        $safeDir = preg_replace('/[^a-z0-9_-]/i', '', $pluginId) ?: $schema;
+        $dir = (defined('DATA_DIR') ? DATA_DIR : (__DIR__ . '/../data')) . '/plugins/' . $safeDir;
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $pdo = new PDO('sqlite:' . $dir . '/plugin.db');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('PRAGMA journal_mode=WAL;');
+        $pdo->exec('PRAGMA busy_timeout=15000;');
+        self::$pluginPdos[$schema] = $pdo;
+        return $pdo;
+    }
+
+    /** 插件级 ACID KV 存储（替代插件直接读写宿主 data/*.json） */
+    public static function pluginKvSet(string $pluginId, string $key, mixed $value): void {
+        $pdo = self::pluginConn($pluginId);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS plugin_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)');
+        $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        $stmt = $pdo->prepare('INSERT INTO plugin_kv (k, v, updated_at) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at');
+        $stmt->execute([$key, $json === false ? 'null' : $json, $now]);
+    }
+
+    public static function pluginKvGet(string $pluginId, string $key, mixed $default = null): mixed {
+        $pdo = self::pluginConn($pluginId);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS plugin_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)');
+        $stmt = $pdo->prepare('SELECT v FROM plugin_kv WHERE k = ?');
+        $stmt->execute([$key]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return $default;
+        $decoded = json_decode((string)$row['v'], true);
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : $default;
+    }
+
+    public static function pluginKvDelete(string $pluginId, string $key): bool {
+        $pdo = self::pluginConn($pluginId);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS plugin_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TEXT NOT NULL)');
+        $stmt = $pdo->prepare('DELETE FROM plugin_kv WHERE k = ?');
+        $stmt->execute([$key]);
+        return $stmt->rowCount() > 0;
+    }
+
+    private static function createPgsqlPdo(): PDO {
+        $dsn = trim((string)(getenv('OF_PG_DSN') ?: ''));
+        $user = (string)(getenv('OF_PG_USER') ?: 'openflow');
+        $pass = (string)(getenv('OF_PG_PASSWORD') ?: '');
+        if ($dsn === '') {
+            $host = (string)(getenv('OF_PG_HOST') ?: 'postgres');
+            $port = (string)(getenv('OF_PG_PORT') ?: '5432');
+            $db   = (string)(getenv('OF_PG_DB') ?: 'openflow');
+            $dsn  = "pgsql:host={$host};port={$port};dbname={$db}";
+        }
+        $pdo = new PDO($dsn, $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 5,
+        ]);
+        return $pdo;
+    }
+
+    /** 兼容 SQLite / PostgreSQL 的建表语句执行器 */
+    private static function execDdl(PDO $db, string $sql): void {
+        if (self::$activeDriver === 'pgsql') {
+            $sql = preg_replace('/INTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT/i', 'BIGSERIAL PRIMARY KEY', $sql) ?? $sql;
+        }
+        $db->exec($sql);
+    }
 
     public static function conn(): PDO {
         if (self::$pdo === null) {
+            if (self::driver() === 'pgsql') {
+                try {
+                    self::$pdo = self::createPgsqlPdo();
+                    self::$activeDriver = 'pgsql';
+                    return self::$pdo;
+                } catch (\Throwable $e) {
+                    // 仅当显式允许降级时回退 SQLite；否则向上抛错避免静默写错库
+                    if (getenv('OF_DB_FALLBACK_SQLITE') !== '1') {
+                        throw $e;
+                    }
+                }
+            }
             $dir = DATA_DIR . '/db';
             if (!is_dir($dir)) mkdir($dir, 0755, true);
             $file = $dir . '/openflow.db';
@@ -19,6 +150,7 @@ class Database {
             self::$pdo->exec('PRAGMA journal_mode=WAL;');
             // 写竞争主要来自 batch 事务与后台导出；5s 在高峰时不够，15s 让写操作排队而不是直接失败
             self::$pdo->exec('PRAGMA busy_timeout=15000;');
+            self::$activeDriver = 'sqlite';
         }
         return self::$pdo;
     }
@@ -120,7 +252,7 @@ class Database {
             created_at TEXT
         )");
         // 访问日志（埋点）
-        $db->exec("CREATE TABLE IF NOT EXISTS events (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             event TEXT, label TEXT, variant TEXT,
             page TEXT, uid TEXT,
@@ -137,7 +269,7 @@ class Database {
         // 非人类流量事件表（开发访问 / AI 爬虫 / 搜索爬虫 / 其他机器人）
         // 与 events 同构 + channel/ua 两列；track.php 入库前按 TrafficFilter 分流，
         // 所有现存分析查询只查 events → 自动只统计真实用户，零回归。
-        $db->exec("CREATE TABLE IF NOT EXISTS events_bot (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS events_bot (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             event TEXT, label TEXT, variant TEXT,
             page TEXT, uid TEXT,
@@ -175,7 +307,7 @@ class Database {
             try { $db->exec("CREATE INDEX IF NOT EXISTS {$name} ON {$def}"); } catch (Exception $e) {}
         }
         // 舆情监测结果
-        $db->exec("CREATE TABLE IF NOT EXISTS sentiment_results (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS sentiment_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             topic_id TEXT, source TEXT, title TEXT, url TEXT, snippet TEXT,
             sentiment TEXT DEFAULT '中性', created_at TEXT
@@ -197,7 +329,7 @@ class Database {
             created_at TEXT
         )");
         // 审核日志（风控）
-        $db->exec("CREATE TABLE IF NOT EXISTS moderation_log (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS moderation_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             target_type TEXT, target_id TEXT, action TEXT, reason TEXT,
             ai_score REAL DEFAULT 0, reviewer TEXT,
@@ -245,7 +377,7 @@ class Database {
             created_at TEXT
         )");
         // 优惠券使用记录
-        $db->exec("CREATE TABLE IF NOT EXISTS coupon_uses (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS coupon_uses (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             coupon_id TEXT,
             member_id TEXT,
@@ -292,7 +424,7 @@ class Database {
             updated_at TEXT
         )");
         // 学习进度表
-        $db->exec("CREATE TABLE IF NOT EXISTS learning_progress (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS learning_progress (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             member_id TEXT,
             course_id TEXT,
@@ -343,7 +475,7 @@ class Database {
             updated_at TEXT
         )");
         // 跟进记录表
-        $db->exec("CREATE TABLE IF NOT EXISTS lead_activities (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS lead_activities (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             lead_id TEXT,
             type TEXT,
@@ -373,7 +505,7 @@ class Database {
             try { $db->exec("ALTER TABLE members ADD COLUMN {$col}"); } catch (Exception $e) {}
         }
         // 会员积分记录
-        $db->exec("CREATE TABLE IF NOT EXISTS point_logs (
+        self::execDdl($db, "CREATE TABLE IF NOT EXISTS point_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             member_id TEXT,
             points INTEGER,

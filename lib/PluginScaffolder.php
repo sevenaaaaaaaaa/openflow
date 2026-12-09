@@ -100,7 +100,7 @@ class PluginScaffolder
                     'badge' => 'Service',
                     'sort'  => 80,
                     'subs'  => [
-                        ['id' => 'console', 'label' => '控制台', 'ui' => 'embedded', 'path' => "/p/{$pid}/"],
+                        ['id' => 'console', 'label' => '控制台', 'ui' => 'embedded', 'path' => "/svc/{$pid}/"],
                     ],
                 ],
                 'service'            => [
@@ -151,7 +151,7 @@ class PluginScaffolder
                     'badge' => 'Service',
                     'sort'  => 85,
                     'subs'  => [
-                        ['id' => 'console', 'label' => '控制台', 'ui' => 'embedded', 'path' => "/p/{$pid}/"],
+                        ['id' => 'console', 'label' => '控制台', 'ui' => 'embedded', 'path' => "/svc/{$pid}/"],
                     ],
                 ],
                 'service'            => [
@@ -367,7 +367,7 @@ class PluginScaffolder
             }
         }
 
-        // Mount 区域校验
+        // Mount 区域与子页路径校验（拦截 /p/ 前缀与 ProDeck 撞车）
         if (isset($meta['mount'])) {
             if (!is_array($meta['mount'])) {
                 $errors[] = '字段 mount 必须是 JSON 对象';
@@ -375,6 +375,13 @@ class PluginScaffolder
                 $area = strtolower(trim((string)($meta['mount']['area'] ?? '')));
                 if (!in_array($area, self::VALID_AREAS, true)) {
                     $errors[] = "mount.area「{$area}」非法";
+                }
+                foreach ((array)($meta['mount']['subs'] ?? []) as $sub) {
+                    if (!is_array($sub)) continue;
+                    $subPath = (string)($sub['path'] ?? '');
+                    if ($subPath !== '' && preg_match('#^/p/#', $subPath)) {
+                        $errors[] = "mount.subs 路径「{$subPath}」使用了已禁用的 /p/ 前缀（与 ProDeck 项目空间冲突），请改用 /svc/{$id}/";
+                    }
                 }
             }
         }
@@ -432,6 +439,108 @@ class PluginScaffolder
             'manifest'       => basename($manifestFile),
             'errors'         => $errors,
             'warnings'       => $warnings,
+        ];
+    }
+
+    /**
+     * 将旧版 v2 `plugin.json` 平滑升级为 Platform v3 `openflow-plugin.json`（不删除旧文件，便于回滚）。
+     *
+     * @return array{ok:bool,dry_run:bool,id?:string,target?:string,manifest?:array<string,mixed>,validation?:array<string,mixed>,error?:string}
+     */
+    public static function migrateV2ToV3(string $pluginDir, bool $dryRun = false): array
+    {
+        $dir = is_file($pluginDir) ? dirname($pluginDir) : rtrim($pluginDir, '/');
+        if (!is_dir($dir)) {
+            return ['ok' => false, 'dry_run' => $dryRun, 'error' => "插件目录不存在：{$dir}"];
+        }
+        $v3File = $dir . '/openflow-plugin.json';
+        if (is_file($v3File)) {
+            $val = self::validate($dir);
+            return [
+                'ok'         => $val['ok'],
+                'dry_run'    => $dryRun,
+                'id'         => $val['id'],
+                'target'     => $v3File,
+                'validation' => $val,
+                'error'      => $val['ok'] ? '已是 v3 清单（openflow-plugin.json 已存在）' : implode('；', $val['errors']),
+            ];
+        }
+        $v2File = $dir . '/plugin.json';
+        if (!is_file($v2File)) {
+            return ['ok' => false, 'dry_run' => $dryRun, 'error' => "未找到可迁移的 plugin.json：{$dir}"];
+        }
+        $raw = json_decode((string)file_get_contents($v2File), true);
+        if (!is_array($raw)) {
+            return ['ok' => false, 'dry_run' => $dryRun, 'error' => 'plugin.json 不是合法 JSON 对象'];
+        }
+
+        $id = strtolower(trim((string)($raw['id'] ?? basename($dir))));
+        $version = trim((string)($raw['version'] ?? '1.0.0'));
+        if (!preg_match('/^[0-9]+\.[0-9]+\.[0-9]+/', $version)) {
+            $version = '1.0.0';
+        }
+        $perms = [];
+        if (isset($raw['permissions']) && is_array($raw['permissions'])) {
+            foreach ($raw['permissions'] as $p) {
+                $p = strtolower(trim((string)$p));
+                if (in_array($p, self::KNOWN_PERMS, true)) {
+                    $perms[] = $p;
+                }
+            }
+        }
+        if ($perms === []) {
+            // 扫描 plugin.php 启发式补齐最小必需权限（保持零破坏）
+            $code = is_file($dir . '/plugin.php') ? (string)file_get_contents($dir . '/plugin.php') : '';
+            $perms = ['hooks', 'config', 'log'];
+            if (str_contains($code, 'register_api')) $perms[] = 'api';
+            if (str_contains($code, 'register_admin_menu')) $perms[] = 'menu';
+            if (str_contains($code, 'register_admin_page')) $perms[] = 'page';
+            if (str_contains($code, 'register_front_slot') || str_contains($code, 'register_slot')) $perms[] = 'slot';
+            if (str_contains($code, 'register_mcp_tool')) $perms[] = 'mcp';
+            if (str_contains($code, 'EventBus::publish')) $perms[] = 'events.pub';
+            if (str_contains($code, 'EventBus::subscribe')) $perms[] = 'events.sub';
+        }
+        $perms = array_values(array_unique($perms));
+
+        $v3 = [
+            'schema_version'     => 3,
+            'id'                 => $id,
+            'name'               => trim((string)($raw['name'] ?? ucwords(str_replace(['-', '_'], ' ', $id)))),
+            'version'            => $version,
+            'author'             => (string)($raw['author'] ?? 'OpenFlow Community'),
+            'license'            => (string)($raw['license'] ?? 'MIT'),
+            'description'        => (string)($raw['description'] ?? ''),
+            'category'           => in_array((string)($raw['category'] ?? ''), self::VALID_CATEGORIES, true) ? (string)$raw['category'] : 'community',
+            'runtime'            => in_array((string)($raw['runtime'] ?? ''), self::VALID_RUNTIMES, true) ? (string)$raw['runtime'] : 'php-inproc',
+            'enabled_by_default' => (bool)($raw['enabled_by_default'] ?? false),
+            'permissions'        => $perms,
+            'migrated_from_v2'   => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
+        if (!empty($raw['deprecated'])) {
+            $v3['deprecated'] = true;
+            if (!empty($raw['deprecated_message'])) {
+                $v3['deprecated_message'] = (string)$raw['deprecated_message'];
+            }
+        }
+        if (isset($raw['mount']) && is_array($raw['mount'])) {
+            $v3['mount'] = $raw['mount'];
+        }
+        if (isset($raw['provides']) && is_array($raw['provides'])) {
+            $v3['provides'] = $raw['provides'];
+        }
+
+        if (!$dryRun) {
+            self::writeJson($v3File, $v3);
+        }
+        $validation = $dryRun ? ['ok' => true, 'errors' => [], 'warnings' => []] : self::validate($dir);
+
+        return [
+            'ok'         => (bool)$validation['ok'],
+            'dry_run'    => $dryRun,
+            'id'         => $id,
+            'target'     => $v3File,
+            'manifest'   => $v3,
+            'validation' => $validation,
         ];
     }
 

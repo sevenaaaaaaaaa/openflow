@@ -91,9 +91,17 @@ php bin/of plugin new my-module --runtime=php-inproc
 
 # 校验清单与目录合规性
 php bin/of plugin validate plugins/my-plugin
+
+# 将旧版 v2 plugin.json 平滑迁移为 v3 openflow-plugin.json
+php bin/of plugin migrate plugins/legacy-plugin --dry-run
+php bin/of plugin migrate plugins/legacy-plugin
+
+# 校验 Platform v3 全仓契约门禁（插件清单 + ApiPolicy 登记 + 路由不变量 + 跨语言双活验签）
+php scripts/check-platform-contracts.php
 ```
 
-详细协议与多语言 SDK 参考：
+详细协议、治理规范与多语言 SDK 参考：
+- 平台长期演进与 L0/L1/L2 治理规范：[docs/PLATFORM-EVOLUTION-GOVERNANCE.md](docs/PLATFORM-EVOLUTION-GOVERNANCE.md)
 - 平台协议规范：[docs/PLUGIN-PLATFORM-RFC.md](docs/PLUGIN-PLATFORM-RFC.md)
 - 插件开发入门：[docs/PLUGIN-DEV.md](docs/PLUGIN-DEV.md)
 - 多语言 SDK 与模板：[sdk/README.md](sdk/README.md)
