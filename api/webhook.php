@@ -18,15 +18,14 @@ if (empty($data)) {
     json_out(['ok' => false, 'message' => 'No data received'], 400);
 }
 
-// ─── 第三方数据源导入（P1-2）：Segment / GA4 / 神策 格式感知 ───
-// 不配 Inbound connector、但 payload 是已知第三方格式 → 归一化落 CDP（幂等）
-if (!empty($data)) {
-    $fmt = function_exists('ingest_detect_format') ? ingest_detect_format($data) : 'generic';
+// ─── 第三方与 UserLoop 原报文导入（P1-2 / Batch 1）：Segment / GA4 / 神策 / UserLoop / Shopify / HubSpot ───
+// 未指定 X-Inbound-Id 连接器、但 payload 是已知标准格式 → 原报文归档并归一化落 CDP（幂等）
+if (!empty($data) && is_array($data) && empty($_SERVER['HTTP_X_INBOUND_ID'])) {
+    require_once __DIR__ . '/../lib/IngestAdapters.php';
+    $fmt = ingest_detect_format($data);
     if ($fmt !== 'generic') {
-        require_once __DIR__ . '/../lib/IngestAdapters.php';
-        // 兼容：预留一条空白连接器路径，格式自动识别走 ingest
         $r = ingest_handle_formatted($data);
-        if ($r['ok']) {
+        if (!empty($r['ok'])) {
             json_out(['ok' => true, 'message' => 'Formatted ingest processed', 'detail' => $r]);
         } else {
             json_out(['ok' => false, 'message' => $r['error'] ?? 'ingest failed'], 400);

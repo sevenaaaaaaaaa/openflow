@@ -147,7 +147,8 @@ RewriteRule ^product/zerozen/?$    front-builder.php?slug=zerozen    [L,QSA]
 # 例外规则必须在 301 之前，否则应用路径会被重定向走
 RewriteRule ^learnflow(/.*)?$ - [L]
 RewriteRule ^payflow(/.*)?$   - [L]
-RewriteRule ^userloop(/.*)?$  - [L]
+# UserLoop 已并入 OpenFlow 原生 CDP（Batch 1 切流）：统一 301 到 /cdp（未登录自动带 redirect 登录回跳）
+RewriteRule ^userloop(/.*)?$  /cdp [R=301,L,NE]
 RewriteRule ^inflow(/.*)?$    - [L]
 RewriteRule ^mflow(/.*)?$     - [L]
 # 兼容旧链接：没有独立应用入口的产品，短路径 301 到二级营销页

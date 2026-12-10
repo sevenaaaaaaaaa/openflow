@@ -38,7 +38,9 @@ if (!$current) {
     exit;
 }
 
-// 汇总统计
+require_once __DIR__ . '/../lib/AbTestStats.php';
+
+// 汇总统计（复用共享双比例 z 检验引擎 lib/AbTestStats.php）
 function ab_compute(array $stats, string $abId): array {
     $A = $stats[$abId]['A'] ?? [];
     $B = $stats[$abId]['B'] ?? [];
@@ -51,45 +53,18 @@ function ab_compute(array $stats, string $abId): array {
     $bImp = $sum($B, 'impression');
     $aConv = $sum($A, 'conversion');
     $bConv = $sum($B, 'conversion');
-    $aRate = $aImp > 0 ? $aConv / $aImp : 0;
-    $bRate = $bImp > 0 ? $bConv / $bImp : 0;
-    // 双样本比例 Z 检验
-    $z = null; $p = null; $ciLow = null; $ciHigh = null; $minSample = null;
-    if ($aImp > 0 && $bImp > 0) {
-        $pooled = ($aConv + $bConv) / ($aImp + $bImp);
-        $se = sqrt($pooled * (1 - $pooled) * (1 / $aImp + 1 / $bImp));
-        $z = $se > 0 ? ($bRate - $aRate) / $se : 0;
-        // p 值（双尾）：正态近似 Φ
-        $p = 2 * (1 - normalCdf(abs($z)));
-        // 差值 Wald 置信区间
-        $diff = $bRate - $aRate;
-        $seDiff = sqrt($bRate * (1 - $bRate) / $bImp + $aRate * (1 - $aRate) / $aImp);
-        $ciLow = $diff - 1.96 * $seDiff;
-        $ciHigh = $diff + 1.96 * $seDiff;
-        // 最小样本量估算（power=0.8, alpha=0.05, 比例检验）
-        if ($aRate > 0 && $aRate < 1 && $bRate > 0 && $bRate < 1) {
-            $effect = abs($bRate - $aRate);
-            $pAvg = ($aRate + $bRate) / 2;
-            $minSample = $effect > 0 ? (int)ceil((1.96 + 0.84) ** 2 * 2 * $pAvg * (1 - $pAvg) / ($effect ** 2)) : null;
-        }
-    }
+    $zres = ab_two_proportion_z_test($aImp, $aConv, $bImp, $bConv, 0.95, 1);
     return [
-        'A' => ['impression' => $aImp, 'conversion' => $aConv, 'rate' => round($aRate * 100, 2), 'all' => $A],
-        'B' => ['impression' => $bImp, 'conversion' => $bConv, 'rate' => round($bRate * 100, 2), 'all' => $B],
-        'z' => $z === null ? null : round($z, 3),
-        'p' => $p === null ? null : round($p, 4),
-        'ci' => $ciLow === null ? null : [round($ciLow * 100, 2), round($ciHigh * 100, 2)],
-        'min_sample' => $minSample,
-        'significant' => $p !== null && $p < 0.05,
+        'A' => ['impression' => $aImp, 'conversion' => $aConv, 'rate' => $zres['rate_a'], 'all' => $A],
+        'B' => ['impression' => $bImp, 'conversion' => $bConv, 'rate' => $zres['rate_b'], 'all' => $B],
+        'z' => $zres['z_score'] === null ? null : round($zres['z_score'], 3),
+        'p' => $zres['p_value'] === null ? null : round($zres['p_value'], 4),
+        'ci' => $zres['ci'],
+        'min_sample' => $zres['required_sample_per_arm'],
+        'significant' => $zres['significant'],
+        'winner' => $zres['winner'],
+        'summary' => $zres['summary'],
     ];
-}
-// 标准正态分布 CDF（近似）
-function normalCdf(float $x): float {
-    $t = 1 / (1 + 0.2316419 * abs($x));
-    $d = 0.3989422804014327 * exp(-$x * $x / 2);
-    $p = $d * $t * (0.3193815 + $t * (-0.3565638 + $t * (1.781478 + $t * (-1.821256 + $t * 1.330274))));
-    if ($x > 0) return 1 - $p;
-    return $p;
 }
 $result = ab_compute($stats, $current['id']);
 

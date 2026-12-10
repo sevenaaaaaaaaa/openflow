@@ -1,75 +1,105 @@
 <?php
 declare(strict_types=1);
 /**
- * 风媒 MFlow · GEO 内容工厂插件 v1.0（Platform v3 · runtime: service）
+ * 风媒 MFlow · 原生内容工厂（Platform v3 · Batch 1 整合版）
  *
- * 核心闭环：
- *  1. 订阅 EventBus 的 clip.captured（零真剪藏）与 insight.high_priority（inFlow 高优洞察），自动沉淀进 GEO 选题队列
- *  2. 提供 draft-ingest 端点：把 MFlow 三轮质检通过的多语文章写入 OpenFlow articles/index.json（强制 status=draft，绝不绕过人工发布闸门），
- *     并广播 content.draft.created 触发 LinkTo 签名预览与一键审批发布
- *  3. 接管 geo_content 能力槽（priority=50），挂入 触达 Touch → 内容生产，支持内嵌 MFlow 车间画布
- *  4. 注册 MCP 工具 mflow_queue_topic，允许 Agent 直接向 GEO 产线投喂选题
+ * 架构定调（已拍板）：
+ *  1. 放弃内置弱 Agent 自造轮子 → 向任意强外部 Agent（Claude Code / Codex / Cursor / MCP 客户端）
+ *     开放全量标准 REST API + 7 个 MCP 工具：读内容全景（文章/语种/分类/14天排期空档/衰减旧文）、
+ *     认领选题、回填多语草稿（强制锁定 draft 人工发布闸门）与质检（≤3 轮熔断）。
+ *  2. 后台 `/plugin-admin/mflow-geo` 全原生提供 Trello 拖拽看板 + 发布排期日历拖拽改日期 + 分类即改即存，
+ *     双向同步 SQLite `mf_tasks` 与 OpenFlow 真实文章，并支持把拖拽改排期/分类权限开放给指定协同角色。
  */
 if (!class_exists('PluginSystem')) return;
 
 require_once __DIR__ . '/../../lib/FamilyBridge.php';
 require_once __DIR__ . '/../../lib/EventBus.php';
 require_once __DIR__ . '/../../lib/CapabilityProvider.php';
+require_once __DIR__ . '/../../lib/MFlowFactory.php';
 
 $PID = 'mflow-geo';
 
+/** @deprecated 兼容旧读取方，权威生产队列已收编至 SQLite mf_tasks */
 function mflow_topics_file(): string {
     return DATA_DIR . '/plugins/mflow-geo/topic-queue.json';
 }
 
+// 启动时一次性幂等收编旧 topic-queue.json 进 SQLite mf_tasks
+try {
+    mflow_migrate_legacy_topics(mflow_topics_file());
+} catch (\Throwable $e) {}
+
 /**
- * 幂等入队一条 GEO 选题
+ * 校验当前登录用户是否具备 MFlow 看板/日历拖拽协同权限
+ */
+function mflow_can_collaborate(): bool {
+    if (!function_exists('is_logged_in') || !is_logged_in()) return false;
+    $role = (string)($_SESSION['admin_role'] ?? '');
+    if ($role === 'admin') return true;
+    $cfg = FamilyBridge::config('mflow-geo');
+    $allowedRoles = is_array($cfg['collaborator_roles'] ?? null)
+        ? array_map('strval', $cfg['collaborator_roles'])
+        : ['admin', 'marketing', 'editor'];
+    if ($role !== '' && in_array($role, $allowedRoles, true)) return true;
+    return function_exists('has_perm') && (has_perm('articles') || has_perm('tasks'));
+}
+
+/**
+ * 幂等入队一条 GEO 选题（SQLite mf_tasks 为唯一真源 + 兼容镜像 topic-queue.json）
  *
+ * @param array<string,mixed> $in
  * @return array{ok:bool,deduped?:bool,topic?:array<string,mixed>,error?:string}
  */
 function mflow_enqueue_topic(array $in): array {
-    $title = trim((string)($in['title'] ?? ''));
-    if ($title === '') return ['ok' => false, 'error' => '缺少选题 title'];
-    $source = trim((string)($in['source'] ?? 'manual'));
-    $sourceId = trim((string)($in['source_id'] ?? ''));
-    $topicId = 'geo_' . substr(hash('sha256', ($sourceId !== '' ? $source . ':' . $sourceId : $title)), 0, 12);
+    $res = mflow_task_upsert(array_merge($in, [
+        'excerpt' => (string)($in['excerpt'] ?? $in['summary'] ?? ''),
+    ]));
+    if (empty($res['ok']) || empty($res['task'])) {
+        return ['ok' => false, 'error' => (string)($res['error'] ?? '入队失败')];
+    }
+    $task = $res['task'];
+    $deduped = !empty($res['deduped']);
 
+    // 过渡兼容镜像：写回 topic-queue.json 供旧脚本/契约测试读取
     $rec = [
-        'id'         => $topicId,
-        'title'      => $title,
-        'url'        => trim((string)($in['url'] ?? '')),
-        'excerpt'    => mb_substr(trim((string)($in['excerpt'] ?? $in['summary'] ?? '')), 0, 600),
-        'source'     => $source,
-        'source_id'  => $sourceId,
-        'languages'  => is_array($in['languages'] ?? null) ? array_values($in['languages']) : ['zh', 'en'],
-        'priority'   => trim((string)($in['priority'] ?? 'normal')),
-        'status'     => 'queued',   // queued | processing | drafted | archived
-        'created_at' => date('c'),
+        'id'             => (string)$task['id'],
+        'title'          => (string)$task['title'],
+        'url'            => (string)$task['url'],
+        'excerpt'        => (string)$task['excerpt'],
+        'source'         => (string)$task['source'],
+        'source_id'      => (string)$task['source_id'],
+        'languages'      => (array)$task['languages'],
+        'category'       => (string)$task['category'],
+        'scheduled_date' => (string)$task['scheduled_date'],
+        'priority'       => (string)$task['priority'],
+        'status'         => (string)$task['stage'],
+        'created_at'     => (string)$task['created_at'],
     ];
-
-    $deduped = false;
-    json_update(mflow_topics_file(), function (array $list) use ($rec, &$deduped): array {
-        foreach ($list as $i => $item) {
-            if (is_array($item) && (string)($item['id'] ?? '') === $rec['id']) {
-                $deduped = true;
-                return $list;
+    try {
+        json_update(mflow_topics_file(), function (array $list) use ($rec): array {
+            foreach ($list as $i => $item) {
+                if (is_array($item) && (string)($item['id'] ?? '') === $rec['id']) {
+                    $list[$i] = array_merge($item, $rec);
+                    return $list;
+                }
             }
-        }
-        array_unshift($list, $rec);
-        return array_slice($list, 0, 300);
-    });
+            array_unshift($list, $rec);
+            return array_slice($list, 0, 300);
+        });
+    } catch (\Throwable $e) {}
 
     if (!$deduped) {
-        EventBus::publish('geo.topic.queued', $rec, 'plugin:mflow-geo', 'mflow_topic:' . $topicId);
+        EventBus::publish('geo.topic.queued', $rec, 'plugin:mflow-geo', 'mflow_topic:' . $rec['id']);
     }
 
     return ['ok' => true, 'deduped' => $deduped, 'topic' => $rec];
 }
 
 /**
- * 接收 MFlow 产出的多语草稿写入 OpenFlow 草稿箱并触发 LinkTo 审批
+ * 接收外部 Agent / MFlow 产出的多语草稿写入 OpenFlow 草稿箱并触发 LinkTo 审批
  *
- * @return array{ok:bool,article_id?:string,status?:string,error?:string}
+ * @param array<string,mixed> $in
+ * @return array{ok:bool,article_id?:string,status?:string,task_id?:string,error?:string}
  */
 function mflow_ingest_draft(array $in): array {
     $title = trim((string)($in['title'] ?? ''));
@@ -78,15 +108,17 @@ function mflow_ingest_draft(array $in): array {
         return ['ok' => false, 'error' => '需要提供 title 与 content'];
     }
     $lang = preg_replace('/[^a-z0-9_-]/i', '', strtolower((string)($in['lang'] ?? 'zh')));
-    if ($lang === '') $lang = 'zh';
-    $topicId = trim((string)($in['topic_id'] ?? ''));
-    $qaScore = (int)($in['qa_score'] ?? 0);
+    if (!is_string($lang) || $lang === '') $lang = 'zh';
+    $topicId = trim((string)($in['topic_id'] ?? $in['task_id'] ?? ''));
+    $qaScore = max(0, min(100, (int)($in['qa_score'] ?? 0)));
+    $category = trim((string)($in['category'] ?? ''));
+    $schedDate = trim((string)($in['scheduled_date'] ?? ''));
 
     $articleId = 'art_mf_' . substr(hash('sha256', ($topicId !== '' ? $topicId : $title) . ':' . $lang), 0, 10);
     $slugBase = preg_replace('/[^a-z0-9-]+/i', '-', strtolower((string)($in['slug'] ?? ('geo-' . $lang . '-' . substr($articleId, 7)))));
     $slug = trim((string)$slugBase, '-') ?: ('geo-' . substr($articleId, 7));
 
-    // 硬边界：所有 GEO 产出入库状态一律锁定 draft，必须经人工或 LinkTo 审批后才发布
+    // 硬边界：所有外部 Agent / GEO 产出入库状态一律锁定 draft，必须经人工或 LinkTo 审批后才发布
     $art = [
         'id'         => $articleId,
         'title'      => $title,
@@ -95,17 +127,20 @@ function mflow_ingest_draft(array $in): array {
         'status'     => 'draft',
         'source'     => 'mflow-geo',
         'lang'       => $lang,
+        'category'   => $category,
         'topic_id'   => $topicId,
         'qa_score'   => $qaScore,
         'tags'       => array_values(array_unique(array_merge(['GEO', 'MFlow', $lang], is_array($in['tags'] ?? null) ? $in['tags'] : []))),
         'created_at' => date('Y-m-d H:i:s'),
         'updated_at' => date('Y-m-d H:i:s'),
     ];
+    if ($schedDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $schedDate)) {
+        $art['publish_at'] = $schedDate . ' 09:00:00';
+    }
 
     json_update(DATA_DIR . '/articles/index.json', function (array $arts) use ($art): array {
         foreach ($arts as $i => $a) {
             if (is_array($a) && (string)($a['id'] ?? '') === $art['id']) {
-                // 不覆盖已发布文章的 published 状态，仅更新草稿
                 $prevStatus = (string)($a['status'] ?? 'draft');
                 $arts[$i] = array_merge($a, $art, ['status' => $prevStatus === 'published' ? 'published' : 'draft']);
                 return $arts;
@@ -115,22 +150,50 @@ function mflow_ingest_draft(array $in): array {
         return $arts;
     });
 
-    // 若关联了选题，回写选题状态为 drafted
+    // 同步推进 SQLite mf_tasks（关联 article_id 并推进至 qa_review）
     if ($topicId !== '') {
-        json_update(mflow_topics_file(), function (array $list) use ($topicId, $articleId): array {
-            foreach ($list as $i => $item) {
-                if (is_array($item) && (string)($item['id'] ?? '') === $topicId) {
-                    $list[$i]['status'] = 'drafted';
-                    $list[$i]['article_id'] = $articleId;
-                    break;
-                }
+        $existingTask = mflow_task_get($topicId);
+        if ($existingTask) {
+            $patch = ['article_id' => $articleId, 'stage' => 'qa_review'];
+            if ($category !== '') $patch['category'] = $category;
+            if ($schedDate !== '') $patch['scheduled_date'] = $schedDate;
+            mflow_task_move($topicId, $patch, 'agent:draft-ingest');
+            if ($qaScore > 0) {
+                Database::execute("UPDATE mf_tasks SET qa_score = ? WHERE id = ?", [$qaScore, $topicId]);
             }
-            return $list;
-        });
+        }
+        // 兼容镜像回写
+        try {
+            json_update(mflow_topics_file(), function (array $list) use ($topicId, $articleId): array {
+                foreach ($list as $i => $item) {
+                    if (is_array($item) && (string)($item['id'] ?? '') === $topicId) {
+                        $list[$i]['status'] = 'drafted';
+                        $list[$i]['article_id'] = $articleId;
+                        break;
+                    }
+                }
+                return $list;
+            });
+        } catch (\Throwable $e) {}
+    } else {
+        // 无 topic_id 时也自动建一条看板任务，方便运营在看板/日历上拖拽排期
+        $created = mflow_task_upsert([
+            'title'          => $title,
+            'stage'          => 'qa_review',
+            'category'       => $category,
+            'scheduled_date' => $schedDate,
+            'languages'      => [$lang],
+            'article_id'     => $articleId,
+            'qa_score'       => $qaScore,
+            'source'         => 'external_agent',
+            'source_id'      => $articleId,
+        ]);
+        $topicId = (string)($created['task']['id'] ?? '');
     }
 
     EventBus::publish('content.draft.created', [
         'article_id' => $articleId,
+        'task_id'    => $topicId,
         'title'      => $title,
         'content'    => $content,
         'lang'       => $lang,
@@ -138,13 +201,13 @@ function mflow_ingest_draft(array $in): array {
         'source'     => 'mflow-geo',
     ], 'plugin:mflow-geo', 'mf_draft:' . $articleId);
 
-    return ['ok' => true, 'article_id' => $articleId, 'status' => 'draft'];
+    return ['ok' => true, 'article_id' => $articleId, 'task_id' => $topicId, 'status' => 'draft'];
 }
 
 // ── 侧边栏挂载：触达 Touch → 内容生产 ──
 PluginSystem::register_admin_menu([
     'id'    => $PID,
-    'label' => '风媒 GEO 工厂',
+    'label' => '风媒内容工厂',
     'area'  => 'touch',
     'group' => '内容生产',
     'badge' => 'Flow',
@@ -155,8 +218,10 @@ PluginSystem::register_admin_menu([
 CapabilityProvider::register('geo_content', $PID, function (string $action, array $payload) use ($PID): array {
     $cfg = FamilyBridge::config($PID);
     if ($action === 'queue_topic') return mflow_enqueue_topic($payload);
-    if ($action === 'list_topics') return ['ok' => true, 'data' => json_read(mflow_topics_file())];
+    if ($action === 'list_topics') return ['ok' => true, 'data' => mflow_task_list($payload)];
     if ($action === 'ingest_draft') return mflow_ingest_draft($payload);
+    if ($action === 'snapshot') return mflow_content_snapshot($payload);
+    if ($action === 'task_move') return mflow_task_move((string)($payload['id'] ?? ''), $payload, (string)($payload['actor'] ?? 'agent:capability'));
     if ($action === 'health') {
         $h = FamilyBridge::health($PID, ['health' => '/health', 'default_upstream' => (string)($cfg['upstream'] ?? '')]);
         if (!$h['ok']) return ['fallback' => true, 'error' => $h['detail']];
@@ -165,7 +230,7 @@ CapabilityProvider::register('geo_content', $PID, function (string $action, arra
     return ['ok' => false, 'error' => '未知 geo_content 动作: ' . $action];
 }, 50);
 
-// ── EventBus 订阅：零真剪藏 + inFlow 高优洞察自动喂料 ──
+// ── EventBus 订阅：零真剪藏 + inFlow 高优洞察自动喂料进看板选题池 ──
 EventBus::subscribe('clip.captured', function (array $ev): void {
     $d = is_array($ev['data'] ?? null) ? $ev['data'] : [];
     if (!empty($d['title'])) {
@@ -193,141 +258,588 @@ EventBus::subscribe('insight.high_priority', function (array $ev): void {
     }
 }, 'mflow-geo');
 
-// ── 鉴权助手：后台登录或 Bearer MFLOW_API_TOKEN ──
-$mflowAuth = static function () use ($PID): bool {
-    if (function_exists('is_logged_in') && is_logged_in()) return true;
+// ── 统一鉴权：区分「后台授权协作者」与「Bearer 外部 Agent」──
+$mflowResolveActor = static function () use ($PID): ?string {
+    if (mflow_can_collaborate()) {
+        return 'user:' . (string)($_SESSION['admin_user'] ?? 'editor');
+    }
     $cfg = FamilyBridge::config($PID);
     $tok = (string)($cfg['api_token'] ?? $cfg['secret'] ?? '');
-    if ($tok === '') return false;
+    if ($tok === '') return null;
     $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
     $bearer = str_starts_with($hdr, 'Bearer ') ? trim(substr($hdr, 7)) : '';
-    return $bearer !== '' && hash_equals($tok, $bearer);
+    if ($bearer !== '' && hash_equals($tok, $bearer)) {
+        $agentName = preg_replace('/[^a-z0-9_.:-]/i', '', (string)($_SERVER['HTTP_X_AGENT_NAME'] ?? 'external'));
+        return 'agent:' . ($agentName !== '' ? $agentName : 'external');
+    }
+    return null;
 };
 
-// ── API 端点 ──
+// ── 开放外部 Agent 与看板拖拽的 REST API 端点 ──
 PluginSystem::register_api_route($PID, 'GET', 'health', function () use ($PID) {
     return PluginApiResponse::json(FamilyBridge::health($PID, ['health' => '/health'], true));
 }, ['auth' => 'admin']);
 
-PluginSystem::register_api_route($PID, 'POST', 'queue-topic', function (array $req) use ($mflowAuth) {
-    if (!$mflowAuth()) return PluginApiResponse::error('鉴权失败', 401);
+PluginSystem::register_api_route($PID, 'GET', 'snapshot', function () use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    return PluginApiResponse::json(mflow_content_snapshot([
+        'decay_days'   => (int)($_GET['decay_days'] ?? 90),
+        'gap_days'     => (int)($_GET['gap_days'] ?? 14),
+        'recent_limit' => (int)($_GET['recent_limit'] ?? 30),
+    ]));
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'tasks', function () use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    $tasks = mflow_task_list([
+        'stage'          => (string)($_GET['stage'] ?? ''),
+        'category'       => (string)($_GET['category'] ?? ''),
+        'assigned_agent' => (string)($_GET['assigned_agent'] ?? ''),
+        'search'         => (string)($_GET['search'] ?? ''),
+    ], (int)($_GET['limit'] ?? 200));
+    return PluginApiResponse::json(['count' => count($tasks), 'tasks' => $tasks]);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'queue-topic', function (array $req) use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
     $r = mflow_enqueue_topic((array)($req['body'] ?? []));
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '入队失败'), 422);
 }, ['auth' => 'none']);
 
-PluginSystem::register_api_route($PID, 'POST', 'draft-ingest', function (array $req) use ($mflowAuth) {
-    if (!$mflowAuth()) return PluginApiResponse::error('鉴权失败', 401);
+PluginSystem::register_api_route($PID, 'POST', 'task-move', function (array $req) use ($mflowResolveActor) {
+    $actor = $mflowResolveActor();
+    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    $d = (array)($req['body'] ?? []);
+    $id = trim((string)($d['id'] ?? ''));
+    if ($id === '') return PluginApiResponse::error('缺少任务或文章 id', 422);
+    $r = mflow_task_move($id, $d, $actor);
+    if (empty($r['ok'])) {
+        $code = ($r['error'] ?? '') === 'publish_gate_human_only' ? 403 : 422;
+        return PluginApiResponse::error((string)($r['error'] ?? '更新失败'), $code);
+    }
+    return PluginApiResponse::json($r);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'task-claim', function (array $req) use ($mflowResolveActor) {
+    $actor = $mflowResolveActor();
+    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    $d = (array)($req['body'] ?? []);
+    $id = trim((string)($d['id'] ?? ''));
+    $agent = trim((string)($d['agent'] ?? $actor));
+    $r = mflow_agent_claim_task($id, $agent, !empty($d['force']));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '认领失败'), 409);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'task-qa', function (array $req) use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    $d = (array)($req['body'] ?? []);
+    $id = trim((string)($d['id'] ?? ''));
+    if ($id === '') return PluginApiResponse::error('缺少任务 id', 422);
+    $r = mflow_submit_qa($id, (int)($d['score'] ?? 0), (string)($d['notes'] ?? ''), !empty($d['passed']));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '质检记录失败'), 422);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'draft-ingest', function (array $req) use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
     $r = mflow_ingest_draft((array)($req['body'] ?? []));
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '导入草稿失败'), 422);
 }, ['auth' => 'none']);
 
-// ── MCP 工具：向 GEO 产线投喂选题 ──
+// ── 7 个 MCP 工具：向外部强 Agent（Claude Code / Codex / Cursor）完整开放内容生产编排 ──
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_content_snapshot',
+    '读取 OpenFlow 内容全景（文章数与分类/语种分布、Trello 看板各列统计、未来 14 天排期空档、衰减旧文候选）供外部 Agent 制定生产计划',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'decay_days'   => ['type' => 'integer', 'description' => '旧文衰减判定天数（默认 90）'],
+            'gap_days'     => ['type' => 'integer', 'description' => '排期空档扫描天数（默认 14）'],
+            'recent_limit' => ['type' => 'integer', 'description' => '最近文章摘要条数（默认 30）'],
+        ],
+    ],
+    fn(array $args): array => mflow_content_snapshot($args)
+);
+
 PluginSystem::register_mcp_tool(
     $PID,
     'mflow_queue_topic',
-    '向风媒 MFlow GEO 内容工厂投喂一条新选题（支持指定输出语种，如 zh/en/ja）',
+    '向风媒 MFlow 内容工厂看板投喂一条新选题（支持指定分类、排期日期、优先级与多语种如 zh/en/ja）',
     [
         'type'       => 'object',
         'required'   => ['title'],
         'properties' => [
-            'title'     => ['type' => 'string', 'description' => '选题标题'],
-            'url'       => ['type' => 'string', 'description' => '可选：参考来源链接'],
-            'excerpt'   => ['type' => 'string', 'description' => '可选：背景摘要'],
-            'languages' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '目标语言数组，默认 ["zh","en"]'],
+            'title'          => ['type' => 'string', 'description' => '选题标题'],
+            'category'       => ['type' => 'string', 'description' => '可选：OpenFlow 文章分类 key'],
+            'scheduled_date' => ['type' => 'string', 'description' => '可选：目标排期日期 YYYY-MM-DD'],
+            'priority'       => ['type' => 'string', 'description' => 'high / normal / low'],
+            'url'            => ['type' => 'string', 'description' => '可选：参考来源链接'],
+            'excerpt'        => ['type' => 'string', 'description' => '可选：背景摘要'],
+            'languages'      => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => '目标语言数组，默认 ["zh","en"]'],
         ],
     ],
     fn(array $args): array => mflow_enqueue_topic(array_merge($args, ['source' => 'mcp']))
 );
 
-// ── 后台三页签管理壳 ──
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_list_tasks',
+    '按看板列（queued/writing/qa_review/scheduled/published/decay_rework）、分类或认领 Agent 查询内容生产任务',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'stage'          => ['type' => 'string'],
+            'category'       => ['type' => 'string'],
+            'assigned_agent' => ['type' => 'string'],
+            'search'         => ['type' => 'string'],
+            'limit'          => ['type' => 'integer'],
+        ],
+    ],
+    fn(array $args): array => ['tasks' => mflow_task_list($args, (int)($args['limit'] ?? 50))]
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_claim_task',
+    '外部 Agent 认领一条选题或衰减回炉任务（状态自动推进至 writing 并标记负责人）',
+    [
+        'type'       => 'object',
+        'required'   => ['id', 'agent'],
+        'properties' => [
+            'id'    => ['type' => 'string', 'description' => '任务 ID'],
+            'agent' => ['type' => 'string', 'description' => '外部 Agent 标识，如 claude-code / codex'],
+            'force' => ['type' => 'boolean'],
+        ],
+    ],
+    fn(array $args): array => mflow_agent_claim_task((string)($args['id'] ?? ''), (string)($args['agent'] ?? 'mcp'), !empty($args['force']))
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_update_task',
+    '更新任务或文章的看板阶段、排期日期、分类、分发轨道或 AI 引用快照（外部 Agent 不可直接发布，须守人工发布闸门）',
+    [
+        'type'       => 'object',
+        'required'   => ['id'],
+        'properties' => [
+            'id'             => ['type' => 'string', 'description' => '任务 ID 或 article:{article_id}'],
+            'stage'          => ['type' => 'string'],
+            'category'       => ['type' => 'string'],
+            'scheduled_date' => ['type' => 'string', 'description' => 'YYYY-MM-DD'],
+            'priority'       => ['type' => 'string'],
+            'distribution'   => ['type' => 'object'],
+            'citation'       => ['type' => 'object'],
+        ],
+    ],
+    fn(array $args): array => mflow_task_move((string)($args['id'] ?? ''), $args, 'mcp:agent')
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_submit_draft',
+    '外部 Agent 提交多语成稿至 OpenFlow 草稿箱（强制锁定 draft，自动关联任务推入 qa_review 并触发 LinkTo 审批）',
+    [
+        'type'       => 'object',
+        'required'   => ['title', 'content'],
+        'properties' => [
+            'topic_id'       => ['type' => 'string'],
+            'title'          => ['type' => 'string'],
+            'content'        => ['type' => 'string'],
+            'lang'           => ['type' => 'string'],
+            'category'       => ['type' => 'string'],
+            'scheduled_date' => ['type' => 'string'],
+            'qa_score'       => ['type' => 'integer'],
+        ],
+    ],
+    fn(array $args): array => mflow_ingest_draft($args)
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_submit_qa',
+    '提交一轮内容质检分与意见（≤3 轮熔断：第 3 轮仍未通过自动熔断交由人工处理）',
+    [
+        'type'       => 'object',
+        'required'   => ['id', 'score'],
+        'properties' => [
+            'id'     => ['type' => 'string'],
+            'score'  => ['type' => 'integer'],
+            'notes'  => ['type' => 'string'],
+            'passed' => ['type' => 'boolean'],
+        ],
+    ],
+    fn(array $args): array => mflow_submit_qa((string)($args['id'] ?? ''), (int)($args['score'] ?? 0), (string)($args['notes'] ?? ''), !empty($args['passed']))
+);
+
+// ── 后台全原生可视化内容工厂（Trello 拖拽看板 + 发布日历拖拽改排期 + 内容全景与衰减回炉 + 外部 Agent API/协同权限）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
+    $canEdit = mflow_can_collaborate();
+    $isAdmin = (string)($_SESSION['admin_role'] ?? '') === 'admin';
     $cfg = FamilyBridge::config($PID);
     $msg = '';
+    $msgType = 'success';
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        $act = (string)($_POST['action'] ?? 'save_config');
-        if ($act === 'add_topic') {
+        $act = (string)($_POST['mf_action'] ?? $_POST['action'] ?? 'save_config');
+        if ($act === 'add_topic' && $canEdit) {
             $r = mflow_enqueue_topic([
-                'title'   => (string)($_POST['title'] ?? ''),
-                'url'     => (string)($_POST['url'] ?? ''),
-                'excerpt' => (string)($_POST['excerpt'] ?? ''),
-                'source'  => 'admin',
+                'title'          => (string)($_POST['title'] ?? ''),
+                'category'       => (string)($_POST['category'] ?? ''),
+                'scheduled_date' => (string)($_POST['scheduled_date'] ?? ''),
+                'priority'       => (string)($_POST['priority'] ?? 'normal'),
+                'url'            => (string)($_POST['url'] ?? ''),
+                'excerpt'        => (string)($_POST['excerpt'] ?? ''),
+                'source'         => 'admin',
             ]);
-            $msg = !empty($r['ok']) ? '选题已加入 GEO 产线队列。' : ('入队失败：' . (string)($r['error'] ?? ''));
-        } else {
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '选题已加入生产看板。' : ('入队失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'decay_rework' && $canEdit) {
+            $aid = trim((string)($_POST['article_id'] ?? ''));
+            $title = trim((string)($_POST['title'] ?? ''));
+            $cat = trim((string)($_POST['category'] ?? ''));
+            $r = mflow_task_upsert([
+                'title'      => '[回炉] ' . $title,
+                'stage'      => 'decay_rework',
+                'category'   => $cat,
+                'article_id' => $aid,
+                'priority'   => 'high',
+                'source'     => 'decay_audit',
+                'source_id'  => 'decay:' . $aid,
+            ]);
+            $msg = !empty($r['ok']) ? '已送入「衰减回炉」看板列，外部 Agent 可直接认领重写。' : '创建回炉任务失败。';
+        } elseif ($act === 'save_config' && $isAdmin) {
+            $roles = is_array($_POST['collaborator_roles'] ?? null)
+                ? array_values(array_unique(array_merge(['admin'], array_map('strval', $_POST['collaborator_roles']))))
+                : ['admin'];
+            $tok = trim((string)($_POST['api_token'] ?? ''));
+            if (!empty($_POST['regen_token'])) {
+                $tok = 'mf_' . bin2hex(random_bytes(20));
+            }
             $cfg = [
-                'upstream'  => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
-                'embed_url' => trim((string)($_POST['embed_url'] ?? '/svc/mflow/')),
-                'api_token' => trim((string)($_POST['api_token'] ?? '')),
+                'api_token'          => $tok,
+                'collaborator_roles' => $roles,
+                'upstream'           => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
             ];
             FamilyBridge::saveConfig($PID, $cfg);
-            $msg = '风媒 MFlow 配置已保存。';
+            $msg = '内容工厂配置与协同权限已保存。';
         }
     }
 
-    $tab = (string)($_GET['tab'] ?? 'topics');
-    $topics = json_read(mflow_topics_file());
-    $health = FamilyBridge::health($PID, ['health' => '/health']);
-    $embedUrl = (string)($cfg['embed_url'] ?? '/svc/mflow/');
+    $tab = (string)($_GET['tab'] ?? 'board');
+    $catFilter = (string)($_GET['category'] ?? '');
+    $search = trim((string)($_GET['search'] ?? ''));
+    $categories = mflow_read_categories();
+    $snapshot = mflow_content_snapshot();
+    $boardCols = $tab === 'board' ? mflow_board_columns(['category' => $catFilter, 'search' => $search]) : [];
+    $calMonth = (string)($_GET['month'] ?? date('Y-m'));
+    $calendar = $tab === 'calendar' ? mflow_calendar_month($calMonth) : null;
+    $csrfTok = function_exists('csrf_token') ? csrf_token() : '';
+    $allowedRoles = is_array($cfg['collaborator_roles'] ?? null) ? $cfg['collaborator_roles'] : ['admin', 'marketing', 'editor'];
+    $allRoles = function_exists('role_perms') ? array_keys(role_perms()) : ['admin', 'marketing', 'editor'];
     ?>
-    <h1>风媒 MFlow · GEO 内容工厂</h1>
-    <p class="sub">接管 <code>geo_content</code> 能力槽：自动汇集零真剪藏与 inFlow 洞察为选题，多语成稿一律先入草稿箱并经 <strong>LinkTo</strong> 人工审批后发布。</p>
-    <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
+    <style>
+      .mf-board{display:grid;grid-template-columns:repeat(6,minmax(235px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px;align-items:start}
+      .mf-col{background:var(--surface-2,var(--surface));border:1px solid var(--border);border-radius:12px;padding:10px;min-height:360px;transition:border-color .15s,background .15s}
+      .mf-col.mf-drop-over{border-color:var(--accent,#2563eb);background:color-mix(in oklab,var(--accent,#2563eb) 6%,var(--surface))}
+      .mf-col-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px;padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:10px}
+      .mf-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+      .mf-card:active{cursor:grabbing;opacity:.75}
+      .mf-card-title{font-weight:600;font-size:13px;line-height:1.4;margin-bottom:6px}
+      .mf-card-meta{display:flex;gap:6px;flex-wrap:wrap;font-size:11px;margin-bottom:6px}
+      .mf-badge{padding:2px 6px;border-radius:999px;background:var(--surface-2,#f1f5f9);border:1px solid var(--border)}
+      .mf-badge-danger{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}
+      .mf-badge-agent{background:#e0f2fe;color:#0369a1;border-color:#7dd3fc}
+      .mf-inline{display:flex;gap:6px;margin-top:6px}
+      .mf-inline select,.mf-inline input{font-size:11.5px;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--fg);max-width:100%}
+      .mf-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:6px;overflow-x:auto}
+      .mf-cal-cell{background:var(--surface);border:1px solid var(--border);border-radius:10px;min-height:110px;padding:6px;transition:border-color .15s}
+      .mf-cal-cell.mf-cal-empty{background:color-mix(in oklab,var(--warn,#f59e0b) 5%,var(--surface))}
+      .mf-cal-cell.mf-drop-over{border-color:var(--accent,#2563eb);box-shadow:0 0 0 2px color-mix(in oklab,var(--accent,#2563eb) 25%,transparent)}
+      .mf-cal-item{background:var(--surface-2,#f8fafc);border:1px solid var(--border);border-radius:6px;padding:4px 6px;margin-top:4px;font-size:11.5px;cursor:grab}
+      .mf-toast{position:fixed;right:20px;bottom:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:9999;display:none;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+    </style>
 
-    <div class="flex gap-2 mb-4">
-      <a class="btn <?=$tab === 'topics' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=topics">选题与审批闸门 (<?=count($topics)?>)</a>
-      <a class="btn <?=$tab === 'workshop' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=workshop">GEO 产线车间</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">引擎配置（<?=$health['ok'] ? '在线' : '待连接'?>）</a>
+    <h1>风媒 MFlow · 原生内容工厂</h1>
+    <p class="sub">开放外部强 Agent（REST API / MCP）读取全景与编排生产；后台提供 Trello 看板与发布日历拖拽改排期/分类，实时双向同步 OpenFlow 文章（强制人工发布闸门）。</p>
+    <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
+
+    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px">
+      <div class="card"><div class="muted">文章总量</div><div style="font-size:22px;font-weight:700"><?=number_format($snapshot['articles_summary']['total'])?></div></div>
+      <div class="card"><div class="muted">已发布 / 草稿</div><div style="font-size:22px;font-weight:700"><?=$snapshot['articles_summary']['by_status']['published']?> / <?=$snapshot['articles_summary']['by_status']['draft']?></div></div>
+      <div class="card"><div class="muted">看板进行中任务</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['total']?></div></div>
+      <div class="card"><div class="muted">14 天排期空档</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['calendar']['gap_days'])?> 天</div></div>
+      <div class="card"><div class="muted">衰减回炉候选</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['decay_candidates'])?></div></div>
+      <div class="card"><div class="muted">质检熔断（≥3轮）</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['circuit_broken']?></div></div>
     </div>
 
-    <?php if ($tab === 'workshop'): ?>
-      <?=FamilyBridge::renderEmbeddedHost($PID, $embedUrl, ['height' => '740px', 'title' => '风媒 MFlow 产线车间'])?>
-    <?php elseif ($tab === 'config'): ?>
-      <div class="card">
-        <h2>MFlow Sidecar 配置</h2>
-        <form method="post">
-          <?=csrf_field()?>
-          <input type="hidden" name="action" value="save_config">
-          <div class="field"><label>上游服务地址</label><input name="upstream" value="<?=htmlspecialchars((string)($cfg['upstream'] ?? ''))?>" placeholder="http://127.0.0.1:8088"></div>
-          <div class="field"><label>后台内嵌路径（Caddy 网关）</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>" placeholder="/svc/mflow/"></div>
-          <div class="field"><label>API Token（MFLOW_API_TOKEN）</label><input type="password" name="api_token" value="<?=htmlspecialchars((string)($cfg['api_token'] ?? ''))?>"></div>
-          <button class="btn btn-primary">保存配置</button>
-        </form>
-      </div>
-    <?php else: ?>
-      <div class="card">
-        <h2>手动投喂 GEO 选题</h2>
-        <form method="post">
-          <?=csrf_field()?>
-          <input type="hidden" name="action" value="add_topic">
-          <div class="field"><label>选题标题</label><input name="title" required placeholder="例如：2026 独立站 GEO 实体优化实操清单"></div>
-          <div class="field"><label>参考链接（可选）</label><input name="url" placeholder="https://..."></div>
-          <div class="field"><label>摘要要点（可选）</label><textarea name="excerpt" rows="2"></textarea></div>
-          <button class="btn btn-primary">加入选题队列</button>
-        </form>
-      </div>
+    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
+      <a class="btn <?=$tab === 'board' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=board">Trello 生产看板</a>
+      <a class="btn <?=$tab === 'calendar' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=calendar">发布排期日历（拖拽）</a>
+      <a class="btn <?=$tab === 'snapshot' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=snapshot">内容全景与衰减回炉</a>
+      <a class="btn <?=$tab === 'agent-api' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=agent-api">外部 Agent API / MCP 与权限</a>
+    </div>
 
+    <?php if ($tab === 'board'): ?>
+      <?php if ($canEdit): ?>
+      <div class="card mb-4">
+        <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <?=csrf_field()?>
+          <input type="hidden" name="mf_action" value="add_topic">
+          <input name="title" placeholder="快速新建选题（可直接由外部 Agent 认领或拖拽排期）" required style="flex:1;min-width:220px">
+          <select name="category">
+            <option value="">选择分类</option>
+            <?php foreach ($categories as $c): ?>
+              <option value="<?=htmlspecialchars((string)($c['key'] ?? ''))?>"><?=htmlspecialchars((string)($c['name'] ?? $c['key'] ?? ''))?></option>
+            <?php endforeach; ?>
+          </select>
+          <input type="date" name="scheduled_date" title="计划发布日">
+          <select name="priority"><option value="normal">普通</option><option value="high">高优</option><option value="low">低优</option></select>
+          <button class="btn btn-primary btn-sm">+ 加入看板</button>
+        </form>
+      </div>
+      <?php endif; ?>
+
+      <div class="mf-board" data-can-edit="<?=$canEdit ? '1' : '0'?>">
+        <?php foreach (MFLOW_STAGES as $st): $items = $boardCols[$st] ?? []; ?>
+        <div class="mf-col" data-stage="<?=htmlspecialchars($st)?>">
+          <div class="mf-col-head">
+            <span><?=htmlspecialchars(MFLOW_STAGE_LABELS[$st])?></span>
+            <span class="mf-badge" data-col-count><?=count($items)?></span>
+          </div>
+          <?php foreach ($items as $card): ?>
+          <div class="mf-card" draggable="<?=$canEdit ? 'true' : 'false'?>" data-card-id="<?=htmlspecialchars((string)$card['id'])?>">
+            <div class="mf-card-title"><?=htmlspecialchars((string)$card['title'])?></div>
+            <div class="mf-card-meta">
+              <?php if (!empty($card['assigned_agent'])): ?><span class="mf-badge mf-badge-agent">Agent: <?=htmlspecialchars((string)$card['assigned_agent'])?></span><?php endif; ?>
+              <?php if (!empty($card['circuit_broken'])): ?><span class="mf-badge mf-badge-danger">熔断 ≥3 轮</span><?php endif; ?>
+              <?php if (!empty($card['qa_score'])): ?><span class="mf-badge">QA <?=(int)$card['qa_score']?></span><?php endif; ?>
+              <span class="mf-badge"><?=htmlspecialchars(implode('/', (array)($card['languages'] ?? ['zh'])))?></span>
+            </div>
+            <?php if ($canEdit): ?>
+            <div class="mf-inline">
+              <select class="mf-cat-sel" data-card-id="<?=htmlspecialchars((string)$card['id'])?>" aria-label="修改分类">
+                <option value="">未分类</option>
+                <?php foreach ($categories as $c): $ck = (string)($c['key'] ?? ''); ?>
+                  <option value="<?=htmlspecialchars($ck)?>" <?=($card['category'] ?? '') === $ck ? 'selected' : ''?>><?=htmlspecialchars((string)($c['name'] ?? $ck))?></option>
+                <?php endforeach; ?>
+              </select>
+              <input type="date" class="mf-date-inp" data-card-id="<?=htmlspecialchars((string)$card['id'])?>" value="<?=htmlspecialchars((string)($card['scheduled_date'] ?? ''))?>" aria-label="排期日期">
+            </div>
+            <?php endif; ?>
+          </div>
+          <?php endforeach; ?>
+        </div>
+        <?php endforeach; ?>
+      </div>
+    <?php elseif ($tab === 'calendar' && is_array($calendar)): ?>
+      <?php
+        $prevM = date('Y-m', strtotime($calendar['month'] . '-01 -1 month') ?: time());
+        $nextM = date('Y-m', strtotime($calendar['month'] . '-01 +1 month') ?: time());
+      ?>
+      <div class="card mb-4">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h2 style="margin:0">发布排期日历 · <?=htmlspecialchars($calendar['month'])?>（直接拖拽卡片到目标日期即改排期）</h2>
+          <div class="flex gap-2">
+            <a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=calendar&month=<?=$prevM?>">← 上月</a>
+            <a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=calendar&month=<?=date('Y-m')?>">本月</a>
+            <a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=calendar&month=<?=$nextM?>">下月 →</a>
+          </div>
+        </div>
+        <?php if (!empty($calendar['unscheduled'])): ?>
+        <div style="margin-bottom:12px;padding:10px;border:1px dashed var(--border);border-radius:10px">
+          <div class="muted" style="font-size:12px;margin-bottom:6px">未排期池（拖进下方任意日期即排期）：</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <?php foreach (array_slice($calendar['unscheduled'], 0, 12) as $uCard): ?>
+              <div class="mf-cal-item" draggable="<?=$canEdit ? 'true' : 'false'?>" data-card-id="<?=htmlspecialchars((string)$uCard['id'])?>">
+                <?=htmlspecialchars(mb_substr((string)$uCard['title'], 0, 28))?>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+        <?php endif; ?>
+        <div class="mf-cal-grid" data-can-edit="<?=$canEdit ? '1' : '0'?>">
+          <?php foreach (['周日','周一','周二','周三','周四','周五','周六'] as $wd): ?>
+            <div style="font-weight:700;font-size:12px;text-align:center;padding:4px"><?=$wd?></div>
+          <?php endforeach; ?>
+          <?php for ($pad = 0; $pad < $calendar['first_weekday']; $pad++): ?><div></div><?php endfor; ?>
+          <?php foreach ($calendar['by_date'] as $dayStr => $dayCards): ?>
+            <div class="mf-cal-cell <?=empty($dayCards) ? 'mf-cal-empty' : ''?>" data-date="<?=htmlspecialchars($dayStr)?>">
+              <div style="font-size:12px;font-weight:700;display:flex;justify-content:space-between">
+                <span><?=substr($dayStr, 8, 2)?></span>
+                <?php if (empty($dayCards)): ?><span class="muted" style="font-size:10px">空档</span><?php endif; ?>
+              </div>
+              <?php foreach ($dayCards as $dc): ?>
+                <div class="mf-cal-item" draggable="<?=$canEdit ? 'true' : 'false'?>" data-card-id="<?=htmlspecialchars((string)$dc['id'])?>">
+                  <div style="font-weight:600"><?=htmlspecialchars(mb_substr((string)$dc['title'], 0, 24))?></div>
+                  <div class="muted" style="font-size:10px"><?=htmlspecialchars((string)(MFLOW_STAGE_LABELS[$dc['stage']] ?? $dc['stage']))?><?=!empty($dc['category']) ? ' · ' . htmlspecialchars((string)$dc['category']) : ''?></div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php elseif ($tab === 'snapshot'): ?>
+      <div class="card mb-4">
+        <h2>内容分布与未来 14 天排期空档</h2>
+        <p class="sub">空档日期（外部 Agent 读取 <code>/api/plugin/mflow-geo/snapshot</code> 会直接拿到此清单并自动插空安排生产）：</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
+          <?php foreach ($snapshot['calendar']['gap_days'] as $gd): ?>
+            <span class="mf-badge"><?=htmlspecialchars($gd)?></span>
+          <?php endforeach; ?>
+        </div>
+        <p class="sub">语种覆盖：<?php foreach ($snapshot['articles_summary']['by_lang'] as $lg => $cnt): ?><code><?=htmlspecialchars($lg)?>: <?=$cnt?></code> <?php endforeach; ?></p>
+      </div>
       <div class="card">
-        <h2>待生产 / 已入稿选题队列（<?=count($topics)?>）</h2>
-        <?php if (!$topics): ?>
-          <?=empty_state('暂无 GEO 选题', '开启零真网页剪藏或 inFlow 情报推送后，新素材会自动进入此处排队，也可在上方手动录入。', '前往配置 MFlow 引擎', '/plugin-admin/' . $PID . '?tab=config')?>
+        <h2>旧文衰减回炉候选（已发布超过 90 天未更新）</h2>
+        <?php if (empty($snapshot['decay_candidates'])): ?>
+          <?=empty_state('暂无超过 90 天未更新的已发布文章', '当已发布文章超过 90 天未刷新时，会自动出现在此供一键送入「衰减回炉」看板列。', '前往生产看板', '/plugin-admin/' . $PID . '?tab=board')?>
         <?php else: ?>
           <table>
-            <thead><tr><th>状态</th><th>选题标题</th><th>来源</th><th>语种</th><th>入队时间</th></tr></thead>
+            <thead><tr><th>文章</th><th>分类 / 语种</th><th>老化天数</th><th>操作</th></tr></thead>
             <tbody>
-              <?php foreach (array_slice($topics, 0, 100) as $t): ?>
+              <?php foreach ($snapshot['decay_candidates'] as $dc): ?>
               <tr>
-                <td><span class="badge"><?=htmlspecialchars((string)($t['status'] ?? 'queued'))?></span></td>
-                <td><?=htmlspecialchars((string)($t['title'] ?? ''))?></td>
-                <td><?=htmlspecialchars((string)($t['source'] ?? ''))?></td>
-                <td><?=htmlspecialchars(implode(',', (array)($t['languages'] ?? ['zh'])))?></td>
-                <td><?=htmlspecialchars(substr((string)($t['created_at'] ?? ''), 0, 19))?></td>
+                <td><strong><?=htmlspecialchars((string)$dc['title'])?></strong><br><code style="font-size:11px"><?=htmlspecialchars((string)$dc['slug'])?></code></td>
+                <td><?=htmlspecialchars((string)($dc['category'] ?: '未分类'))?> / <code><?=htmlspecialchars((string)$dc['lang'])?></code></td>
+                <td><?=(int)$dc['age_days']?> 天</td>
+                <td>
+                  <?php if ($canEdit): ?>
+                  <form method="post" style="display:inline">
+                    <?=csrf_field()?>
+                    <input type="hidden" name="mf_action" value="decay_rework">
+                    <input type="hidden" name="article_id" value="<?=htmlspecialchars((string)$dc['article_id'])?>">
+                    <input type="hidden" name="title" value="<?=htmlspecialchars((string)$dc['title'])?>">
+                    <input type="hidden" name="category" value="<?=htmlspecialchars((string)$dc['category'])?>">
+                    <button class="btn btn-primary btn-sm">送入回炉看板</button>
+                  </form>
+                  <?php endif; ?>
+                </td>
               </tr>
               <?php endforeach; ?>
             </tbody>
           </table>
         <?php endif; ?>
       </div>
+    <?php else: ?>
+      <div class="card mb-4">
+        <h2>外部 Agent 接入协议（REST API + MCP）</h2>
+        <p class="sub">推荐让本地或云端强 Agent（Claude Code / Codex / Cursor / OpenClaw）通过以下标准接口读取内容现状并安排生产，不再依赖脆弱的内置模型循环：</p>
+        <table>
+          <thead><tr><th>接口 / MCP 工具</th><th>用途</th><th>安全边界</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /api/plugin/mflow-geo/snapshot</code><br>MCP: <code>mflow_content_snapshot</code></td><td>一次读取全部文章分布、分类、语种矩阵、14 天排期空档、衰减旧文与看板现状</td><td>只读全景</td></tr>
+            <tr><td><code>POST /api/plugin/mflow-geo/queue-topic</code><br>MCP: <code>mflow_queue_topic</code></td><td>按空档投喂选题（支持分类、排期日、优先级、多语种）</td><td>幂等入队</td></tr>
+            <tr><td><code>POST /api/plugin/mflow-geo/task-claim</code><br>MCP: <code>mflow_claim_task</code></td><td>外部 Agent 认领任务（自动切 <code>writing</code> 并标明 Agent 名）</td><td>防双抢 + 熔断保护</td></tr>
+            <tr><td><code>POST /api/plugin/mflow-geo/draft-ingest</code><br>MCP: <code>mflow_submit_draft</code></td><td>提交多语成稿进草稿箱并关联任务</td><td>强制锁定 <code>draft</code> 闸门</td></tr>
+            <tr><td><code>POST /api/plugin/mflow-geo/task-move</code><br>MCP: <code>mflow_update_task</code></td><td>改排期、改分类、推进阶段、写分发与引用快照</td><td>外部 Agent 禁止直接 publish</td></tr>
+            <tr><td><code>POST /api/plugin/mflow-geo/task-qa</code><br>MCP: <code>mflow_submit_qa</code></td><td>记录每轮质检分与返修意见</td><td>≤3 轮自动熔断</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <?php if ($isAdmin): ?>
+      <div class="card">
+        <h2>外部 Agent Token 与协同角色授权</h2>
+        <form method="post">
+          <?=csrf_field()?>
+          <input type="hidden" name="mf_action" value="save_config">
+          <div class="field"><label>外部 Agent Bearer Token（<code>Authorization: Bearer ...</code>）</label><input type="password" name="api_token" value="<?=htmlspecialchars((string)($cfg['api_token'] ?? ''))?>" placeholder="留空或勾选下方重新生成"></div>
+          <label style="display:block;margin:8px 0"><input type="checkbox" name="regen_token" value="1"> 保存时重新生成随机 API Token</label>
+          <div class="field" style="margin-top:12px">
+            <label>允许拖拽看板、修改排期与分类的后台角色（协同白名单）：</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">
+              <?php foreach ($allRoles as $rName): ?>
+                <label><input type="checkbox" name="collaborator_roles[]" value="<?=htmlspecialchars((string)$rName)?>" <?=in_array((string)$rName, $allowedRoles, true) ? 'checked' : ''?> <?=$rName === 'admin' ? 'disabled checked' : ''?>> <?=htmlspecialchars((string)$rName)?></label>
+              <?php endforeach; ?>
+            </div>
+          </div>
+          <button class="btn btn-primary" style="margin-top:12px">保存配置</button>
+        </form>
+      </div>
+      <?php endif; ?>
     <?php endif; ?>
+
+    <div class="mf-toast" id="mf-toast"></div>
+    <script>
+    (function(){
+      var toastEl = document.getElementById('mf-toast');
+      function toast(msg, isErr) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.style.background = isErr ? '#b91c1c' : '#111827';
+        toastEl.style.display = 'block';
+        clearTimeout(toastEl._t);
+        toastEl._t = setTimeout(function(){ toastEl.style.display = 'none'; }, 2400);
+      }
+      function moveItem(id, patch, onOk) {
+        patch.id = id;
+        fetch('/api/plugin/mflow-geo/task-move', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': <?=json_encode($csrfTok)?>},
+          body: JSON.stringify(patch)
+        }).then(function(r){ return r.json(); }).then(function(d){
+          if (d && d.ok) {
+            toast('已保存' + (d.data && d.data.article_synced ? '（已同步文章）' : ''));
+            if (onOk) onOk(d);
+          } else {
+            toast((d && (d.error || d.message)) || '保存失败', true);
+          }
+        }).catch(function(){ toast('网络请求失败', true); });
+      }
+      var dragged = null;
+      document.addEventListener('dragstart', function(e){
+        var card = e.target && e.target.closest ? e.target.closest('[data-card-id]') : null;
+        if (!card || card.getAttribute('draggable') !== 'true') return;
+        dragged = card;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', card.getAttribute('data-card-id') || '');
+      });
+      // Trello 看板列拖放
+      document.querySelectorAll('.mf-col').forEach(function(col){
+        col.addEventListener('dragover', function(e){ e.preventDefault(); col.classList.add('mf-drop-over'); });
+        col.addEventListener('dragleave', function(){ col.classList.remove('mf-drop-over'); });
+        col.addEventListener('drop', function(e){
+          e.preventDefault(); col.classList.remove('mf-drop-over');
+          if (!dragged) return;
+          var id = dragged.getAttribute('data-card-id');
+          var stage = col.getAttribute('data-stage');
+          var oldCol = dragged.closest('.mf-col');
+          col.appendChild(dragged);
+          moveItem(id, {stage: stage}, function(){
+            [oldCol, col].forEach(function(c){
+              if (!c) return;
+              var b = c.querySelector('[data-col-count]');
+              if (b) b.textContent = String(c.querySelectorAll('.mf-card').length);
+            });
+          });
+        });
+      });
+      // 发布日历单元格拖放
+      document.querySelectorAll('.mf-cal-cell').forEach(function(cell){
+        cell.addEventListener('dragover', function(e){ e.preventDefault(); cell.classList.add('mf-drop-over'); });
+        cell.addEventListener('dragleave', function(){ cell.classList.remove('mf-drop-over'); });
+        cell.addEventListener('drop', function(e){
+          e.preventDefault(); cell.classList.remove('mf-drop-over');
+          if (!dragged) return;
+          var id = dragged.getAttribute('data-card-id');
+          var dt = cell.getAttribute('data-date');
+          cell.appendChild(dragged);
+          cell.classList.remove('mf-cal-empty');
+          moveItem(id, {scheduled_date: dt});
+        });
+      });
+      // 卡片内联修改分类 & 排期
+      document.querySelectorAll('.mf-cat-sel').forEach(function(sel){
+        sel.addEventListener('change', function(){
+          moveItem(sel.getAttribute('data-card-id'), {category: sel.value});
+        });
+      });
+      document.querySelectorAll('.mf-date-inp').forEach(function(inp){
+        inp.addEventListener('change', function(){
+          moveItem(inp.getAttribute('data-card-id'), {scheduled_date: inp.value});
+        });
+      });
+    })();
+    </script>
     <?php
 });
