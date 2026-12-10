@@ -143,15 +143,12 @@ RewriteRule ^product/liana/?$      front-builder.php?slug=liana      [L,QSA]
 RewriteRule ^product/conflow/?$    front-builder.php?slug=conflow    [L,QSA]
 RewriteRule ^product/linkto/?$     front-builder.php?slug=linkto    [L,QSA]
 RewriteRule ^product/zerozen/?$    front-builder.php?slug=zerozen    [L,QSA]
-# 各产品后台独享入口：已并入 OpenFlow 的产品统一 301 到对应原生入口（未登录自动带 redirect 登录回跳）
-# 未下线产品的例外规则保留在 301 之前
+# Flow 家族五件已全部原生并入 OpenFlow（Batch 1-3 切流收口）：统一 301 到对应 TIPS 入口（未登录自动带 redirect 登录回跳）
 RewriteRule ^learnflow(/.*)?$ /manage-courses [R=301,L,NE]
-RewriteRule ^payflow(/.*)?$   - [L]
-# UserLoop 已并入 OpenFlow 原生 CDP（Batch 1 切流）：统一 301 到 /cdp（未登录自动带 redirect 登录回跳）
+RewriteRule ^payflow(/.*)?$   /commerce [R=301,L,NE]
 RewriteRule ^userloop(/.*)?$  /cdp [R=301,L,NE]
 RewriteRule ^inflow(/.*)?$    - [L]
-RewriteRule ^mflow(/.*)?$     - [L]
-# WebsFlow 已并入 OpenFlow 原生落地页工场（Batch 2 切流）：旧独立入口 /webflow 与 /websflow 统一 301 到 /landing-pages
+RewriteRule ^mflow(/.*)?$     /content-hub [R=301,L,NE]
 RewriteRule ^webflow(/.*)?$   /landing-pages [R=301,L,NE]
 RewriteRule ^websflow(/.*)?$  /landing-pages [R=301,L,NE]
 # 兼容旧链接：营销页短路径 301 到二级产品介绍页

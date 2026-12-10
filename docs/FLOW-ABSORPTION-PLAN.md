@@ -218,10 +218,12 @@ OpenFlow 已具备完整的未登录拦截与回跳链路，无需改造登录�
   - WebsFlow：`lib/WebsFlowStudio.php` + `plugins/websflow-builder/plugin.php`（13 套模板、44 成品区块、版本快照回滚、区块级人群定向、单文件 HTML 导出、故事线质检与交付包、公开托管路由、6 MCP 工具，彻底淘汰 iframe）
   - LearnFlow：`lib/LearnFlowAcademy.php` + `plugins/learnflow-academy/plugin.php`（SQLite `lf_enrollments` 真源、训练营打卡与讲师+同学双点评、结业测验自动出防伪证书、HMAC-SHA256 防盗水印签名、每日体检与风险学员护栏提案、CSV 导出、6 MCP 工具）
   - 线上切流与下线（manifest `.deploy/manifests/20261211-014619.json`）：注释 Apache `000-default.conf` 中 18 行 `/webflow` 与 `/learnflow` 挂载并重载 Apache（备份 `000-default.conf.bak-pre-batch2-301-20261211`）、停用 8 条 LearnFlow cron（备份 `/tmp/root-crontab.bak-20261211`）、停止 `openflow-websflow` 与 `openflow-mysql-learnflow`（均 `Exited (0)` + `restart=no`）；生产已开启 `websflow-builder` 与 `learnflow-academy`（全原生 4 插件共 27 个 MCP 工具就绪）；外网实测 `/learnflow/* → 301 /manage-courses`、`/webflow/*` 与 `/websflow/* → 301 /landing-pages`
-- ✅ **Batch 3（PayFlow 商业收口）全原生开发与全五件闭环测试已完成（2026-12-11）**：
-  - `lib/PayFlowCommerce.php` + `plugins/payflow-commerce/plugin.php` + `partner.php`（`/partner` 推广伙伴业绩页）：SQLite 真源 `pf_orders` / `pf_entitlements` / `pf_subscriptions` / `pf_coupons` / `pf_commissions` / `pf_withdrawals` / `pf_deliveries`
-  - 完整落地四通道收款（manual / alipay_rsa2 / wechat_v3 / crypto）、1/3/5 天订阅失败重试与宽限期降级、优惠券/一次性兑换券、推荐归因 → 佣金冻结/解冻 → 提现审批与退款回扣、虚拟货自动发货（HMAC 签名限时下载 / License Key / 电子发票）、按 API Key 限流、6 个 MCP 工具，并端到端验证「MFlow → WebsFlow → UserLoop → PayFlow → LearnFlow → /partner」全五件闭环
-- ⬜ 最后一步：将 Batch 3（PayFlow + `/partner`）部署上 NAS，停用 PayFlow cron、移除 Apache `/payflow` 挂载并切 `/payflow/* → 301 /commerce`（以及按需切 `/mflow/* → 301 /content-hub`），即可彻底完成五件 Flow 家族 100% 收口！
+- ✅ **Batch 3（PayFlow 商业收口）已部署上线，全五件 Flow 家族 100% 收口完成（2026-12-11）**：
+  - `lib/PayFlowCommerce.php` + `plugins/payflow-commerce/plugin.php` + `partner.php`（`/partner` 推广伙伴业绩页）与最终版 `.htaccess` 已部署上线（manifest `.deploy/manifests/20261211-015652.json`）
+  - 注释 Apache `000-default.conf` 中 8 行 `/payflow` 与 `/mflow/` 挂载并重载 Apache（备份 `000-default.conf.bak-pre-batch3-301-20261211`）；停用旧 PayFlow cron（备份 `/tmp/root-crontab.bak-batch3-20261211`）
+  - 生产 `data/plugins.json` 已全部开启五件原生引擎：`userloop-engine`、`mflow-geo`、`websflow-builder`、`learnflow-academy`、`payflow-commerce`（五大能力槽 `ma_cdp`/`geo_content`/`landing`/`courses`/`billing` 全部接管，共 **33 个 MCP 工具**在线，冷启动峰值内存 10 MB，`PRAGMA quick_check = ok`）
+  - 外网全量实测通过：`/userloop → 301 /cdp`、`/mflow → 301 /content-hub`、`/webflow & /websflow → 301 /landing-pages`、`/learnflow → 301 /manage-courses`、`/payflow → 301 /commerce`、`/partner → 200 OK`、`nownexts.com/ → 200 OK`
+- 🎯 **五件全部并入收官**：`nownexts.com` 线上已实现唯一 OpenFlow 实例与统一 SQLite 真源；后续节奏按规划转入 M4（TIPS 体验超越）与 M5（各独立开源仓带完整 UI 持续反哺发新版）。
 
 ---
 
