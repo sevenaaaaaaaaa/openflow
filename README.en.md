@@ -14,6 +14,7 @@
 <p align="center">
   <a href="https://nownexts.com"><strong>Live Demo (nownexts.com)</strong></a> ·
   <a href="#quick-start"><strong>5-Min Self-Host</strong></a> ·
+  <a href="#tips-four-letters-that-replace-200-menus-with-one-loop-that-gets-smarter"><strong>TIPS Framework</strong></a> ·
   <a href="#inside-openflow-real-ui-tour">UI Tour</a> ·
   <a href="#platform-v3-architecture-for-engineers">Platform v3 Architecture</a> ·
   <a href="#vision-open-source-pledge--roadmap">Vision &amp; Roadmap</a> ·
@@ -40,12 +41,16 @@
 | Who you are | What you want to know | Jump straight to |
 |---|---|---|
 | **Solo Founder / Creator / End User** | How does it actually help my day-to-day without writing code? | [Real UI Tour](#inside-openflow-real-ui-tour) · [5-Min Quick Start](#quick-start) · [Open Core &amp; Hosting](#open-core-commercialization--pricing) |
-| **Product Manager / Growth Lead** | How does the TIPS loop work? Where does AI stop and human approval start? | [Why OpenFlow](#why-openflow) · [The TIPS Loop](#tips-four-jobs-one-closed-loop) · [Honest Boundaries](#who-its-for--honest-boundaries) |
+| **Product Manager / Growth Lead** | How does the TIPS loop work? Where does AI stop and human approval start? | [Why OpenFlow](#why-openflow-others-sell-you-five-dashboards-we-hand-you-a-team-that-clocks-in-daily) · [TIPS Framework &amp; Flow Mapping](#tips-four-letters-that-replace-200-menus-with-one-loop-that-gets-smarter) · [Honest Boundaries](#who-its-for--honest-boundaries) |
 | **Engineer / Plugin Builder** | Is the stack modern? Can I extend it in Python / TS / Go / Rust? Is it tested? | [Platform v3 Architecture](#platform-v3-architecture-for-engineers) · [Build a Plugin in 30s](#build-a-polyglot-plugin-in-30-seconds) · [Vision &amp; Roadmap](#vision-open-source-pledge--roadmap) |
 
 ---
 
-## Why OpenFlow
+## Why OpenFlow: Others Sell You Five Dashboards. We Hand You a Team That Clocks In Daily.
+
+<img src="docs/readme/why-openflow-hero.jpg" alt="On the left, five disconnected dashboards and tangled cables; on the right, the same person facing one ordered to-do queue" width="100%">
+
+> **In one line:** OpenFlow puts **content, customer data, automated outreach, and checkout + delivery** inside one kernel—it watches signals, drafts content, attributes revenue, and ranks your priorities while AI Roles clock in every day; you only make the calls, and publishing, mass messaging, pricing, and payments always wait for your approval.
 
 Mainstream growth software is really **multi-team coordination software**. A CRM assumes salespeople; marketing automation assumes a marketing department; analytics assumes an analyst; a CMS assumes designers and engineers. When a solo founder buys all five, they don't get a team—they get **five hungry dashboards waiting to be fed**.
 
@@ -66,22 +71,166 @@ Mainstream growth software is really **multi-team coordination software**. A CRM
 
 ---
 
+## Three Defining Traits: Use to Create · Plugin as a System · Interact to Evolve
+
+OpenFlow and the Flow family aren't rigid, fixed-feature SaaS templates—they are living open systems shaped continuously by how you work, what you build, and how you collaborate with agents:
+
+<table>
+  <tr>
+    <td width="33.3%" valign="top">
+      <h3>01 · Use to Create</h3>
+      <img src="docs/readme/trait-use-to-create.jpg" alt="Use to Create illustration: the system reshapes itself around how you work" width="100%">
+      <b>The moment you use it, it becomes a one-of-a-kind system</b><br><br>
+      From day one, your daily workflows, conversations with your own agents, and tweaks to your knowledge base, features, and plugins reshape OpenFlow into a system that exists nowhere else in the world—built around your exact business rather than forcing you into someone else's template.<br><br>
+      <sub><b>Backed by code</b>: Custom content types &amp; 5 views · 48 visual blocks · Private knowledge base · Configurable AI Roles &amp; Flows</sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <h3>02 · Plugin as a System</h3>
+      <img src="docs/readme/trait-plugin-as-system.jpg" alt="Plugin as a System illustration: modules plug into the core, unplug one and the rest keep running" width="100%">
+      <b>Write even one simple plugin—the whole OS rallies around it</b><br><br>
+      Because OpenFlow is open source and built on Platform v3, you never rebuild auth, navigation, billing, or AI plumbing from scratch. Build even a minimal plugin, and the admin shell, ForwardAuth, capability slots, EventBus, AI Gateway, and MCP Hub naturally compose around it into a complete, production-ready system.<br><br>
+      <sub><b>Backed by code</b>: <code>openflow-plugin.json</code> v3 · 10 <code>CapabilityProvider</code> slots · CloudEvents <code>EventBus</code> · <code>openflow-bridge.js</code></sub>
+    </td>
+    <td width="33.3%" valign="top">
+      <h3>03 · Interact to Evolve</h3>
+      <img src="docs/readme/trait-interact-to-evolve.jpg" alt="Interact to Evolve illustration: every approval feeds back and the system gets sharper" width="100%">
+      <b>Every interaction sharpens the system around its user</b><br><br>
+      As you use OpenFlow, connect your data, and operate it through built-in or local agents, the system logs capability gaps, friction points, and recurring pitfalls—delivering structured, verifiable iteration proposals on a regular cadence so the system evolves around you while you keep final approval.<br><br>
+      <sub><b>Backed by code</b>: <code>SelfEvolve</code> site audits · <code>DecisionTrace</code> feedback loop · <code>GrowthLearning</code> · Human approval gates</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## TIPS: Four Letters That Replace 200 Menus With One Loop That Gets Smarter
+
+Most growth platforms bury you under 200 disconnected menu items. **Understory distills the entire operating system into four letters: TIPS.**
+
+Whether you run an indie SaaS, an online cohort, a consulting practice, or a DTC brand, sustainable growth always comes down to four jobs wired into one living feedback loop: **reach the right audience (Touch), surface the signals that matter (Insight), speak to each person at the right moment (Personalize), and turn trust into compounding revenue (Sales)—then feed real revenue truth right back into Insight.**
+
+> **Remember TIPS, and you understand all of OpenFlow:**
+> Your top navigation bar is literally `Touch · Insight · Personalize · Sales · Studio`. OpenFlow ships with built-in native basics across all four quadrants, while **every open-source engine in the Flow family plugs directly into its matching TIPS capability slot**—preserving its own Flow product name and standalone repository. Enable any engine in one click to go deeper; unplug any one, and native OpenFlow keeps running without skipping a beat.
+
+<img src="docs/readme/tips-loop.jpg" alt="TIPS growth loop diagram: Touch, Insight, Personalize, Sales, with real revenue truth feeding back into Insight" width="100%">
+
+<sub>Each step runs out of the box on native OpenFlow capabilities, and Flow family engines plug into their quadrant to go deeper—see the mapping below.</sub>
+
+### How TIPS Maps the Entire Flow Family Inside OpenFlow
+
+<img src="docs/readme/tips-flow-mapping.jpg" alt="TIPS quadrant scene: real product screens abstracted into wireframes inside the Touch, Insight, Personalize and Sales scenes" width="100%">
+
+<sub>The wireframes in each quadrant are abstracted from real OpenFlow screenshots (Content Hub / CDP / Studio / Executive Dashboard).</sub>
+
+| TIPS Quadrant | The Question It Answers | Built into OpenFlow Core (Zero-Setup Native) | Flow Family Engines Mounted Here (Product Name Preserved · Pluggable) |
+|---|---|---|---|
+| **T · Touch** | How do we show up consistently across search, AI answers, social &amp; paid traffic? | Multilingual CMS &amp; Content Hub, 48-block page builder, SEO/GEO health audit, lightweight courses &amp; events | **MFlow** (multilingual GEO content factory with 3-stage QA &amp; distribution)<br>**WebsFlow** (high-converting paid-traffic landing page workshop &amp; A/B hosting)<br>**LearnFlow** (cohort pacing, check-ins, assignments &amp; certificate delivery)<br>**ConFlow** (video-to-article &amp; 30-theme slide deck engine)<br><sub>Studio companion: **ZeroZen** (one-click web clipping into your source &amp; topic queue)</sub> |
+| **I · Insight** | Out of hundreds of metrics, which signals decide what to do today? | Real-time CDP event stream &amp; profiles, executive dashboard, UTM attribution, conversational BI, `SelfEvolve` site audit | **inFlow** (external trend, sentiment &amp; competitor radar with 14-day outcome validation)<br>**UserLoop** (omnichannel customer data hub, anonymous-to-known identity merge &amp; predictive scoring) |
+| **P · Personalize** | How do we say the right thing to the right person at the right time? | Live segments, visual automation canvas, scheduled AI Roles, supervised Loop proposals &amp; approvals | **UserLoop** (8-stage lifecycle journeys, global frequency caps, send-time optimization &amp; AI outreach decisions)<br><sub>Studio companions: **LinkTo** (priority notifications, signed previews &amp; one-click publish approval) · **Liana** (local knowledge-base lexicon sync)</sub> |
+| **S · Sales** | How do we turn attention and trust into attributable, recurring revenue? | CRM lead pipeline, basic orders &amp; receipts, 48-hour unworked lead alerts, ProDeck client workspaces | **PayFlow** (unified checkout, recurring subscription retries, refund revocation, coupons &amp; referral commissions)<br>**LearnFlow** (auto-enroll on payment, auto-revoke on refund—closed-loop course monetization) |
+
+> **Two gears that turn TIPS into daily execution:**
+> - **Deterministic playbooks run as Flows**: welcome sequences, post-purchase enrollment, scheduled publishing, refund revocation—configure once, execute reliably every day.
+> - **Uncertain bets run as supervised Loops**: read-only `LoopRuntime` emits `ActionProposal` cards, gated by human approval (`ActionApprovalView`) with full `DecisionTrace` audit logs. **Switch gears freely; your hands stay on the wheel.**
+
+### Scenario Capabilities: A Solo Operator Doesn't Lack Tools—They Lack Six Roles
+
+<img src="docs/readme/six-roles.jpg" alt="One person holding the wheel, six roles staffed by AI assistants around them" width="100%">
+
+TIPS explains how the system is organized. This section is about what the *person* is missing.
+
+For someone carrying an entire company, the bottleneck is never "one more feature"—it's the marketing team, the salesperson, the analyst, the support desk, and the ops engineer they don't have. At AMD's Shanghai AI Developer Day in May 2026, Kai-Fu Lee described this role as the **DRI (Directly Responsible Individual)**: one person owns an end-to-end cross-functional outcome, surrounded by research, execution, compliance, and monitoring agent clusters, while the human handles orchestration, key decisions, and the final output contract. At HICOOL 2026 that August, he named the company shape itself: the **one-person company (OPC), where AI executes and humans judge.**
+
+OpenFlow is designed around exactly that role: the missing jobs become **scenario capabilities** inside the system, each mapped to a real bottleneck and each traceable to code.
+
+**1. Stay visible** — stuck at "I don't know what to make, and what I make goes unseen"
+External signals arrive on their own, drafts wait for your edits, and the pipeline ships with QA and distribution built in; you start from editing, not from a blank page.
+<sub>Scheduled AI Roles · `GrowthEngine` · **MFlow** 3-stage QA · **WebsFlow** A/B hosting · **ConFlow** video-to-article · **ZeroZen** clipping into your topic queue</sub>
+
+**2. See the truth** — stuck at "I don't know where the money comes from"
+The anonymous visitor and the paying customer are the same record, so attribution lands on the order instead of dying in a report.
+<sub>Real-time CDP events &amp; profiles · anonymous-to-known merge · UTM/channel attribution · conversational BI · **inFlow** 14-day validation loop</sub>
+
+**3. Say the right thing** — stuck at "I don't know what to say to whom"
+Every segment maps to an executable action; uncertain moves are proposed by AI and approved by you.
+<sub>Live segments · automation canvas · **UserLoop** 8-stage journeys / global frequency caps / send-time optimization · `LoopRuntime` + `ActionApprovalView`</sub>
+
+**4. Turn trust into revenue** — stuck at "getting paid and delivering are manual"
+Send a payment link and the lead advances automatically; payment enrolls, refund revokes.
+<sub>CRM pipeline · 48-hour unworked-lead alerts · payment links · **PayFlow** subscription retries &amp; refund revocation · **LearnFlow** auto-enroll on payment</sub>
+
+**5. Hand off execution** — stuck at "I repeat the same batch of actions daily"
+Proven playbooks are configured once and run daily; uncertain bets only produce proposals with a full audit trail.
+<sub>Flow canvas · `AutonomyGuard` · `ActionProposal` · `DecisionTrace`</sub>
+
+**6. Let go safely** — stuck at "I'm afraid of breaking things or being locked in"
+High-risk writes require human approval; data stays on your own server; start with one container and add infrastructure on demand.
+<sub>Approval center · self-hosting · `docker compose --profile` · per-file md5 deploy with rollback</sub>
+
+> These six capabilities are not six products—they share one data layer: the same person, from anonymous visit to payment, is a single record. **A capability on its own is merely usable; crossed together, it compounds.**
+
+### Four Core Scenarios After Crossing Capabilities
+
+<img src="docs/readme/four-scenarios.jpg" alt="Collage of the four core scenarios: first attributable revenue, don't waste visitors, one person grows into a team, let the company run itself" width="100%">
+
+Cross those six capabilities against the four bottlenecks a solo operator actually hits—**getting paid, scaling up, raising conversion, and closing the loop**—and you get the four core scenarios OpenFlow exists to solve. They are not organized by industry or by product, only by *where this person is stuck right now*.
+
+Each scenario answers to the same yardstick: can it be **more modern** (no headcount), **more elegant** (no manual copy-paste), **more direct** (one less middle layer), and **lower cost** (no per-seat or per-contact tax)—and every claim is verifiable in the code.
+
+**1. From zero to your first attributable revenue (getting paid)**
+Stuck at: you built it, nobody knows; the occasional visitor can't be traced back to your content.
+The old way: save up for ads or hires, or stitch five dashboards by hand; when money lands, nobody can say where it came from.
+Now: one chain end to end—signals arrive → drafts wait → a landing page catches them → a payment link closes the sale, and every payment is attributed to specific content and channel; cost moves from per-seat/per-contact to one server you own.
+<sub>Capabilities crossed: Stay visible × See the truth × Turn trust into revenue</sub>
+
+**2. Don't waste the visitors you already have (raising conversion)**
+Stuck at: traffic exists, most people leave after reading; you don't know who hesitates or why.
+The old way: mass blasts and guesswork—either you don't send, or you send to the wrong people and burn trust.
+Now: you can see who read what and where they stalled; segments are actions, journeys advance by stage, global frequency caps prevent nagging, and exploratory moves wait for your approval.
+<sub>Capabilities crossed: See the truth × Say the right thing × Hand off execution</sub>
+
+**3. One person grows into a team (scaling up)**
+Stuck at: once sales pick up, delivery, renewals, refunds, and support all land on one person, and scale stalls.
+The old way: hire (expensive), outsource (hard to control), or tough it out (breaks first).
+Now: proven actions become Flows that run daily; delivery and entitlements go to the system (payment enrolls, refund revokes); uncertain growth goes to supervised Loops—**scaling no longer means adding headcount**.
+<sub>Capabilities crossed: Hand off execution × Turn trust into revenue × Say the right thing</sub>
+
+**4. Let the company run itself (closing the loop)**
+Stuck at: you finish the day without knowing what tomorrow needs; data sits everywhere and never flows back; the system doesn't get smarter from yesterday.
+The old way: weekly reports, memory, gut feel; or a one-off consultant diagnosis that fades by next week.
+Now: every real payment recalibrates insight; the system audits itself and lists improvements for your approval; Today's Mainline ranks tomorrow's decisions by money and urgency, and each of your decisions is recorded as a decision trace that feeds back into the ranking.
+<sub>Capabilities crossed: See the truth × Hand off execution × Let go safely</sub>
+
+> **All four scenarios share one loop: payment → truth → tomorrow's action.** That is where "humans judge, AI executes" and "AI cannot be accountable" land in the system: AI executes, Flow handles the deterministic, Loop handles the exploratory, and **judgment and accountability stay with you.**
+
+<details>
+<summary>Sources &amp; claims discipline (verifiable)</summary>
+
+- **DRI (Directly Responsible Individual)**—one person owns an end-to-end cross-functional outcome, with humans handling orchestration, key decisions, and the final output: Kai-Fu Lee in conversation with Lisa Su at AMD's Shanghai AI Developer Day, 2026-05-19 — [Daily Economic News](https://www.nbd.com.cn/fangchan/articles/4399986/) · [Qilu Evening News](https://www.ql1d.com/general/27641469.html)
+- **One-person company (OPC)**—AI executes, humans judge; **"camel company"**—short loops, easy to start, resilient: Kai-Fu Lee at the HICOOL 2026 Global Entrepreneurs Summit, 2026-08-26 — [China News Service](https://www.chinanews.com.cn/cj/2026/08-27/10685225.shtml)
+- DRI as a "micro-CEO"; "no matter how capable AI gets, it cannot be accountable": *Economic Observer* interview, 2026-08 — [via Sina Finance](https://finance.sina.com.cn/cj/2026-08-12/doc-ininaezi3531815.shtml)
+- This section describes mechanisms and verifiable landing points only—no performance percentages are claimed; AI output is always a draft or a proposal, and high-risk writes (publishing, mass messaging, pricing, refunds) require human approval.
+
+</details>
+
+---
+
 ## Inside OpenFlow: Real UI Tour
 
-All **196 admin views** share one calm editorial design system (`assets/tokens.css` + `admin-ui.css`), a global `⌘K` command palette, and TIPS top-bar navigation—built to feel intuitive on minute one without a 200-page manual. *(Screenshots show the Chinese interface; 11 UI locales are built in.)*
+With **TIPS** as your mental map, the workspace makes sense at a glance—all **196 admin views** share one calm editorial design system (`assets/tokens.css` + `admin-ui.css`), a global `⌘K` command palette, and TIPS top-bar navigation. *(Screenshots show the Chinese interface; 11 UI locales are built in.)*
 
 <table>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/01-today.png" alt="Today's Mainline — Action spine" width="100%">
       <br>
-      <b>1. Today's Mainline: open your laptop, priorities are already lined up</b><br>
+      <b>1. Today's Mainline <code>TIPS Command Center</code>: open your laptop, priorities are lined up</b><br>
       <sub>Overdue tasks, unworked leads, AI morning briefing, and next best actions distilled into one queue—money and deadlines first.</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/05-agent-posts.png" alt="AI Roles — Digital teammates with KPIs" width="100%">
       <br>
-      <b>2. AI Roles: digital teammates with KPIs and strict guardrails</b><br>
+      <b>2. AI Roles <code>T · P Synergy</code>: digital teammates with KPIs and strict guardrails</b><br>
       <sub>Assign tool allowlists, schedules, and weekly output targets. Drafts always queue for review; underperforming roles auto-downgrade to suggest-only.</sub>
     </td>
   </tr>
@@ -89,28 +238,28 @@ All **196 admin views** share one calm editorial design system (`assets/tokens.c
     <td width="50%">
       <img src="docs/screenshots/02-dashboard.png" alt="Executive Dashboard — Visitors, leads, orders and revenue" width="100%">
       <br>
-      <b>3. Executive Dashboard: see which channel actually drives revenue</b><br>
+      <b>3. Executive Dashboard <code>I · S Loop</code>: see which channel actually drives revenue</b><br>
       <sub>30-day visitors, CRM leads, paid orders, revenue trends, UTM attribution, and AI anomaly summaries on one screen.</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/03-cdp.png" alt="Real-time CDP — Profiles, retention, RFM and funnels" width="100%">
       <br>
-      <b>4. Real-Time CDP: know every visitor and spot funnel drop-offs</b><br>
-      <sub>Event tracking, unified profiles, retention/RFM/path/funnel analytics, and live segments—runs on SQLite out of the box, scales with Redis.</sub>
+      <b>4. Real-Time CDP <code>I · Insight</code>: know every visitor and spot funnel drop-offs</b><br>
+      <sub>Event tracking, unified profiles, retention/RFM/path/funnel analytics, and live segments—plug in <b>UserLoop</b> to unlock full omnichannel AI journeys.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/07-studio.png" alt="OpenFlow Studio — Canvas, Flows, Loops and Approvals" width="100%">
       <br>
-      <b>5. OpenFlow Studio: Flows, Loops, Canvas &amp; Approvals in one hub</b><br>
+      <b>5. OpenFlow Studio <code>P · Orchestration</code>: Flows, Loops, Canvas &amp; Approvals in one hub</b><br>
       <sub>Visual journey builder, deterministic Flows, supervised AI Loops, action approval center, and decision traces—every step auditable and reversible.</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/06-content-hub.png" alt="Content Hub — Articles, pages, downloads and podcasts" width="100%">
       <br>
-      <b>6. Content Hub: articles, landing pages, downloads &amp; multilingual CMS</b><br>
-      <sub>Batch import, SEO/GEO health scoring, 48 visual building blocks, 11 languages, and an editorial review queue fed by AI Roles or plugins.</sub>
+      <b>6. Content Hub <code>T · Touch</code>: articles, landing pages, downloads &amp; multilingual CMS</b><br>
+      <sub>Batch import, SEO/GEO health scoring, 48 visual blocks, and 11 locales—natively fed by <b>MFlow</b>, <b>ConFlow</b>, and <b>ZeroZen</b>.</sub>
     </td>
   </tr>
 </table>
@@ -120,30 +269,13 @@ All **196 admin views** share one calm editorial design system (`assets/tokens.c
 
 | Time | What OpenFlow runs for you | What you do |
 |---|---|---|
-| **Before you wake up** | Collects industry signals on your configured schedule and prepares prioritized topics &amp; draft articles | Sleep |
+| **Before you wake up** | Collects industry signals (including `inFlow` external intel) on your schedule and prepares prioritized topics &amp; draft articles | Sleep |
 | **Morning coffee** | Today's Mainline surfaces 48-hour unworked leads, overdue tasks, and a 3-minute AI briefing | Spend 10 minutes approving drafts &amp; making calls |
 | **While you deliver** | Recognizes returning visitors with tailored content; form submissions flow into CRM &amp; welcome Flows | Focus on customers and craft |
 | **After hours** | `SelfEvolve` audits 404s, slow routes, empty sections, and error logs into an actionable checklist | Unplug |
-| **Weekly review** | Attributes real orders back to content and channels to recalibrate next week's priorities | Decide strategy—not spreadsheet chores |
+| **Weekly review** | Attributes real orders back to content and channels to recalibrate next week's TIPS priorities | Decide strategy—not spreadsheet chores |
 
 </details>
-
----
-
-## TIPS: Four Jobs, One Closed Loop
-
-Understory is built around **TIPS**—not four disconnected tabs, but a closed feedback loop where revenue truth continuously sharpens insight and future outreach:
-
-```mermaid
-flowchart LR
-    T["<b>T · Touch</b><br/>Site / Content / Landing Pages / SEO·GEO / Academy"] --> I["<b>I · Insight</b><br/>Real-time CDP / Attribution / Market Intel / Conversational BI"]
-    I --> P["<b>P · Personalize</b><br/>Live Segments / Journey Canvas / Frequency Caps / AI Roles"]
-    P --> S["<b>S · Sales</b><br/>CRM Leads / Checkout &amp; Subscriptions / Courses / Referrals"]
-    S -. "Revenue truth recalibrates insight" .-> I
-```
-
-- **Deterministic playbooks run as Flows**: welcome sequences, post-purchase delivery, scheduled publishing, refund revocation—configure once, execute reliably every day.
-- **Uncertain bets run as supervised Loops**: `LoopRuntime` (read-only analysis) emits `ActionProposal` cards, gated by human approval (`ActionApprovalView`) with full `DecisionTrace` audit trails.
 
 ---
 
