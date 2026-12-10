@@ -70,10 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+require_once __DIR__ . '/../lib/CdpProfileStore.php';
+require_once __DIR__ . '/../lib/EventStore.php';
 $profiles = CdpSystem::allProfiles();
 $events = array_reverse(CdpSystem::allEvents());
-$totalVisitors = count($profiles);
-$totalEvents = count($events);
+$totalVisitors = max(count($profiles), cdp_profile_count());
+$totalEvents = max(count($events), EventStore::count());
 $todayEvents = count(array_filter($events, fn($e) => substr($e['timestamp'], 0, 10) === date('Y-m-d')));
 $avgEventsPerUser = $totalVisitors > 0 ? round($totalEvents / $totalVisitors, 1) : 0;
 
@@ -146,6 +148,18 @@ admin_header('CDP 客户数据中台');
       </span>
     </div>
     <p class="sub">行为追踪 · 用户画像 · 留存分析 · RFM分层 · 路径分析 · 营收分析</p>
+    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('userloop-engine')): ?>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:13px">
+      <strong>触级 UserLoop 原生引擎已融合：</strong>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=identities">实名台账</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=journey">8 阶段旅程断点</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=loops">Loop 验证态机</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=scoring">Churn/LTV/STO</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=approvals">AI 风险审批</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=ab">A/B z 检验</a>
+      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=archive">原报文归档</a>
+    </div>
+    <?php endif; ?>
 
     <div class="cdp-tabs">
       <a href="/cdp?tab=overview" class="<?=$tab==='overview'?'active':''?>">数据概览</a>

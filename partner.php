@@ -7,19 +7,21 @@ require_once __DIR__ . '/admin/config.php';
 require_once __DIR__ . '/lib/PayFlowCommerce.php';
 
 $partnerCode = preg_replace('/[^a-z0-9_-]/i', '', trim((string)($_GET['code'] ?? $_POST['partner_code'] ?? '')));
-$msg = '';
-$err = '';
+$msg = trim((string)($_GET['ok'] ?? ''));
+$err = trim((string)($_GET['err'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $partnerCode !== '') {
+    csrf_verify();
     $amt = (float)($_POST['amount'] ?? 0);
     $acc = trim((string)($_POST['payout_account'] ?? ''));
     $email = trim((string)($_POST['partner_email'] ?? ''));
     $r = pf_withdrawal_request($partnerCode, $amt, $acc, $email);
     if (!empty($r['ok'])) {
-        $msg = '提现申请已提交（单号 ' . (string)$r['withdrawal_id'] . '），待管理员审核打款。';
-    } else {
-        $err = '申请失败：' . (string)($r['error'] ?? '余额不足或参数有误');
+        header('Location: /partner?code=' . urlencode($partnerCode) . '&ok=' . urlencode('提现申请已提交（单号 ' . (string)$r['withdrawal_id'] . '），待管理员审核打款。'));
+        exit;
     }
+    header('Location: /partner?code=' . urlencode($partnerCode) . '&err=' . urlencode('申请失败：' . (string)($r['error'] ?? '余额不足或参数有误')));
+    exit;
 }
 
 $summary = $partnerCode !== '' ? pf_partner_summary($partnerCode) : null;
@@ -49,7 +51,10 @@ $refLink = $partnerCode !== '' ? ('https://' . $host . '/?ref=' . urlencode($par
 </head>
 <body>
 <div class="wrap">
-  <h1>推广伙伴业绩中心 <code>/partner</code></h1>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h1 style="margin:0">推广伙伴业绩中心 <code>/partner</code></h1>
+    <a href="/" style="font-size:13px;color:#4b5563;text-decoration:none">← 返回首页</a>
+  </div>
   <?php if ($msg): ?><div class="ok"><?=htmlspecialchars($msg)?></div><?php endif; ?>
   <?php if ($err): ?><div class="err"><?=htmlspecialchars($err)?></div><?php endif; ?>
 
@@ -75,6 +80,7 @@ $refLink = $partnerCode !== '' ? ('https://' . $host . '/?ref=' . urlencode($par
     <div class="card">
       <h2 style="margin-top:0">发起提现申请</h2>
       <form method="post" style="display:flex;gap:8px;flex-wrap:wrap">
+        <?=csrf_field()?>
         <input type="hidden" name="partner_code" value="<?=htmlspecialchars($partnerCode)?>">
         <input type="number" step="0.01" name="amount" placeholder="提现金额" max="<?=$summary['withdrawable']?>" required>
         <input name="payout_account" placeholder="支付宝 / 银行卡收款账号" required style="flex:1;min-width:200px">

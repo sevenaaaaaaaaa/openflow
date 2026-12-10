@@ -311,6 +311,45 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
                 wf_save_page(array_merge($page, ['blocks' => $blocks, 'note' => '添加区块 ' . $bType]));
                 $msg = '已向页面添加区块并自动生成新快照。';
             }
+        } elseif ($act === 'edit_block') {
+            $slug = trim((string)($_POST['slug'] ?? ''));
+            $idx = (int)($_POST['block_index'] ?? -1);
+            $page = wf_get_page($slug);
+            if ($page && isset($page['blocks'][$idx]) && is_array($page['blocks'][$idx])) {
+                $blocks = (array)$page['blocks'];
+                $props = is_array($blocks[$idx]['props'] ?? null) ? $blocks[$idx]['props'] : [];
+                $headingKey = array_key_exists('h1', $props) ? 'h1' : 'title';
+                if (isset($_POST['heading'])) $props[$headingKey] = trim((string)$_POST['heading']);
+                if (isset($_POST['sub'])) $props[array_key_exists('sub', $props) ? 'sub' : 'text'] = trim((string)$_POST['sub']);
+                if (isset($_POST['cta']) && trim((string)$_POST['cta']) !== '') $props['cta'] = trim((string)$_POST['cta']);
+                $blocks[$idx]['props'] = $props;
+                wf_save_page(array_merge($page, ['blocks' => $blocks, 'note' => '编辑区块 #' . ($idx + 1)]));
+                $msg = '区块文案已更新并留快照。';
+            }
+        } elseif ($act === 'move_block') {
+            $slug = trim((string)($_POST['slug'] ?? ''));
+            $idx = (int)($_POST['block_index'] ?? -1);
+            $dir = (string)($_POST['dir'] ?? 'up');
+            $page = wf_get_page($slug);
+            if ($page && isset($page['blocks'][$idx])) {
+                $blocks = array_values((array)$page['blocks']);
+                $swap = $dir === 'down' ? $idx + 1 : $idx - 1;
+                if (isset($blocks[$swap])) {
+                    [$blocks[$idx], $blocks[$swap]] = [$blocks[$swap], $blocks[$idx]];
+                    wf_save_page(array_merge($page, ['blocks' => $blocks, 'note' => '调整区块顺序']));
+                    $msg = '区块顺序已调整并留快照。';
+                }
+            }
+        } elseif ($act === 'delete_block') {
+            $slug = trim((string)($_POST['slug'] ?? ''));
+            $idx = (int)($_POST['block_index'] ?? -1);
+            $page = wf_get_page($slug);
+            if ($page && isset($page['blocks'][$idx])) {
+                $blocks = array_values((array)$page['blocks']);
+                array_splice($blocks, $idx, 1);
+                wf_save_page(array_merge($page, ['blocks' => $blocks, 'note' => '删除区块 #' . ($idx + 1)]));
+                $msg = '已删除该区块（可随时从右侧快照一键回滚）。';
+            }
         } elseif ($act === 'toggle_status') {
             $slug = trim((string)($_POST['slug'] ?? ''));
             $page = wf_get_page($slug);
@@ -382,18 +421,38 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-              <div><strong><?=htmlspecialchars((string)$activePage['title'])?></strong> <code>/<?=htmlspecialchars((string)$activePage['slug'])?></code> <span class="muted">v<?=(int)$activePage['version']?></span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <select onchange="location.href='/plugin-admin/websflow-builder?sub=studio&slug='+encodeURIComponent(this.value)" aria-label="切换页面">
+                  <?php foreach ($pages as $pg): ?>
+                    <option value="<?=htmlspecialchars((string)$pg['slug'])?>" <?=$pg['slug'] === $activePage['slug'] ? 'selected' : ''?>><?=htmlspecialchars((string)$pg['title'])?> (/<?=htmlspecialchars((string)$pg['slug'])?>)</option>
+                  <?php endforeach; ?>
+                </select>
+                <span class="muted">v<?=(int)$activePage['version']?> · <?=htmlspecialchars((string)$activePage['status'])?></span>
+              </div>
               <div style="display:flex;gap:6px">
                 <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="toggle_status"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><button class="btn btn-primary btn-sm"><?=$activePage['status'] === 'published' ? '切回草稿' : '公开发布'?></button></form>
-                <a class="btn btn-ghost btn-sm" target="_blank" href="/api/plugin/websflow-builder/export-html?slug=<?=urlencode((string)$activePage['slug'])?>&download=1">导出单文件 HTML</a>
+                <a class="btn btn-ghost btn-sm" target="_blank" href="/api/plugin/websflow-builder/export-html?slug=<?=urlencode((string)$activePage['slug'])?>&download=1">导出 HTML</a>
               </div>
             </div>
-            <?php foreach ((array)$activePage['blocks'] as $idx => $blk): ?>
+            <?php $blkTotal = count((array)$activePage['blocks']); foreach ((array)$activePage['blocks'] as $idx => $blk): $bp = is_array($blk['props'] ?? null) ? $blk['props'] : []; ?>
               <div style="padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
-                <div style="display:flex;justify-content:space-between">
-                  <strong>#<?=$idx + 1?> <?=htmlspecialchars((string)($blk['label'] ?? $blk['type'] ?? ''))?></strong>
-                  <code><?=htmlspecialchars((string)($blk['type'] ?? ''))?></code>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span><strong>#<?=$idx + 1?> <?=htmlspecialchars((string)($blk['label'] ?? $blk['type'] ?? ''))?></strong> <code style="font-size:11px"><?=htmlspecialchars((string)($blk['type'] ?? ''))?></code></span>
+                  <span style="display:flex;gap:4px">
+                    <?php if ($idx > 0): ?><form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="move_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><input type="hidden" name="dir" value="up"><button class="btn btn-ghost btn-sm" title="上移">↑</button></form><?php endif; ?>
+                    <?php if ($idx < $blkTotal - 1): ?><form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="move_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><input type="hidden" name="dir" value="down"><button class="btn btn-ghost btn-sm" title="下移">↓</button></form><?php endif; ?>
+                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="delete_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><button class="btn btn-ghost btn-sm" title="删除">✕</button></form>
+                  </span>
                 </div>
+                <form method="post" style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px">
+                  <?=csrf_field()?>
+                  <input type="hidden" name="wf_action" value="edit_block">
+                  <input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>">
+                  <input type="hidden" name="block_index" value="<?=$idx?>">
+                  <input name="heading" value="<?=htmlspecialchars((string)($bp['h1'] ?? $bp['title'] ?? ''))?>" placeholder="主标题">
+                  <input name="sub" value="<?=htmlspecialchars((string)($bp['sub'] ?? $bp['text'] ?? ''))?>" placeholder="副标题/文案">
+                  <button class="btn btn-ghost btn-sm">保存</button>
+                </form>
                 <?php if (!empty($blk['audience'])): ?><div class="muted" style="font-size:11px;margin-top:4px">定向：<?=htmlspecialchars(json_encode($blk['audience'], JSON_UNESCAPED_UNICODE) ?: '')?></div><?php endif; ?>
               </div>
             <?php endforeach; ?>

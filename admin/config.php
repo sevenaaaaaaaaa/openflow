@@ -965,8 +965,8 @@ function get_articles_list(): array {
     unset($a);
     if ($changed) json_write($file, $all);
 
-    // 剥离重字段，仅保留列表展示所需
-    $keep = ['id', 'title', 'slug', 'excerpt', 'status', 'author', 'category', 'tags', 'cover', 'created_at', 'updated_at'];
+    // 剥离重字段，仅保留列表/看板/日历展示所需
+    $keep = ['id', 'title', 'slug', 'excerpt', 'status', 'author', 'category', 'lang', 'tags', 'cover', 'publish_at', 'created_at', 'updated_at'];
     $light = [];
     foreach ($all as &$a) {
         $row = [];

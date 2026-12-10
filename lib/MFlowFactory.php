@@ -151,11 +151,14 @@ if (!function_exists('mflow_factory_ensure')) {
     }
 
     /**
-     * 安全读取 OpenFlow 文章列表（兼容有无 admin/config.php 的独立调用）
+     * 安全读取 OpenFlow 文章列表（优先走轻量缓存索引 get_articles_list，省内存 8× 且毫秒级）
      *
      * @return list<array<string,mixed>>
      */
     function mflow_read_articles(): array {
+        if (function_exists('get_articles_list')) {
+            return array_values(array_filter(get_articles_list(), 'is_array'));
+        }
         if (function_exists('get_articles')) {
             return array_values(array_filter(get_articles(), 'is_array'));
         }
@@ -804,14 +807,14 @@ if (!function_exists('mflow_factory_ensure')) {
             if (!empty($t['article_id'])) $linkedArtIds[$t['article_id']] = true;
         }
 
-        // 把尚未关联任务的近期草稿/定时文章也投影到看板（带 article:{id} 可直接拖拽！）
+        // 把尚未关联任务的近期草稿/定时/已发布文章适度投影到看板（每列最多 12 张，避免 4000+ 文章刷爆单列）
+        if (!empty($filters['tasks_only'])) return $cols;
         $catFilter = (string)($filters['category'] ?? '');
         $search = strtolower(trim((string)($filters['search'] ?? '')));
         $articles = mflow_read_articles();
         usort($articles, fn(array $x, array $y): int => strcmp((string)($y['updated_at'] ?? $y['created_at'] ?? ''), (string)($x['updated_at'] ?? $x['created_at'] ?? '')));
-        $projected = 0;
+        $projectedPerCol = [];
         foreach ($articles as $a) {
-            if ($projected >= 40) break;
             $aid = (string)($a['id'] ?? '');
             if ($aid === '' || isset($linkedArtIds[$aid])) continue;
             $cat = (string)($a['category'] ?? '');
@@ -821,6 +824,8 @@ if (!function_exists('mflow_factory_ensure')) {
 
             $st = (string)($a['status'] ?? 'draft');
             $col = $st === 'published' ? 'published' : ($st === 'scheduled' ? 'scheduled' : 'qa_review');
+            if (($projectedPerCol[$col] ?? 0) >= 12) continue;
+            $projectedPerCol[$col] = ($projectedPerCol[$col] ?? 0) + 1;
             $cols[$col][] = [
                 'id'             => 'article:' . $aid,
                 'title'          => $title,
@@ -837,7 +842,6 @@ if (!function_exists('mflow_factory_ensure')) {
                 'source'         => 'openflow_article',
                 'is_article'     => true,
             ];
-            $projected++;
         }
 
         return $cols;

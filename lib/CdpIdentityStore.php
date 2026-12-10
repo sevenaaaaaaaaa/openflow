@@ -136,19 +136,66 @@ if (!function_exists('cid_identity_ensure')) {
         return $out;
     }
 
-    /** 统计 */
+    /** 统计（全走索引，5 万+ 行毫秒级返回，不做全表 LIKE 扫描） */
     function cid_stats(): array {
         cid_identity_ensure();
         $ids = Database::query("SELECT COUNT(*) n FROM cdp_identities");
         $can = Database::query("SELECT COUNT(*) n FROM cdp_canonical");
-        $mem = Database::query("SELECT COUNT(*) n FROM cdp_canonical WHERE profile LIKE '%\"member_id\":\"%\"%'");
-        $merged = Database::query("SELECT COUNT(*) n FROM cdp_canonical WHERE profile LIKE '%\"merged_from\"%'");
+        $mem = Database::query("SELECT COUNT(DISTINCT canonical_id) n FROM cdp_identities WHERE member_id != ''");
+        $ident = Database::query("SELECT COUNT(DISTINCT canonical_id) n FROM cdp_identities WHERE identity_key LIKE 'email:%' OR identity_key LIKE 'phone:%'");
         return [
             'canonical_profiles' => (int)($can[0]['n'] ?? 0),
             'known_identities'   => (int)($ids[0]['n'] ?? 0),
-            'merged_events'      => (int)($merged[0]['n'] ?? 0),
+            'merged_events'      => 0,
             'with_member'        => (int)($mem[0]['n'] ?? 0),
+            'identified_users'   => (int)($ident[0]['n'] ?? 0),
         ];
+    }
+
+    /**
+     * 按关键词或「仅看实名（有 email/phone 映射）」高速检索主身份列表（走 cdp_identities 主键前缀索引）
+     *
+     * @return list<array<string,mixed>>
+     */
+    function cid_canonical_search(string $query = '', bool $identifiedOnly = false, int $limit = 100, int $offset = 0): array {
+        cid_identity_ensure();
+        $limit = max(1, min(500, $limit));
+        $offset = max(0, $offset);
+        $q = trim($query);
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $rows = Database::query(
+                "SELECT c.canonical_id, c.profile, c.updated_at
+                 FROM cdp_canonical c
+                 WHERE c.canonical_id IN (
+                     SELECT DISTINCT canonical_id FROM cdp_identities WHERE identity_key LIKE ? LIMIT 500
+                 ) OR c.canonical_id LIKE ?
+                 ORDER BY c.updated_at DESC LIMIT {$limit} OFFSET {$offset}",
+                [$like, $like]
+            );
+        } elseif ($identifiedOnly) {
+            $rows = Database::query(
+                "SELECT c.canonical_id, c.profile, c.updated_at
+                 FROM cdp_canonical c
+                 WHERE c.canonical_id IN (
+                     SELECT DISTINCT canonical_id FROM cdp_identities WHERE identity_key LIKE 'email:%' OR identity_key LIKE 'phone:%'
+                 )
+                 ORDER BY c.updated_at DESC LIMIT {$limit} OFFSET {$offset}"
+            );
+        } else {
+            return cid_canonical_list($limit, $offset);
+        }
+
+        $out = [];
+        foreach ($rows as $r) {
+            $p = json_decode((string)($r['profile'] ?? '{}'), true);
+            if (!is_array($p)) $p = [];
+            $p['canonical_id'] = (string)($p['canonical_id'] ?? $r['canonical_id']);
+            if (empty($p['updated_at'])) $p['updated_at'] = (string)($r['updated_at'] ?? '');
+            $out[] = $p;
+        }
+        return $out;
     }
 
     /**

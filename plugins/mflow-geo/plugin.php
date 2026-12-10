@@ -607,9 +607,10 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $tab = (string)($_GET['tab'] ?? 'board');
     $catFilter = (string)($_GET['category'] ?? '');
     $search = trim((string)($_GET['search'] ?? ''));
+    $tasksOnly = !empty($_GET['tasks_only']);
     $categories = mflow_read_categories();
     $snapshot = mflow_content_snapshot();
-    $boardCols = $tab === 'board' ? mflow_board_columns(['category' => $catFilter, 'search' => $search]) : [];
+    $boardCols = $tab === 'board' ? mflow_board_columns(['category' => $catFilter, 'search' => $search, 'tasks_only' => $tasksOnly]) : [];
     $calMonth = (string)($_GET['month'] ?? date('Y-m'));
     $calendar = $tab === 'calendar' ? mflow_calendar_month($calMonth) : null;
     $distList = $tab === 'distributions' ? mflow_distribution_list([], 100) : [];
@@ -680,6 +681,22 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         </form>
       </div>
       <?php endif; ?>
+
+      <div class="card mb-4">
+        <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="hidden" name="tab" value="board">
+          <input name="search" value="<?=htmlspecialchars($search)?>" placeholder="筛选看板卡片 / 文章标题…" style="min-width:190px">
+          <select name="category">
+            <option value="">全部分类</option>
+            <?php foreach ($categories as $c): $ck = (string)($c['key'] ?? ''); ?>
+              <option value="<?=htmlspecialchars($ck)?>" <?=$catFilter === $ck ? 'selected' : ''?>><?=htmlspecialchars((string)($c['name'] ?? $ck))?></option>
+            <?php endforeach; ?>
+          </select>
+          <label style="font-size:13px"><input type="checkbox" name="tasks_only" value="1" <?=$tasksOnly ? 'checked' : ''?>> 仅看生产任务（隐藏历史文章投影）</label>
+          <button class="btn btn-ghost btn-sm">筛选</button>
+          <?php if ($search !== '' || $catFilter !== '' || $tasksOnly): ?><a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=board">重置</a><?php endif; ?>
+        </form>
+      </div>
 
       <div class="mf-board" data-can-edit="<?=$canEdit ? '1' : '0'?>">
         <?php foreach (MFLOW_STAGES as $st): $items = $boardCols[$st] ?? []; ?>

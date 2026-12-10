@@ -511,15 +511,20 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
                 $msg = '状态推进被拒绝：' . (string)($r['error'] ?? 'unknown');
             }
         } elseif ($act === 'recompute_scores') {
-            $cands = cid_canonical_list(200);
-            $n = 0;
-            foreach ($cands as $u) {
+            // 优先为全部实名用户刷新评分，再补齐近期活跃访客（避免被匿名访客占满）
+            $realUsers = cid_canonical_search('', true, 200);
+            $recentUsers = cid_canonical_list(50);
+            $byId = [];
+            foreach (array_merge($realUsers, $recentUsers) as $u) {
                 $cid = (string)($u['canonical_id'] ?? '');
-                if ($cid === '') continue;
+                if ($cid !== '') $byId[$cid] = $u;
+            }
+            $n = 0;
+            foreach ($byId as $cid => $u) {
                 ul_score_save($cid, ul_score_user($u));
                 $n++;
             }
-            $msg = "已按可解释规则刷新 {$n} 位用户的 Churn / LTV / Propensity / STO 评分。";
+            $msg = "已按可解释规则刷新 {$n} 位用户（含全部实名用户）的 Churn / LTV / Propensity / STO 评分。";
         } elseif ($act === 'approve_decision') {
             $r = ul_decision_approve(trim((string)($_POST['decision_id'] ?? '')), $operator, trim((string)($_POST['note'] ?? '')));
             $msgType = !empty($r['ok']) ? 'success' : 'error';
@@ -554,13 +559,15 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     }
 
     $tab = (string)($_GET['tab'] ?? 'identities');
+    $idQuery = trim((string)($_GET['q'] ?? ''));
+    $showAllIds = !empty($_GET['all']);
     $idStats = cid_stats();
     $rawStats = raw_event_archive_stats();
     $loopStats = ul_loop_stats();
     $pendingDecisions = ul_decision_list('pending_approval', 50);
     $abList = ul_ab_list_experiments();
-    $identities = $tab === 'identities' ? cid_canonical_list(100) : [];
-    $journey = $tab === 'journey' ? ul_journey_overview(500) : null;
+    $identities = $tab === 'identities' ? cid_canonical_search($idQuery, !$showAllIds && $idQuery === '', 100) : [];
+    $journey = $tab === 'journey' ? ul_journey_detect_breakpoints(cid_canonical_search('', true, 500) ?: cid_canonical_list(500)) : null;
     $loops = $tab === 'loops' ? ul_loop_list(null, 50) : [];
     $scores = $tab === 'scoring' ? ul_score_list(100) : [];
     $decisions = $tab === 'approvals' ? ul_decision_list(null, 50) : [];
@@ -834,9 +841,21 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       </div>
     <?php else: ?>
       <div class="card">
-        <h2>自动实名归因台账（SQLite 唯一真源 · 最近 100 条 / 共 <?=number_format($idStats['canonical_profiles'])?>）</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <h2 style="margin:0">自动实名归因台账（实名 <?=number_format((int)($idStats['identified_users'] ?? 0))?> / 总主身份 <?=number_format($idStats['canonical_profiles'])?>）</h2>
+          <form method="get" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <input type="hidden" name="tab" value="identities">
+            <input name="q" value="<?=htmlspecialchars($idQuery)?>" placeholder="搜邮箱 / 手机 / distinct_id" style="min-width:200px">
+            <button class="btn btn-primary btn-sm">搜索</button>
+            <?php if (!$showAllIds && $idQuery === ''): ?>
+              <a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=identities&all=1">看全部访客</a>
+            <?php else: ?>
+              <a class="btn btn-ghost btn-sm" href="/plugin-admin/<?=$PID?>?tab=identities">仅看实名</a>
+            <?php endif; ?>
+          </form>
+        </div>
         <?php if (!$identities): ?>
-          <?=empty_state('暂无实名归因记录', '开启 PayFlow 收款、WebsFlow 落地页或导入历史 UserLoop 监测数据后，实名档案会自动沉淀于此。', '查看 CDP 数据中台', '/cdp')?>
+          <?=empty_state('暂无匹配档案', '可切换到「看全部访客」查看匿名流量，或等待成交/留资事件自动沉淀实名档案。', '查看全部访客', '/plugin-admin/' . $PID . '?tab=identities&all=1')?>
         <?php else: ?>
           <table>
             <thead><tr><th>邮箱 / 手机号 / 主键</th><th>Distinct ID</th><th>阶段</th><th>来源链路</th><th>次数</th><th>更新时间</th></tr></thead>

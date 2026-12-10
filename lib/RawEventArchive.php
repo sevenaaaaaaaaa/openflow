@@ -116,9 +116,11 @@ if (!function_exists('raw_event_archive_ensure')) {
             $row['distinct_id'], $row['user_id'], $row['event_id'], $row['raw_payload'],
             $row['received_at'], $row['archived_at'],
         ]);
+        $inserted = $stmt->rowCount() > 0;
+        if ($inserted && defined('DATA_DIR')) @unlink(DATA_DIR . '/cache/raw_archive_stats.json');
         return [
             'ok'          => true,
-            'inserted'    => $stmt->rowCount() > 0,
+            'inserted'    => $inserted,
             'archive_key' => $row['archive_key'],
         ];
     }
@@ -159,6 +161,7 @@ if (!function_exists('raw_event_archive_ensure')) {
             if ($own && $conn->inTransaction()) $conn->rollBack();
             throw $e;
         }
+        if ($inserted > 0 && defined('DATA_DIR')) @unlink(DATA_DIR . '/cache/raw_archive_stats.json');
         return ['ok' => true, 'inserted' => $inserted, 'skipped' => $skipped, 'total' => count($records)];
     }
 
@@ -222,24 +225,34 @@ if (!function_exists('raw_event_archive_ensure')) {
     }
 
     /**
-     * 统计原报文归档规模与来源分布
+     * 统计原报文归档规模与来源分布（30 秒轻量缓存，写入时自动失效，避免 12 万+ 行每次点页面都扫表）
      *
      * @return array{total:int,by_source:array<string,int>,earliest_at:string,latest_at:string}
      */
-    function raw_event_archive_stats(): array {
+    function raw_event_archive_stats(bool $fresh = false): array {
         raw_event_archive_ensure();
+        $cacheFile = (defined('DATA_DIR') ? DATA_DIR : sys_get_temp_dir()) . '/cache/raw_archive_stats.json';
+        if (!$fresh && is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 30) {
+            $cached = json_decode((string)@file_get_contents($cacheFile), true);
+            if (is_array($cached) && isset($cached['total'], $cached['by_source'])) {
+                return $cached;
+            }
+        }
         $summary = Database::query("SELECT COUNT(*) AS total, MIN(received_at) AS earliest_at, MAX(received_at) AS latest_at FROM cdp_raw_events");
         $bySrcRows = Database::query("SELECT source, COUNT(*) AS cnt FROM cdp_raw_events GROUP BY source ORDER BY cnt DESC");
         $bySource = [];
         foreach ($bySrcRows as $r) {
             $bySource[(string)$r['source']] = (int)$r['cnt'];
         }
-        return [
+        $res = [
             'total'       => (int)($summary[0]['total'] ?? 0),
             'by_source'   => $bySource,
             'earliest_at' => (string)($summary[0]['earliest_at'] ?? ''),
             'latest_at'   => (string)($summary[0]['latest_at'] ?? ''),
         ];
+        @mkdir(dirname($cacheFile), 0755, true);
+        @file_put_contents($cacheFile, json_encode($res, JSON_UNESCAPED_UNICODE));
+        return $res;
     }
 
     /**
