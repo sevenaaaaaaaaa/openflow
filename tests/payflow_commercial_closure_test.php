@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+/**
+ * Batch 3 · PayFlow 原生商业收口 + 全五件 TIPS 端到端闭环契约测试
+ *   php tests/payflow_commercial_closure_test.php
+ */
+
+$tmp = sys_get_temp_dir() . '/of-pf-b3-' . getmypid();
+@mkdir($tmp . '/db', 0777, true);
+@mkdir($tmp . '/courses', 0777, true);
+@mkdir($tmp . '/articles', 0777, true);
+@mkdir($tmp . '/members', 0777, true);
+file_put_contents($tmp . '/members/index.json', json_encode([
+    ['id' => 'mem_b3_1', 'email' => 'buyer@example.com', 'level' => 'free'],
+], JSON_UNESCAPED_UNICODE));
+file_put_contents($tmp . '/plugins.json', json_encode([
+    'enabled' => [
+        'userloop-engine'   => true,
+        'mflow-geo'         => true,
+        'websflow-builder'  => true,
+        'learnflow-academy' => true,
+        'payflow-commerce'  => true,
+    ],
+], JSON_UNESCAPED_UNICODE));
+
+putenv('OF_DATA_DIR=' . $tmp);
+putenv('OF_UPLOAD_DIR=' . $tmp . '/uploads');
+$_SERVER['HTTP_HOST'] = 'localhost';
+$_SERVER['REQUEST_URI'] = '/t';
+
+$pass = 0; $fail = 0;
+function check(string $name, bool $ok, string $detail = ''): void {
+    global $pass, $fail;
+    if ($ok) { $pass++; echo "  ✓ {$name}\n"; }
+    else { $fail++; echo "  ✗ {$name}" . ($detail !== '' ? " — {$detail}" : '') . "\n"; }
+}
+
+require_once __DIR__ . '/../admin/config.php';
+require_once __DIR__ . '/../lib/PayFlowCommerce.php';
+require_once __DIR__ . '/../lib/PluginSystem.php';
+
+echo "Batch 3 · PayFlow 原生商业收口与全五件闭环契约测试\n";
+
+// ── 1. 四通道 + 优惠券/兑换券 + 虚拟货自动发货 ──
+echo "\n── 1. 四通道、优惠券/兑换券与虚拟货自动发货 ──\n";
+check('内置 4 种收款通道（manual / alipay_rsa2 / wechat_v3 / crypto）',
+    count(PF_PAYMENT_CHANNELS) === 4 && isset(PF_PAYMENT_CHANNELS['manual'], PF_PAYMENT_CHANNELS['alipay_rsa2'], PF_PAYMENT_CHANNELS['wechat_v3'], PF_PAYMENT_CHANNELS['crypto']));
+
+pf_coupon_save(['code' => 'VIP20', 'kind' => 'percent', 'value' => 20, 'max_uses' => 10]);
+pf_coupon_save(['code' => 'REDEEM1', 'kind' => 'redeem', 'value' => 100, 'max_uses' => 1]);
+
+$oRedeem = pf_order_create(['email' => 'free@example.com', 'product_slug' => 'ebook-pack', 'amount' => 99.0, 'channel' => 'manual', 'coupon_code' => 'REDEEM1']);
+check('一次性兑换券 0 元自动成交并完成虚拟货发货',
+    !empty($oRedeem['ok']) && ($oRedeem['order']['status'] ?? '') === 'paid' && !empty($oRedeem['delivery']['license_key']) && !empty($oRedeem['delivery']['invoice_no']));
+
+$oRedeemAgain = pf_order_create(['email' => 'free2@example.com', 'product_slug' => 'ebook-pack', 'amount' => 99.0, 'coupon_code' => 'REDEEM1']);
+check('兑换券超过上限次数自动拦截（coupon_exhausted）', empty($oRedeemAgain['ok']) && ($oRedeemAgain['error'] ?? '') === 'coupon_exhausted');
+
+$licCheck = pf_verify_license((string)$oRedeem['delivery']['license_key']);
+check('虚拟货 License Key 核验有效', !empty($licCheck['valid']) && ($licCheck['email'] ?? '') === 'free@example.com');
+
+// ── 2. 订阅到期续费 + 1/3/5 天失败重试 + 宽限期自动降级 ──
+echo "\n── 2. 订阅 1/3/5 天重试与宽限期降级状态机 ──\n";
+$t0 = 1797000000;
+$sub = pf_subscription_create(['id' => 'sub_retry_1', 'email' => 'sub@example.com', 'product_slug' => 'pro-monthly', 'plan_days' => 30, 'amount' => 99.0, 'channel' => 'alipay_rsa2'], $t0);
+check('创建订阅激活权益', !empty($sub['ok']) && pf_entitlement_get('sub@example.com')['active'] === true);
+
+$failCharge = static fn(array $s): bool => false;
+// 第 1 次到期扣款失败 → 等 1 天
+$r1 = pf_subscription_process_due($t0 + 30 * 86400, $failCharge);
+check('第 1 次扣款失败排期 +1 天重试', ($r1['details'][0]['attempt'] ?? 0) === 1 && ($r1['details'][0]['wait_days'] ?? 0) === 1);
+// 第 2 次（+1 天）失败 → 等 3 天
+$r2 = pf_subscription_process_due($t0 + 31 * 86400, $failCharge);
+check('第 2 次扣款失败排期 +3 天重试', ($r2['details'][0]['attempt'] ?? 0) === 2 && ($r2['details'][0]['wait_days'] ?? 0) === 3);
+// 第 3 次（+3 天）失败 → 等 5 天
+$r3 = pf_subscription_process_due($t0 + 34 * 86400, $failCharge);
+check('第 3 次扣款失败排期 +5 天重试', ($r3['details'][0]['attempt'] ?? 0) === 3 && ($r3['details'][0]['wait_days'] ?? 0) === 5);
+// 第 4 次（+5 天）仍失败 → 进入宽限期 grace
+$r4 = pf_subscription_process_due($t0 + 39 * 86400, $failCharge, 2);
+check('1/3/5 天重试耗尽后进入 2 天宽限期 grace', ($r4['details'][0]['action'] ?? '') === 'entered_grace');
+// 宽限期满 → 自动降级 downgraded 并回收权益 free
+$r5 = pf_subscription_process_due($t0 + 41 * 86400, $failCharge, 2);
+check('宽限期结束自动降级并回收会员权益', ($r5['downgraded'] ?? 0) === 1 && pf_entitlement_get('sub@example.com')['active'] === false && pf_entitlement_get('sub@example.com')['level'] === 'free');
+
+// 正常续费验证
+$subOk = pf_subscription_create(['id' => 'sub_ok_1', 'email' => 'oksub@example.com', 'product_slug' => 'pro-monthly', 'plan_days' => 30, 'amount' => 99.0], $t0);
+$rOk = pf_subscription_process_due($t0 + 30 * 86400, static fn(array $s): bool => true);
+check('到期扣款成功自动生成续费单并顺延周期', ($rOk['renewed'] ?? 0) === 1 && str_starts_with((string)($rOk['details'][0]['order_no'] ?? ''), 'RNW-'));
+
+// ── 3. 全五件 TIPS 端到端闭环（MFlow → WebsFlow → UserLoop → PayFlow → LearnFlow → /partner）──
+echo "\n── 3. 全五件 TIPS 端到端商业闭环 ──\n";
+FamilyBridge::saveConfig('learnflow-academy', ['sku_course_map' => ['rbe-bootcamp' => 'rbe-camp']]);
+
+// ① MFlow 选题 + 个性化分发
+$mfTopic = mflow_enqueue_topic(['title' => '2026 OPC 增长实战营招生推文', 'category' => 'growth']);
+$mfDist = mflow_distribution_upsert(['task_id' => $mfTopic['topic']['id'], 'channel' => 'wechat', 'audience_segment' => 'opc_founders', 'status' => 'ready'], 'mcp:agent');
+check('① MFlow 产出选题并生成公众号个性化分发变体', !empty($mfTopic['ok']) && !empty($mfDist['ok']));
+
+// ② WebsFlow 落地页承接
+$wfLp = wf_create_from_template('bootcamp-enroll', 'rbe-2026', 'R.B.E 实战营', ['status' => 'published']);
+EventBus::publish('landing.form.submitted', ['slug' => 'rbe-2026', 'email' => 'buyer@example.com', 'phone' => '13800138888'], 'plugin:websflow-builder');
+check('② WebsFlow 落地页发布且留资回流 UserLoop SQLite 真源',
+    !empty($wfLp['ok']) && (cid_canonical_find_by_key('buyer@example.com')['phone'] ?? '') === '13800138888');
+
+// ③ PayFlow 带推荐码与 8 折券下单 + 确认收款
+$ord = pf_order_create(['email' => 'buyer@example.com', 'product_slug' => 'rbe-bootcamp', 'amount' => 1000.0, 'channel' => 'wechat_v3', 'coupon_code' => 'VIP20', 'ref_code' => 'partner_kol']);
+$paid = pf_order_mark_paid((string)$ord['order']['order_no'], ['commission_rate' => 0.25, 'freeze_days' => 14]);
+check('③ PayFlow 8 折券后实付 ¥800 成交、自动发 License + 冻结 ¥200 佣金',
+    !empty($paid['ok']) && (float)$paid['order']['amount'] === 800.0 && (float)($paid['commission']['commission_amount'] ?? 0) === 200.0 && ($paid['commission']['status'] ?? '') === 'frozen');
+
+// ④ LearnFlow 自动开课 + 结业测验自动出防伪证书
+$enr = lf_enrollment_list('buyer@example.com', 'rbe-camp');
+check('④ PayFlow 成交自动触发 LearnFlow 按 SKU 开课（status=active）',
+    count($enr) === 1 && ($enr[0]['status'] ?? '') === 'active');
+$qz = lf_quiz_save(['course_slug' => 'rbe-camp', 'title' => 'R.B.E 结业考', 'is_final' => true, 'pass_score' => 60, 'questions' => [['q' => 'Q1', 'answer' => 'A']]]);
+$qzRes = lf_quiz_submit((string)$qz['quiz_id'], 'buyer@example.com', ['A'], 'Buyer');
+check('④ 学员通过结业考自动获可校验防伪证书', !empty($qzRes['passed']) && cert_verify((string)$qzRes['certificate_no']) === true);
+
+// ⑤ 佣金解冻 → 提现防超提校验 → 管理员打款 → /partner 业绩汇总
+$unfrozen = pf_commission_unfreeze(time() + 15 * 86400);
+$overWd = pf_withdrawal_request('partner_kol', 999.0, 'alipay:kol');
+$okWd = pf_withdrawal_request('partner_kol', 200.0, 'alipay:kol', 'kol@example.com');
+$paidWd = pf_withdrawal_decide((string)($okWd['withdrawal_id'] ?? ''), 'paid', 'seveno');
+$pSum = pf_partner_summary('partner_kol');
+check('⑤ 佣金到期解冻、超额提现拦截、审批打款后 /partner 业绩准确',
+    $unfrozen >= 1 && empty($overWd['ok']) && !empty($okWd['ok']) && !empty($paidWd['ok']) && $pSum['withdrawn'] === 200.0 && $pSum['withdrawable'] === 0.0);
+
+// ⑥ 退款全链路回滚（撤权 + 佣金回扣 + License 失效 + LearnFlow 撤权）
+$ord2 = pf_order_create(['email' => 'refundee@example.com', 'product_slug' => 'rbe-bootcamp', 'amount' => 500.0, 'ref_code' => 'partner_kol']);
+$paid2 = pf_order_mark_paid((string)$ord2['order']['order_no']);
+$lic2 = (string)($paid2['delivery']['license_key'] ?? '');
+$ref2 = pf_order_refund((string)$ord2['order']['order_no'], '用户申请退款');
+$enr2 = lf_enrollment_list('refundee@example.com', 'rbe-camp');
+check('⑥ 退款同步回收权益、使 License 失效、回扣冻结佣金并自动撤消 LearnFlow 学籍',
+    !empty($ref2['ok'])
+    && pf_entitlement_get('refundee@example.com')['active'] === false
+    && pf_verify_license($lic2)['valid'] === false
+    && ($enr2[0]['status'] ?? '') === 'revoked'
+    && pf_partner_summary('partner_kol')['clawed_back'] === 100.0);
+
+// ── 4. 按 Key 限流 + 6 个 MCP 工具 ──
+echo "\n── 4. 按 Key 限流与 6 个 MCP 工具 ──\n";
+$rl1 = pf_rate_limit_check('key_demo', 2, $t0);
+$rl2 = pf_rate_limit_check('key_demo', 2, $t0);
+$rl3 = pf_rate_limit_check('key_demo', 2, $t0);
+check('按 API Key 限流第 3 次触发拒绝（allowed=false）', $rl1['allowed'] && $rl2['allowed'] && !$rl3['allowed']);
+
+$tools = PluginSystem::mcp_tools();
+foreach (['payflow_entitlement_check', 'payflow_create_order', 'payflow_revenue_summary', 'payflow_subscription_tick', 'payflow_partner_summary', 'payflow_verify_license'] as $tn) {
+    check("MCP Hub 已注册 {$tn}", isset($tools[$tn]['cb']));
+}
+$rev = ($tools['payflow_revenue_summary']['cb'])([]);
+check('MCP payflow_revenue_summary 返回准确成交额与退款笔数', ($rev['paid_orders'] ?? 0) >= 3 && ($rev['refunded_orders'] ?? 0) >= 1);
+
+// 清理
+$rm = function (string $d) use (&$rm): void {
+    if (!is_dir($d)) return;
+    foreach (scandir($d) ?: [] as $f) {
+        if ($f === '.' || $f === '..') continue;
+        $p = $d . '/' . $f;
+        is_dir($p) ? $rm($p) : @unlink($p);
+    }
+    @rmdir($d);
+};
+$rm($tmp);
+
+echo "\n结果：{$pass} 通过，{$fail} 失败\n";
+exit($fail > 0 ? 1 : 0);

@@ -1,0 +1,875 @@
+<?php
+declare(strict_types=1);
+/**
+ * PayFlowCommerce —— 芭乐 Pay PayFlow 原生商业收口引擎（Batch 3）
+ *
+ * 在 OpenFlow SQLite 上原生实现完整商业闭环（收编 ledger.json / entitlements.json 影子文件）：
+ *   1. 四种收款通道（manual 人工确认 / alipay_rsa2 支付宝 RSA2 / wechat_v3 微信 APIv3 / crypto 加密货币）
+ *   2. 一次性付款 + 订阅到期自动续费单 + 扣款失败 1/3/5 天阶梯重试 + 宽限期自动降级
+ *   3. 优惠券（百分比/立减）与一次性兑换券（100% 核销）
+ *   4. 推荐归因 → 佣金冻结（防退款套利）→ 到期自动解冻 → 提现审批 + /partner 伙伴业绩页
+ *   5. 虚拟货自动发货（HMAC-SHA256 签名限时下载 / License Key / 电子发票号）
+ *   6. 退款自动撤权 + 佣金自动回扣（clawed_back）+ 按 API Key 限流
+ */
+
+require_once __DIR__ . '/Database.php';
+
+if (!defined('PF_PAYMENT_CHANNELS')) {
+    define('PF_PAYMENT_CHANNELS', [
+        'manual'      => ['label' => '人工收款确认',   'mode' => 'offline', 'desc' => '收款码/银行转账，后台一键确认入账'],
+        'alipay_rsa2' => ['label' => '支付宝 RSA2',    'mode' => 'online',  'desc' => '当面付 / 电脑网站支付（RSA2 验签）'],
+        'wechat_v3'   => ['label' => '微信支付 APIv3', 'mode' => 'online',  'desc' => 'Native / JSAPI / H5（AEAD_AES_256_GCM 回调）'],
+        'crypto'      => ['label' => '加密货币 USDT',  'mode' => 'online',  'desc' => 'TRC20 / ERC20 链上交易哈希核验'],
+    ]);
+}
+
+if (!defined('PF_RETRY_SCHEDULE_DAYS')) {
+    define('PF_RETRY_SCHEDULE_DAYS', [1 => 1, 2 => 3, 3 => 5]);
+}
+
+if (!function_exists('pf_commerce_ensure')) {
+
+    /**
+     * 确保 PayFlow 原生核心表存在（按 PDO 实例缓存）
+     */
+    function pf_commerce_ensure(): void {
+        static $readyConnId = 0;
+        $conn = Database::conn();
+        $cid = spl_object_id($conn);
+        if ($readyConnId === $cid) return;
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_orders (
+            order_no              TEXT PRIMARY KEY,
+            email                 TEXT NOT NULL DEFAULT '',
+            product_slug          TEXT NOT NULL DEFAULT '',
+            amount                REAL NOT NULL DEFAULT 0,
+            original_amount       REAL NOT NULL DEFAULT 0,
+            discount_amount       REAL NOT NULL DEFAULT 0,
+            currency              TEXT NOT NULL DEFAULT 'CNY',
+            channel               TEXT NOT NULL DEFAULT 'manual',
+            coupon_code           TEXT NOT NULL DEFAULT '',
+            ref_code              TEXT NOT NULL DEFAULT '',
+            status                TEXT NOT NULL DEFAULT 'pending',
+            delivery_type         TEXT NOT NULL DEFAULT 'license',
+            idempotency_key       TEXT NOT NULL DEFAULT '',
+            invoice_no            TEXT NOT NULL DEFAULT '',
+            paid_at               TEXT NOT NULL DEFAULT '',
+            refunded_at           TEXT NOT NULL DEFAULT '',
+            created_at            TEXT NOT NULL DEFAULT '',
+            updated_at            TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_email ON pf_orders(email, status)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_ref ON pf_orders(ref_code, status)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_entitlements (
+            email      TEXT PRIMARY KEY,
+            active     INTEGER NOT NULL DEFAULT 0,
+            level      TEXT NOT NULL DEFAULT 'free',
+            product    TEXT NOT NULL DEFAULT '',
+            order_no   TEXT NOT NULL DEFAULT '',
+            last_event TEXT NOT NULL DEFAULT '',
+            expires_at TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT ''
+        )");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_subscriptions (
+            id                 TEXT PRIMARY KEY,
+            email              TEXT NOT NULL,
+            product_slug       TEXT NOT NULL,
+            plan_days          INTEGER NOT NULL DEFAULT 30,
+            amount             REAL NOT NULL DEFAULT 0,
+            channel            TEXT NOT NULL DEFAULT 'manual',
+            status             TEXT NOT NULL DEFAULT 'active',
+            current_period_end TEXT NOT NULL DEFAULT '',
+            retry_count        INTEGER NOT NULL DEFAULT 0,
+            next_retry_at      TEXT NOT NULL DEFAULT '',
+            grace_until        TEXT NOT NULL DEFAULT '',
+            created_at         TEXT NOT NULL DEFAULT '',
+            updated_at         TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_subs_status ON pf_subscriptions(status, current_period_end)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_coupons (
+            code       TEXT PRIMARY KEY,
+            kind       TEXT NOT NULL DEFAULT 'percent',
+            value      REAL NOT NULL DEFAULT 0,
+            max_uses   INTEGER NOT NULL DEFAULT 0,
+            used_count INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT NOT NULL DEFAULT '',
+            enabled    INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT ''
+        )");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_commissions (
+            id                TEXT PRIMARY KEY,
+            partner_code      TEXT NOT NULL,
+            partner_email     TEXT NOT NULL DEFAULT '',
+            order_no          TEXT NOT NULL UNIQUE,
+            buyer_email       TEXT NOT NULL DEFAULT '',
+            order_amount      REAL NOT NULL DEFAULT 0,
+            rate              REAL NOT NULL DEFAULT 0.2,
+            commission_amount REAL NOT NULL DEFAULT 0,
+            status            TEXT NOT NULL DEFAULT 'frozen',
+            freeze_until      TEXT NOT NULL DEFAULT '',
+            created_at        TEXT NOT NULL DEFAULT '',
+            updated_at        TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_comm_partner ON pf_commissions(partner_code, status)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_withdrawals (
+            id             TEXT PRIMARY KEY,
+            partner_code   TEXT NOT NULL,
+            partner_email  TEXT NOT NULL DEFAULT '',
+            amount         REAL NOT NULL DEFAULT 0,
+            payout_account TEXT NOT NULL DEFAULT '',
+            status         TEXT NOT NULL DEFAULT 'pending',
+            operator       TEXT NOT NULL DEFAULT '',
+            note           TEXT NOT NULL DEFAULT '',
+            created_at     TEXT NOT NULL DEFAULT '',
+            updated_at     TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_wd_partner ON pf_withdrawals(partner_code, status)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_deliveries (
+            id           TEXT PRIMARY KEY,
+            order_no     TEXT NOT NULL UNIQUE,
+            email        TEXT NOT NULL DEFAULT '',
+            product_slug TEXT NOT NULL DEFAULT '',
+            kind         TEXT NOT NULL DEFAULT 'license',
+            license_key  TEXT NOT NULL DEFAULT '',
+            download_url TEXT NOT NULL DEFAULT '',
+            invoice_no   TEXT NOT NULL DEFAULT '',
+            expires_at   TEXT NOT NULL DEFAULT '',
+            created_at   TEXT NOT NULL DEFAULT ''
+        )");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_rate_hits (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            api_key TEXT NOT NULL,
+            hit_ts  INTEGER NOT NULL
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_rate_key_ts ON pf_rate_hits(api_key, hit_ts)");
+
+        $readyConnId = $cid;
+    }
+
+    function pf_signing_secret(): string {
+        if (function_exists('json_read') && defined('DATA_DIR')) {
+            $s = (string)(json_read(DATA_DIR . '/settings.json')['install_secret'] ?? '');
+            if ($s !== '') return $s;
+        }
+        return 'openflow_payflow_secret';
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 一、优惠券与一次性兑换券
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @param array<string,mixed> $in
+     * @return array<string,mixed>
+     */
+    function pf_coupon_save(array $in): array {
+        pf_commerce_ensure();
+        $code = strtoupper(trim((string)($in['code'] ?? '')));
+        if ($code === '') return ['ok' => false, 'error' => '缺少优惠券码 code'];
+        $kind = in_array((string)($in['kind'] ?? 'percent'), ['percent', 'fixed', 'redeem'], true)
+            ? (string)($in['kind'] ?? 'percent')
+            : 'percent';
+        $val = max(0.0, (float)($in['value'] ?? ($kind === 'redeem' ? 100.0 : 10.0)));
+        $maxUses = max(0, (int)($in['max_uses'] ?? ($kind === 'redeem' ? 1 : 0)));
+        $expiresAt = trim((string)($in['expires_at'] ?? ''));
+        $enabled = array_key_exists('enabled', $in) ? (!empty($in['enabled']) ? 1 : 0) : 1;
+
+        Database::execute(
+            "INSERT OR REPLACE INTO pf_coupons (code, kind, value, max_uses, used_count, expires_at, enabled, created_at)
+             VALUES (?,?,?,?,COALESCE((SELECT used_count FROM pf_coupons WHERE code = ?), 0),?,?,?)",
+            [$code, $kind, $val, $maxUses, $code, $expiresAt, $enabled, date('c')]
+        );
+        $rows = Database::query("SELECT * FROM pf_coupons WHERE code = ? LIMIT 1", [$code]);
+        return ['ok' => true, 'coupon' => $rows[0] ?? []];
+    }
+
+    /**
+     * 校验并计算优惠券/兑换券折后金额（不消耗次数，下单时再递增 used_count）
+     *
+     * @return array{ok:bool,discount:float,final_amount:float,kind?:string,error?:string}
+     */
+    function pf_coupon_apply(string $code, float $amount, ?int $nowTs = null): array {
+        pf_commerce_ensure();
+        $code = strtoupper(trim($code));
+        $amount = max(0.0, round($amount, 2));
+        if ($code === '') return ['ok' => true, 'discount' => 0.0, 'final_amount' => $amount];
+
+        $rows = Database::query("SELECT * FROM pf_coupons WHERE code = ? LIMIT 1", [$code]);
+        if (!$rows) return ['ok' => false, 'discount' => 0.0, 'final_amount' => $amount, 'error' => 'coupon_not_found'];
+        $c = $rows[0];
+        if (empty($c['enabled'])) return ['ok' => false, 'discount' => 0.0, 'final_amount' => $amount, 'error' => 'coupon_disabled'];
+        $now = $nowTs ?? time();
+        if (!empty($c['expires_at']) && strtotime((string)$c['expires_at']) && strtotime((string)$c['expires_at']) < $now) {
+            return ['ok' => false, 'discount' => 0.0, 'final_amount' => $amount, 'error' => 'coupon_expired'];
+        }
+        $max = (int)$c['max_uses'];
+        if ($max > 0 && (int)$c['used_count'] >= $max) {
+            return ['ok' => false, 'discount' => 0.0, 'final_amount' => $amount, 'error' => 'coupon_exhausted'];
+        }
+
+        $kind = (string)$c['kind'];
+        $val = (float)$c['value'];
+        $discount = 0.0;
+        if ($kind === 'redeem') $discount = $amount;
+        elseif ($kind === 'percent') $discount = round($amount * min(100.0, $val) / 100.0, 2);
+        elseif ($kind === 'fixed') $discount = min($amount, round($val, 2));
+
+        return [
+            'ok'           => true,
+            'kind'         => $kind,
+            'discount'     => $discount,
+            'final_amount' => max(0.0, round($amount - $discount, 2)),
+        ];
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 二、四通道收款订单 + 虚拟货自动发货 + 权益/退款闭环
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 创建一笔收款订单（支持四通道 + 优惠券/兑换券 + 推荐归因 ref_code；若兑换券 0 元直接自动成交）
+     *
+     * @param array<string,mixed> $in
+     * @return array<string,mixed>
+     */
+    function pf_order_create(array $in): array {
+        pf_commerce_ensure();
+        $email = strtolower(trim((string)($in['email'] ?? '')));
+        $product = trim((string)($in['product_slug'] ?? $in['product'] ?? ''));
+        $origAmount = max(0.0, round((float)($in['amount'] ?? 0), 2));
+        if ($email === '' || $product === '') {
+            return ['ok' => false, 'error' => '需要提供 email 与 product_slug'];
+        }
+
+        $channel = strtolower(trim((string)($in['channel'] ?? 'manual')));
+        if (!isset(PF_PAYMENT_CHANNELS[$channel])) $channel = 'manual';
+        $couponCode = strtoupper(trim((string)($in['coupon_code'] ?? '')));
+        $discount = 0.0;
+        $finalAmount = $origAmount;
+
+        if ($couponCode !== '') {
+            $app = pf_coupon_apply($couponCode, $origAmount);
+            if (empty($app['ok'])) return $app;
+            $discount = $app['discount'];
+            $finalAmount = $app['final_amount'];
+        }
+
+        $orderNo = trim((string)($in['order_no'] ?? '')) ?: ('PF-' . date('YmdHis') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6)));
+        $refCode = trim((string)($in['ref_code'] ?? ''));
+        $currency = strtoupper(trim((string)($in['currency'] ?? 'CNY'))) ?: 'CNY';
+        $deliveryType = trim((string)($in['delivery_type'] ?? 'license')) ?: 'license';
+        $now = date('c');
+
+        Database::execute(
+            "INSERT INTO pf_orders
+             (order_no, email, product_slug, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$orderNo, $email, $product, $finalAmount, $origAmount, $discount, $currency, $channel, $couponCode, $refCode, 'pending', $deliveryType, 'ord:' . $orderNo, '', '', '', $now, $now]
+        );
+        if ($couponCode !== '') {
+            Database::execute("UPDATE pf_coupons SET used_count = used_count + 1 WHERE code = ?", [$couponCode]);
+        }
+
+        // 0 元兑换券订单直接走自动入账与发货闭环
+        if ($finalAmount <= 0.0 && $couponCode !== '') {
+            return pf_order_mark_paid($orderNo, $in);
+        }
+
+        $rows = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
+        return ['ok' => true, 'order' => $rows[0] ?? []];
+    }
+
+    /**
+     * 虚拟货自动发货（幂等生成 License Key + HMAC 签名限时下载 URL + 电子发票号）
+     *
+     * @param array<string,mixed> $order
+     * @param array<string,mixed> $opts
+     * @return array<string,mixed>
+     */
+    function pf_auto_deliver(array $order, array $opts = []): array {
+        pf_commerce_ensure();
+        $orderNo = (string)($order['order_no'] ?? '');
+        if ($orderNo === '') return ['ok' => false, 'error' => 'missing_order_no'];
+
+        $existing = Database::query("SELECT * FROM pf_deliveries WHERE order_no = ? LIMIT 1", [$orderNo]);
+        if ($existing) return ['ok' => true, 'deduped' => true, 'delivery' => $existing[0]];
+
+        $email = (string)($order['email'] ?? '');
+        $product = (string)($order['product_slug'] ?? '');
+        $kind = (string)($order['delivery_type'] ?? 'license');
+        $hash = strtoupper(hash('sha256', $orderNo . '|' . $email . '|' . pf_signing_secret()));
+        $licenseKey = 'OF-LIC-' . substr($hash, 0, 4) . '-' . substr($hash, 4, 4) . '-' . substr($hash, 8, 4);
+        $invoiceNo = 'INV-' . date('Ymd') . '-' . substr($hash, 12, 6);
+
+        $ttl = max(300, (int)($opts['download_ttl'] ?? 86400));
+        $expTs = time() + $ttl;
+        $dlPath = trim((string)($opts['download_path'] ?? ('/downloads/' . $product . '.zip')));
+        $sig = hash_hmac('sha256', $dlPath . '|' . $orderNo . '|' . $expTs, pf_signing_secret());
+        $downloadUrl = $dlPath . '?order=' . urlencode($orderNo) . '&exp=' . $expTs . '&sig=' . $sig;
+        $now = date('c');
+        $id = 'del_' . substr(hash('sha256', $orderNo), 0, 12);
+
+        Database::execute(
+            "INSERT OR IGNORE INTO pf_deliveries (id, order_no, email, product_slug, kind, license_key, download_url, invoice_no, expires_at, created_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [$id, $orderNo, $email, $product, $kind, $licenseKey, $downloadUrl, $invoiceNo, gmdate('Y-m-d\TH:i:s\Z', $expTs), $now]
+        );
+        Database::execute("UPDATE pf_orders SET invoice_no = ? WHERE order_no = ?", [$invoiceNo, $orderNo]);
+
+        $saved = Database::query("SELECT * FROM pf_deliveries WHERE order_no = ? LIMIT 1", [$orderNo]);
+        return ['ok' => true, 'deduped' => false, 'delivery' => $saved[0] ?? []];
+    }
+
+    /**
+     * 核验虚拟货 License Key 是否有效且未退款
+     *
+     * @return array<string,mixed>
+     */
+    function pf_verify_license(string $licenseKey): array {
+        pf_commerce_ensure();
+        $rows = Database::query(
+            "SELECT d.*, o.status AS order_status FROM pf_deliveries d LEFT JOIN pf_orders o ON d.order_no = o.order_no WHERE d.license_key = ? LIMIT 1",
+            [strtoupper(trim($licenseKey))]
+        );
+        if (!$rows) return ['valid' => false, 'error' => 'license_not_found'];
+        $r = $rows[0];
+        $valid = ($r['order_status'] ?? 'paid') === 'paid';
+        return [
+            'valid'        => $valid,
+            'order_no'     => (string)$r['order_no'],
+            'email'        => (string)$r['email'],
+            'product_slug' => (string)$r['product_slug'],
+            'order_status' => (string)($r['order_status'] ?? ''),
+            'invoice_no'   => (string)$r['invoice_no'],
+        ];
+    }
+
+    /**
+     * 写入/更新 SQLite 权益表
+     *
+     * @param array<string,mixed> $ent
+     */
+    function pf_entitlement_put(array $ent): void {
+        pf_commerce_ensure();
+        $email = strtolower(trim((string)($ent['email'] ?? '')));
+        if ($email === '') return;
+        Database::execute(
+            "INSERT OR REPLACE INTO pf_entitlements (email, active, level, product, order_no, last_event, expires_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?)",
+            [
+                $email,
+                !empty($ent['active']) ? 1 : 0,
+                (string)($ent['level'] ?? 'free'),
+                (string)($ent['product'] ?? ''),
+                (string)($ent['order_no'] ?? ''),
+                (string)($ent['last_event'] ?? ''),
+                (string)($ent['expires_at'] ?? ''),
+                (string)($ent['updated_at'] ?? date('c')),
+            ]
+        );
+    }
+
+    /** @return array<string,mixed> */
+    function pf_entitlement_get(string $email): array {
+        pf_commerce_ensure();
+        $email = strtolower(trim($email));
+        $rows = Database::query("SELECT * FROM pf_entitlements WHERE email = ? LIMIT 1", [$email]);
+        if (!$rows) return ['email' => $email, 'active' => false, 'level' => 'free'];
+        $r = $rows[0];
+        $r['active'] = !empty($r['active']);
+        return $r;
+    }
+
+    /** @return list<array<string,mixed>> */
+    function pf_entitlement_list(int $limit = 200): array {
+        pf_commerce_ensure();
+        $limit = max(1, min(1000, $limit));
+        $rows = Database::query("SELECT * FROM pf_entitlements ORDER BY updated_at DESC LIMIT {$limit}");
+        foreach ($rows as &$r) $r['active'] = !empty($r['active']);
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * 标记订单已支付（幂等）→ 激活权益 + 虚拟货自动发货 + 生成冻结佣金 + 广播 commerce.order.paid（触发 LearnFlow 开课与 UserLoop 实名归因）
+     *
+     * @param array<string,mixed> $opts
+     * @return array<string,mixed>
+     */
+    function pf_order_mark_paid(string $orderNo, array $opts = []): array {
+        pf_commerce_ensure();
+        $rows = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
+        if (!$rows) return ['ok' => false, 'error' => 'order_not_found'];
+        $order = $rows[0];
+        if ((string)$order['status'] === 'paid') {
+            return ['ok' => true, 'deduped' => true, 'order' => $order];
+        }
+
+        $now = date('c');
+        Database::execute("UPDATE pf_orders SET status = 'paid', paid_at = ?, updated_at = ? WHERE order_no = ?", [$now, $now, $orderNo]);
+        $order['status'] = 'paid';
+        $order['paid_at'] = $now;
+
+        $level = trim((string)($opts['level'] ?? 'pro')) ?: 'pro';
+        pf_entitlement_put([
+            'email'      => (string)$order['email'],
+            'active'     => true,
+            'level'      => $level,
+            'product'    => (string)$order['product_slug'],
+            'order_no'   => $orderNo,
+            'last_event' => 'order.paid',
+            'expires_at' => (string)($opts['expires_at'] ?? ''),
+            'updated_at' => $now,
+        ]);
+
+        // 虚拟货自动发货（签名下载 + License + 发票）
+        $deliveryRes = pf_auto_deliver($order, $opts);
+
+        // 推荐归因 → 生成冻结佣金（默认冻结 14 天防退款套利）
+        $commission = null;
+        if (!empty($order['ref_code']) && (float)$order['amount'] > 0.0) {
+            $rate = (float)($opts['commission_rate'] ?? 0.20);
+            $freezeDays = max(0, (int)($opts['freeze_days'] ?? 14));
+            $cRes = pf_commission_record(
+                (string)$order['ref_code'],
+                (string)($opts['partner_email'] ?? ''),
+                $orderNo,
+                (string)$order['email'],
+                (float)$order['amount'],
+                $rate,
+                $freezeDays
+            );
+            $commission = $cRes['commission'] ?? null;
+        }
+
+        // 广播全生态 EventBus（驱动 LearnFlow 按 SKU 自动开课 + UserLoop 实名归因与复购旅程）
+        if (class_exists('EventBus')) {
+            EventBus::publish('commerce.order.paid', [
+                'order_no' => $orderNo,
+                'email'    => (string)$order['email'],
+                'product'  => (string)$order['product_slug'],
+                'amount'   => (float)$order['amount'],
+                'level'    => $level,
+                'ref_code' => (string)$order['ref_code'],
+                'raw_type' => 'order.paid',
+            ], 'plugin:payflow-commerce', 'pf_native_paid:' . $orderNo);
+        }
+
+        $refreshed = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
+        return [
+            'ok'         => true,
+            'deduped'    => false,
+            'order'      => $refreshed[0] ?? $order,
+            'delivery'   => $deliveryRes['delivery'] ?? null,
+            'commission' => $commission,
+        ];
+    }
+
+    /**
+     * 订单退款（幂等）→ 权益降级 free + 关联冻结佣金回扣 clawed_back + 广播 commerce.refunded（触发 LearnFlow 自动撤权）
+     *
+     * @return array<string,mixed>
+     */
+    function pf_order_refund(string $orderNo, string $reason = ''): array {
+        pf_commerce_ensure();
+        $rows = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
+        if (!$rows) return ['ok' => false, 'error' => 'order_not_found'];
+        $order = $rows[0];
+        if ((string)$order['status'] === 'refunded') {
+            return ['ok' => true, 'deduped' => true, 'order' => $order];
+        }
+
+        $now = date('c');
+        Database::execute("UPDATE pf_orders SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE order_no = ?", [$now, $now, $orderNo]);
+
+        pf_entitlement_put([
+            'email'      => (string)$order['email'],
+            'active'     => false,
+            'level'      => 'free',
+            'product'    => (string)$order['product_slug'],
+            'order_no'   => $orderNo,
+            'last_event' => 'order.refunded',
+            'expires_at' => '',
+            'updated_at' => $now,
+        ]);
+
+        // 回扣尚未提现的佣金（frozen / available → clawed_back）
+        Database::execute(
+            "UPDATE pf_commissions SET status = 'clawed_back', updated_at = ? WHERE order_no = ? AND status IN ('frozen','available')",
+            [$now, $orderNo]
+        );
+
+        if (class_exists('EventBus')) {
+            EventBus::publish('commerce.refunded', [
+                'order_no' => $orderNo,
+                'email'    => (string)$order['email'],
+                'product'  => (string)$order['product_slug'],
+                'amount'   => (float)$order['amount'],
+                'reason'   => $reason,
+                'raw_type' => 'order.refunded',
+            ], 'plugin:payflow-commerce', 'pf_native_refund:' . $orderNo);
+        }
+
+        return ['ok' => true, 'deduped' => false, 'order_no' => $orderNo, 'status' => 'refunded'];
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 三、订阅自动续费单 + 1/3/5 天失败重试 + 宽限期降级
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 创建订阅
+     *
+     * @param array<string,mixed> $in
+     * @return array<string,mixed>
+     */
+    function pf_subscription_create(array $in, ?int $nowTs = null): array {
+        pf_commerce_ensure();
+        $email = strtolower(trim((string)($in['email'] ?? '')));
+        $product = trim((string)($in['product_slug'] ?? ''));
+        if ($email === '' || $product === '') return ['ok' => false, 'error' => '需要提供 email 与 product_slug'];
+
+        $now = $nowTs ?? time();
+        $planDays = max(1, (int)($in['plan_days'] ?? 30));
+        $amount = max(0.0, round((float)($in['amount'] ?? 0), 2));
+        $channel = isset(PF_PAYMENT_CHANNELS[(string)($in['channel'] ?? '')]) ? (string)$in['channel'] : 'manual';
+        $id = trim((string)($in['id'] ?? '')) ?: ('sub_' . substr(bin2hex(random_bytes(6)), 0, 10));
+        $periodEnd = trim((string)($in['current_period_end'] ?? '')) ?: gmdate('Y-m-d\TH:i:s\Z', $now + $planDays * 86400);
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
+
+        Database::execute(
+            "INSERT OR REPLACE INTO pf_subscriptions
+             (id, email, product_slug, plan_days, amount, channel, status, current_period_end, retry_count, next_retry_at, grace_until, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,0,'','',?,?)",
+            [$id, $email, $product, $planDays, $amount, $channel, 'active', $periodEnd, $nowIso, $nowIso]
+        );
+        pf_entitlement_put([
+            'email'      => $email,
+            'active'     => true,
+            'level'      => (string)($in['level'] ?? 'pro'),
+            'product'    => $product,
+            'order_no'   => $id,
+            'last_event' => 'subscription.created',
+            'expires_at' => $periodEnd,
+            'updated_at' => $nowIso,
+        ]);
+
+        $rows = Database::query("SELECT * FROM pf_subscriptions WHERE id = ? LIMIT 1", [$id]);
+        return ['ok' => true, 'subscription' => $rows[0] ?? []];
+    }
+
+    /**
+     * 订阅续费心跳：处理到期续费单、1/3/5 天失败重试与宽限期降级
+     *
+     * @param callable|null $chargeFn  fn(array $sub): bool（返回 true 表示扣款成功，false 表示扣款失败）
+     * @return array{renewed:int,retried:int,downgraded:int,details:list<array<string,mixed>>}
+     */
+    function pf_subscription_process_due(?int $nowTs = null, ?callable $chargeFn = null, int $graceDays = 2): array {
+        pf_commerce_ensure();
+        $now = $nowTs ?? time();
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
+        $subs = Database::query("SELECT * FROM pf_subscriptions WHERE status IN ('active','past_due','grace') ORDER BY updated_at ASC");
+
+        $renewed = 0;
+        $retried = 0;
+        $downgraded = 0;
+        $details = [];
+
+        foreach ($subs as $sub) {
+            $status = (string)$sub['status'];
+            $endTs = strtotime((string)$sub['current_period_end']) ?: 0;
+            $retryAtTs = !empty($sub['next_retry_at']) ? (strtotime((string)$sub['next_retry_at']) ?: 0) : 0;
+            $graceTs = !empty($sub['grace_until']) ? (strtotime((string)$sub['grace_until']) ?: 0) : 0;
+
+            // 1. 宽限期已过 → 强制降级并回收权益
+            if ($status === 'grace' && $graceTs > 0 && $now >= $graceTs) {
+                Database::execute(
+                    "UPDATE pf_subscriptions SET status = 'downgraded', updated_at = ? WHERE id = ?",
+                    [$nowIso, (string)$sub['id']]
+                );
+                pf_entitlement_put([
+                    'email'      => (string)$sub['email'],
+                    'active'     => false,
+                    'level'      => 'free',
+                    'product'    => (string)$sub['product_slug'],
+                    'order_no'   => (string)$sub['id'],
+                    'last_event' => 'subscription.expired',
+                    'expires_at' => '',
+                    'updated_at' => $nowIso,
+                ]);
+                if (class_exists('EventBus')) {
+                    EventBus::publish('commerce.subscription.updated', [
+                        'subscription_id' => (string)$sub['id'],
+                        'email'           => (string)$sub['email'],
+                        'product'         => (string)$sub['product_slug'],
+                        'status'          => 'downgraded',
+                        'raw_type'        => 'subscription.expired',
+                    ], 'plugin:payflow-commerce', 'pf_sub_down:' . $sub['id'] . ':' . date('Ymd', $now));
+                }
+                $downgraded++;
+                $details[] = ['id' => (string)$sub['id'], 'action' => 'downgraded'];
+                continue;
+            }
+
+            // 2. 判断本轮是否到期（active 且 current_period_end <= now；或 past_due 且 next_retry_at <= now）
+            $shouldCharge = ($status === 'active' && $endTs > 0 && $now >= $endTs)
+                || ($status === 'past_due' && $retryAtTs > 0 && $now >= $retryAtTs);
+            if (!$shouldCharge) continue;
+
+            $ok = $chargeFn !== null ? (bool)$chargeFn($sub) : false;
+            if ($ok) {
+                $newEnd = gmdate('Y-m-d\TH:i:s\Z', $now + max(1, (int)$sub['plan_days']) * 86400);
+                Database::execute(
+                    "UPDATE pf_subscriptions SET status = 'active', current_period_end = ?, retry_count = 0, next_retry_at = '', grace_until = '', updated_at = ? WHERE id = ?",
+                    [$newEnd, $nowIso, (string)$sub['id']]
+                );
+                // 生成续费单并标记已支付
+                $renewOrderNo = 'RNW-' . substr((string)$sub['id'], 4) . '-' . gmdate('YmdHis', $now);
+                pf_order_create([
+                    'order_no'     => $renewOrderNo,
+                    'email'        => (string)$sub['email'],
+                    'product_slug' => (string)$sub['product_slug'],
+                    'amount'       => (float)$sub['amount'],
+                    'channel'      => (string)$sub['channel'],
+                ]);
+                pf_order_mark_paid($renewOrderNo, ['expires_at' => $newEnd]);
+                $renewed++;
+                $details[] = ['id' => (string)$sub['id'], 'action' => 'renewed', 'order_no' => $renewOrderNo, 'next_end' => $newEnd];
+            } else {
+                $nextRetryNum = (int)$sub['retry_count'] + 1;
+                if (isset(PF_RETRY_SCHEDULE_DAYS[$nextRetryNum])) {
+                    $waitDays = PF_RETRY_SCHEDULE_DAYS[$nextRetryNum];
+                    $nextRetryAt = gmdate('Y-m-d\TH:i:s\Z', $now + $waitDays * 86400);
+                    Database::execute(
+                        "UPDATE pf_subscriptions SET status = 'past_due', retry_count = ?, next_retry_at = ?, updated_at = ? WHERE id = ?",
+                        [$nextRetryNum, $nextRetryAt, $nowIso, (string)$sub['id']]
+                    );
+                    $retried++;
+                    $details[] = ['id' => (string)$sub['id'], 'action' => 'retry_scheduled', 'attempt' => $nextRetryNum, 'wait_days' => $waitDays, 'next_retry_at' => $nextRetryAt];
+                } else {
+                    // 3 次重试（1/3/5 天）全部失败 → 进入宽限期，宽限期满即自动降级
+                    $graceUntil = gmdate('Y-m-d\TH:i:s\Z', $now + max(1, $graceDays) * 86400);
+                    Database::execute(
+                        "UPDATE pf_subscriptions SET status = 'grace', retry_count = ?, next_retry_at = '', grace_until = ?, updated_at = ? WHERE id = ?",
+                        [$nextRetryNum, $graceUntil, $nowIso, (string)$sub['id']]
+                    );
+                    $retried++;
+                    $details[] = ['id' => (string)$sub['id'], 'action' => 'entered_grace', 'grace_until' => $graceUntil];
+                }
+            }
+        }
+
+        return ['renewed' => $renewed, 'retried' => $retried, 'downgraded' => $downgraded, 'details' => $details];
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 四、推荐归因 → 佣金冻结 / 解冻 → 提现审批 + /partner 业绩汇总
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 记录一笔冻结佣金（幂等按 order_no）
+     *
+     * @return array<string,mixed>
+     */
+    function pf_commission_record(
+        string $partnerCode,
+        string $partnerEmail,
+        string $orderNo,
+        string $buyerEmail,
+        float $orderAmount,
+        float $rate = 0.20,
+        int $freezeDays = 14,
+        ?int $nowTs = null
+    ): array {
+        pf_commerce_ensure();
+        $partnerCode = trim($partnerCode);
+        if ($partnerCode === '' || $orderNo === '') return ['ok' => false, 'error' => 'missing_partner_or_order'];
+        $now = $nowTs ?? time();
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
+        $rate = max(0.01, min(0.80, $rate));
+        $commAmt = round($orderAmount * $rate, 2);
+        $freezeUntil = gmdate('Y-m-d\TH:i:s\Z', $now + max(0, $freezeDays) * 86400);
+        $status = $freezeDays === 0 ? 'available' : 'frozen';
+        $id = 'com_' . substr(hash('sha256', $orderNo), 0, 12);
+
+        Database::execute(
+            "INSERT OR IGNORE INTO pf_commissions
+             (id, partner_code, partner_email, order_no, buyer_email, order_amount, rate, commission_amount, status, freeze_until, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$id, $partnerCode, strtolower(trim($partnerEmail)), $orderNo, strtolower(trim($buyerEmail)), $orderAmount, $rate, $commAmt, $status, $freezeUntil, $nowIso, $nowIso]
+        );
+        $rows = Database::query("SELECT * FROM pf_commissions WHERE order_no = ? LIMIT 1", [$orderNo]);
+        return ['ok' => true, 'commission' => $rows[0] ?? []];
+    }
+
+    /**
+     * 将冻结期满的佣金批量解冻为 available
+     */
+    function pf_commission_unfreeze(?int $nowTs = null): int {
+        pf_commerce_ensure();
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z', $nowTs ?? time());
+        $conn = Database::conn();
+        $st = $conn->prepare("UPDATE pf_commissions SET status = 'available', updated_at = ? WHERE status = 'frozen' AND freeze_until <= ?");
+        $st->execute([$nowIso, $nowIso]);
+        return $st->rowCount();
+    }
+
+    /**
+     * 推广伙伴业绩汇总（支撑 /partner 公开业绩页与 MCP 查询）
+     *
+     * @return array<string,mixed>
+     */
+    function pf_partner_summary(string $partnerCode): array {
+        pf_commerce_ensure();
+        $code = trim($partnerCode);
+        $rows = Database::query("SELECT * FROM pf_commissions WHERE partner_code = ? ORDER BY created_at DESC", [$code]);
+        $wds = Database::query("SELECT * FROM pf_withdrawals WHERE partner_code = ? ORDER BY created_at DESC", [$code]);
+
+        $frozen = 0.0;
+        $available = 0.0;
+        $withdrawn = 0.0;
+        $clawed = 0.0;
+        $gmv = 0.0;
+        foreach ($rows as $r) {
+            $amt = (float)$r['commission_amount'];
+            $st = (string)$r['status'];
+            if ($st !== 'clawed_back') $gmv += (float)$r['order_amount'];
+            if ($st === 'frozen') $frozen += $amt;
+            elseif ($st === 'available') $available += $amt;
+            elseif ($st === 'withdrawn') $withdrawn += $amt;
+            elseif ($st === 'clawed_back') $clawed += $amt;
+        }
+        $pendingWd = 0.0;
+        foreach ($wds as $w) {
+            if (in_array((string)$w['status'], ['pending', 'approved'], true)) {
+                $pendingWd += (float)$w['amount'];
+            }
+        }
+        $withdrawable = max(0.0, round($available - $pendingWd, 2));
+
+        return [
+            'partner_code'  => $code,
+            'orders_count'  => count($rows),
+            'total_gmv'     => round($gmv, 2),
+            'frozen'        => round($frozen, 2),
+            'available'     => round($available, 2),
+            'pending_wd'    => round($pendingWd, 2),
+            'withdrawable'  => $withdrawable,
+            'withdrawn'     => round($withdrawn, 2),
+            'clawed_back'   => round($clawed, 2),
+            'commissions'   => $rows,
+            'withdrawals'   => $wds,
+        ];
+    }
+
+    /**
+     * 提交提现申请（严格校验可提现余额防超提）
+     *
+     * @return array<string,mixed>
+     */
+    function pf_withdrawal_request(string $partnerCode, float $amount, string $payoutAccount, string $partnerEmail = ''): array {
+        pf_commerce_ensure();
+        $amount = round($amount, 2);
+        if ($partnerCode === '' || $amount <= 0.0 || trim($payoutAccount) === '') {
+            return ['ok' => false, 'error' => '需要合法的伙伴码、提现金额与收款账号'];
+        }
+        $sum = pf_partner_summary($partnerCode);
+        if ($amount > $sum['withdrawable']) {
+            return ['ok' => false, 'error' => 'insufficient_withdrawable_balance', 'withdrawable' => $sum['withdrawable']];
+        }
+        $id = 'wd_' . substr(bin2hex(random_bytes(6)), 0, 10);
+        $now = date('c');
+        Database::execute(
+            "INSERT INTO pf_withdrawals (id, partner_code, partner_email, amount, payout_account, status, operator, note, created_at, updated_at)
+             VALUES (?,?,?,?,?,'pending','','',?,?)",
+            [$id, $partnerCode, strtolower(trim($partnerEmail)), $amount, trim($payoutAccount), $now, $now]
+        );
+        return ['ok' => true, 'withdrawal_id' => $id, 'status' => 'pending', 'amount' => $amount];
+    }
+
+    /**
+     * 管理员审批提现（approved / paid / rejected；标记 paid 时自动将对应 available 佣金置为 withdrawn）
+     *
+     * @return array<string,mixed>
+     */
+    function pf_withdrawal_decide(string $withdrawalId, string $decision, string $operator, string $note = ''): array {
+        pf_commerce_ensure();
+        if (!in_array($decision, ['approved', 'paid', 'rejected'], true)) {
+            return ['ok' => false, 'error' => 'invalid_decision'];
+        }
+        $rows = Database::query("SELECT * FROM pf_withdrawals WHERE id = ? LIMIT 1", [$withdrawalId]);
+        if (!$rows) return ['ok' => false, 'error' => 'withdrawal_not_found'];
+        $wd = $rows[0];
+        if (in_array((string)$wd['status'], ['paid', 'rejected'], true)) {
+            return ['ok' => false, 'error' => 'already_finalized'];
+        }
+        $now = date('c');
+        Database::execute(
+            "UPDATE pf_withdrawals SET status = ?, operator = ?, note = ?, updated_at = ? WHERE id = ?",
+            [$decision, $operator, $note, $now, $withdrawalId]
+        );
+        if ($decision === 'paid') {
+            Database::execute(
+                "UPDATE pf_commissions SET status = 'withdrawn', updated_at = ? WHERE partner_code = ? AND status = 'available'",
+                [$now, (string)$wd['partner_code']]
+            );
+        }
+        return ['ok' => true, 'withdrawal_id' => $withdrawalId, 'status' => $decision, 'operator' => $operator];
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 五、按 API Key 限流 + 营收概览
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 滑动窗口按 API Key 限流（默认每分钟 60 次）
+     *
+     * @return array{allowed:bool,used:int,limit:int}
+     */
+    function pf_rate_limit_check(string $apiKey, int $limitPerMin = 60, ?int $nowTs = null): array {
+        pf_commerce_ensure();
+        $now = $nowTs ?? time();
+        $windowStart = $now - 60;
+        Database::execute("DELETE FROM pf_rate_hits WHERE hit_ts < ?", [$windowStart]);
+        $cntRow = Database::query("SELECT COUNT(*) AS n FROM pf_rate_hits WHERE api_key = ? AND hit_ts >= ?", [$apiKey, $windowStart]);
+        $used = (int)($cntRow[0]['n'] ?? 0);
+        if ($used >= $limitPerMin) {
+            return ['allowed' => false, 'used' => $used, 'limit' => $limitPerMin];
+        }
+        Database::execute("INSERT INTO pf_rate_hits (api_key, hit_ts) VALUES (?,?)", [$apiKey, $now]);
+        return ['allowed' => true, 'used' => $used + 1, 'limit' => $limitPerMin];
+    }
+
+    /**
+     * 全站营收与订阅/分销概览
+     *
+     * @return array<string,mixed>
+     */
+    function pf_revenue_summary(): array {
+        pf_commerce_ensure();
+        $paid = Database::query("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS total FROM pf_orders WHERE status = 'paid'");
+        $ref = Database::query("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS total FROM pf_orders WHERE status = 'refunded'");
+        $subs = Database::query("SELECT status, COUNT(*) AS cnt FROM pf_subscriptions GROUP BY status");
+        $subBySt = [];
+        foreach ($subs as $s) $subBySt[(string)$s['status']] = (int)$s['cnt'];
+        $ents = Database::query("SELECT COUNT(*) AS cnt FROM pf_entitlements WHERE active = 1");
+        $wdPending = Database::query("SELECT COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS total FROM pf_withdrawals WHERE status = 'pending'");
+        return [
+            'paid_orders'        => (int)($paid[0]['cnt'] ?? 0),
+            'gross_revenue'      => round((float)($paid[0]['total'] ?? 0), 2),
+            'refunded_orders'    => (int)($ref[0]['cnt'] ?? 0),
+            'refunded_amount'    => round((float)($ref[0]['total'] ?? 0), 2),
+            'active_entitlements'=> (int)($ents[0]['cnt'] ?? 0),
+            'subscriptions'      => $subBySt,
+            'pending_withdrawals'=> (int)($wdPending[0]['cnt'] ?? 0),
+            'pending_wd_amount'  => round((float)($wdPending[0]['total'] ?? 0), 2),
+        ];
+    }
+}

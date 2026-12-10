@@ -107,6 +107,7 @@ $rules = [
     '~^/receipt/?$~'                     => 'receipt.php',
     '~^/certificate/([A-Za-z0-9-]+)/?$~' => 'certificate.php?no=$1',
     '~^/certificate/?$~'                 => 'certificate.php',
+    '~^/partner/?$~'                     => 'partner.php',
 
     // API（无后缀形式）
     '~^/api/plugin/([a-z0-9-]+)(?:/(.*))?$~' => 'api/plugin.php?plugin=$1&path=$2',
