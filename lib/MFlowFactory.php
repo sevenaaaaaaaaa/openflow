@@ -35,6 +35,22 @@ if (!defined('MFLOW_STAGE_LABELS')) {
     ]);
 }
 
+if (!defined('MFLOW_DIST_CHANNELS')) {
+    define('MFLOW_DIST_CHANNELS', [
+        'blog'        => ['label' => '官网专栏', 'style' => '结构化长文 · SEO/GEO 兼顾'],
+        'wechat'      => ['label' => '微信公众号', 'style' => '深度故事 + 排版节奏 + 资料钩子'],
+        'xiaohongshu' => ['label' => '小红书', 'style' => '痛点金句标题 + 清单分段 + 标签'],
+        'zhihu'       => ['label' => '知乎', 'style' => '专业问答视角 + 一手证据论点'],
+        'x'           => ['label' => 'X / Twitter', 'style' => '观点 Thread 串推 + 短句钩子'],
+        'linkedin'    => ['label' => 'LinkedIn', 'style' => 'B2B 决策者视角 + 复盘洞察'],
+        'newsletter'  => ['label' => '邮件简报', 'style' => '按 UserLoop 人群分群定制正文与 CTA'],
+    ]);
+}
+
+if (!defined('MFLOW_DIST_STATUSES')) {
+    define('MFLOW_DIST_STATUSES', ['planned', 'ready', 'scheduled', 'published']);
+}
+
 if (!function_exists('mflow_factory_ensure')) {
 
     /**
@@ -73,6 +89,28 @@ if (!function_exists('mflow_factory_ensure')) {
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_tasks_stage ON mf_tasks(stage, sort_order, updated_at)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_tasks_sched ON mf_tasks(scheduled_date)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_tasks_art ON mf_tasks(article_id)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS mf_distributions (
+            id               TEXT PRIMARY KEY,
+            task_id          TEXT NOT NULL DEFAULT '',
+            article_id       TEXT NOT NULL DEFAULT '',
+            channel          TEXT NOT NULL DEFAULT 'blog',
+            audience_segment TEXT NOT NULL DEFAULT 'all',
+            tone             TEXT NOT NULL DEFAULT '',
+            lang             TEXT NOT NULL DEFAULT 'zh',
+            headline         TEXT NOT NULL DEFAULT '',
+            adapted_copy     TEXT NOT NULL DEFAULT '',
+            cta              TEXT NOT NULL DEFAULT '',
+            utm_campaign     TEXT NOT NULL DEFAULT '',
+            status           TEXT NOT NULL DEFAULT 'planned',
+            scheduled_date   TEXT NOT NULL DEFAULT '',
+            published_url    TEXT NOT NULL DEFAULT '',
+            metrics_json     TEXT NOT NULL DEFAULT '{}',
+            created_at       TEXT NOT NULL DEFAULT '',
+            updated_at       TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_task ON mf_distributions(task_id, channel)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_sched ON mf_distributions(scheduled_date, status)");
         $readyConnId = $cid;
     }
 
@@ -602,8 +640,149 @@ if (!function_exists('mflow_factory_ensure')) {
                 'by_day'      => $calendarDays,
                 'gap_days'    => $gapDays,
             ],
+            'distributions'    => mflow_distribution_matrix(),
             'decay_candidates' => array_slice($decayCandidates, 0, 30),
             'recent_articles'  => $recentArticles,
+        ];
+    }
+
+    /**
+     * 创建或更新一条个性化多渠道分发变体（支持按渠道、受众分群、语气、语种与错峰排期定制）
+     * 外部 Agent 允许提交 planned/ready/scheduled，严禁绕过人工发布闸门直接标 published。
+     *
+     * @param array<string,mixed> $in
+     * @return array<string,mixed>
+     */
+    function mflow_distribution_upsert(array $in, string $actor = 'admin'): array {
+        mflow_factory_ensure();
+        $isExternalAgent = str_starts_with($actor, 'agent:') || str_starts_with($actor, 'mcp:');
+
+        $taskId = trim((string)($in['task_id'] ?? ''));
+        $articleId = trim((string)($in['article_id'] ?? ''));
+        $channel = strtolower(trim((string)($in['channel'] ?? 'blog')));
+        if (!isset(MFLOW_DIST_CHANNELS[$channel])) $channel = 'blog';
+        $segment = trim((string)($in['audience_segment'] ?? 'all')) ?: 'all';
+        $lang = strtolower(trim((string)($in['lang'] ?? 'zh'))) ?: 'zh';
+
+        $id = trim((string)($in['id'] ?? ''));
+        if ($id === '') {
+            $seed = ($taskId !== '' ? $taskId : ($articleId !== '' ? $articleId : (string)($in['headline'] ?? 'dist')))
+                . '|' . $channel . '|' . $segment . '|' . $lang;
+            $id = 'dist_' . substr(hash('sha256', $seed), 0, 12);
+        }
+
+        $prevRows = Database::query("SELECT * FROM mf_distributions WHERE id = ? LIMIT 1", [$id]);
+        $prev = $prevRows ? $prevRows[0] : [];
+
+        $status = strtolower(trim((string)($in['status'] ?? ($prev['status'] ?? 'planned'))));
+        if (!in_array($status, MFLOW_DIST_STATUSES, true)) $status = 'planned';
+        if ($isExternalAgent && $status === 'published') {
+            return ['ok' => false, 'error' => 'publish_gate_human_only'];
+        }
+
+        $sched = array_key_exists('scheduled_date', $in)
+            ? trim((string)$in['scheduled_date'])
+            : (string)($prev['scheduled_date'] ?? '');
+        if ($sched !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sched)) {
+            $ts = strtotime($sched);
+            $sched = $ts ? date('Y-m-d', $ts) : '';
+        }
+
+        $tone = array_key_exists('tone', $in) ? trim((string)$in['tone']) : (string)($prev['tone'] ?? '');
+        $headline = array_key_exists('headline', $in) ? trim((string)$in['headline']) : (string)($prev['headline'] ?? '');
+        $copy = array_key_exists('adapted_copy', $in) ? (string)$in['adapted_copy'] : (string)($prev['adapted_copy'] ?? '');
+        $cta = array_key_exists('cta', $in) ? trim((string)$in['cta']) : (string)($prev['cta'] ?? '');
+        $utm = trim((string)($in['utm_campaign'] ?? ($prev['utm_campaign'] ?? '')));
+        if ($utm === '') {
+            $utm = 'mf_' . $channel . '_' . preg_replace('/[^a-z0-9_-]/i', '', $segment) . '_' . substr($id, 5, 6);
+        }
+        $pubUrl = array_key_exists('published_url', $in) ? trim((string)$in['published_url']) : (string)($prev['published_url'] ?? '');
+        $prevMetrics = json_decode((string)($prev['metrics_json'] ?? '{}'), true);
+        if (!is_array($prevMetrics)) $prevMetrics = [];
+        $metrics = is_array($in['metrics'] ?? null) ? array_merge($prevMetrics, $in['metrics']) : $prevMetrics;
+
+        $now = date('c');
+        $createdAt = (string)($prev['created_at'] ?? '') ?: $now;
+
+        Database::execute(
+            "INSERT OR REPLACE INTO mf_distributions
+             (id, task_id, article_id, channel, audience_segment, tone, lang, headline, adapted_copy, cta,
+              utm_campaign, status, scheduled_date, published_url, metrics_json, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                $id, $taskId, $articleId, $channel, $segment, $tone, $lang, $headline, $copy, $cta,
+                $utm, $status, $sched, $pubUrl,
+                json_encode($metrics, JSON_UNESCAPED_UNICODE),
+                $createdAt, $now,
+            ]
+        );
+
+        // 顺带同步到所属任务的 distribution 摘要
+        if ($taskId !== '' && mflow_task_get($taskId) !== null) {
+            mflow_task_move($taskId, ['distribution' => [$channel . ':' . $segment => $status]], $actor);
+        }
+
+        $saved = Database::query("SELECT * FROM mf_distributions WHERE id = ? LIMIT 1", [$id]);
+        $row = $saved ? $saved[0] : [];
+        if ($row) $row['metrics'] = json_decode((string)($row['metrics_json'] ?? '{}'), true) ?: [];
+        return ['ok' => true, 'distribution' => $row];
+    }
+
+    /**
+     * 查询个性化分发变体列表
+     *
+     * @param array<string,mixed> $filters
+     * @return list<array<string,mixed>>
+     */
+    function mflow_distribution_list(array $filters = [], int $limit = 100): array {
+        mflow_factory_ensure();
+        $limit = max(1, min(500, $limit));
+        $where = [];
+        $params = [];
+        foreach (['task_id', 'article_id', 'channel', 'audience_segment', 'status', 'scheduled_date'] as $col) {
+            if (!empty($filters[$col])) {
+                $where[] = "{$col} = ?";
+                $params[] = (string)$filters[$col];
+            }
+        }
+        $sql = "SELECT * FROM mf_distributions";
+        if ($where) $sql .= " WHERE " . implode(' AND ', $where);
+        $sql .= " ORDER BY updated_at DESC LIMIT {$limit}";
+        $rows = Database::query($sql, $params);
+        foreach ($rows as &$r) {
+            $r['metrics'] = json_decode((string)($r['metrics_json'] ?? '{}'), true) ?: [];
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * 统计个性化多渠道分发覆盖矩阵（按渠道 + 受众分群 + 状态汇总，供外部 Agent 识别分发缺口）
+     *
+     * @return array<string,mixed>
+     */
+    function mflow_distribution_matrix(string $taskId = ''): array {
+        mflow_factory_ensure();
+        $rows = mflow_distribution_list($taskId !== '' ? ['task_id' => $taskId] : [], 500);
+        $byChannel = [];
+        foreach (array_keys(MFLOW_DIST_CHANNELS) as $ch) {
+            $byChannel[$ch] = ['planned' => 0, 'ready' => 0, 'scheduled' => 0, 'published' => 0, 'total' => 0];
+        }
+        $bySegment = [];
+        foreach ($rows as $r) {
+            $ch = (string)($r['channel'] ?? 'blog');
+            $st = (string)($r['status'] ?? 'planned');
+            $seg = (string)($r['audience_segment'] ?? 'all');
+            if (!isset($byChannel[$ch])) $byChannel[$ch] = ['planned' => 0, 'ready' => 0, 'scheduled' => 0, 'published' => 0, 'total' => 0];
+            if (isset($byChannel[$ch][$st])) $byChannel[$ch][$st]++;
+            $byChannel[$ch]['total']++;
+            $bySegment[$seg] = ($bySegment[$seg] ?? 0) + 1;
+        }
+        return [
+            'total'      => count($rows),
+            'channels'   => MFLOW_DIST_CHANNELS,
+            'by_channel' => $byChannel,
+            'by_segment' => $bySegment,
         ];
     }
 

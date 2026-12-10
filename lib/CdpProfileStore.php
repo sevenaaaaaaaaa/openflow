@@ -78,12 +78,28 @@ if (!function_exists('cdp_profile_ensure')) {
         return is_array($d) ? $d : null;
     }
 
-    /** 取全部，返回 {visitor_id => profile} 字典（与老 allProfiles 同形）。 */
-    function cdp_profile_all(): array {
+    /** 画像总数（O(1) 计数，不把全表读进内存）。 */
+    function cdp_profile_count(): int {
         cdp_profile_ensure();
+        $rows = Database::query("SELECT COUNT(*) AS n FROM cdp_profiles");
+        return (int)($rows[0]['n'] ?? 0);
+    }
+
+    /**
+     * 取最近活跃画像，返回 {visitor_id => profile} 字典（与老 allProfiles 同形）。
+     * 默认上限 5000 条并流式 fetch，避免 8 万+ 画像库把 PHP 256MB 内存打爆（传 0 表示显式不限）。
+     */
+    function cdp_profile_all(int $limit = 5000): array {
+        cdp_profile_ensure();
+        $conn = Database::conn();
+        $sql = $limit > 0
+            ? "SELECT visitor_id, data FROM cdp_profiles ORDER BY updated_at DESC LIMIT " . $limit
+            : "SELECT visitor_id, data FROM cdp_profiles";
+        $stmt = $conn->query($sql);
+        if (!$stmt) return [];
         $out = [];
-        foreach (Database::query("SELECT visitor_id, data FROM cdp_profiles") as $r) {
-            $d = json_decode($r['data'] ?? 'null', true);
+        while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $d = json_decode((string)($r['data'] ?? 'null'), true);
             if (is_array($d)) $out[(string)$r['visitor_id']] = $d;
         }
         return $out;
@@ -91,15 +107,20 @@ if (!function_exists('cdp_profile_ensure')) {
 
     /**
      * 全量写回：让表精确等于给定集合——集合内 upsert、集合外删除。
-     * 忠实翻译老 saveProfiles(json_write 整份)：身份合并 unset 掉的画像会被删掉。
-     * 只在身份合并/数据导入时被调用，非逐事件热点。
+     * 安全护栏：当表内已有超过 4500 条且入参 ≤ 5000 条（典型来自 cdp_profile_all 默认分页窗口）时，
+     * 仅执行 upsert、绝不误删窗口外的历史画像。
      */
     function cdp_profile_save_all(array $profiles): void {
         cdp_profile_ensure();
         $conn = Database::conn();
-        $existing = array_map('strval', array_column(Database::query("SELECT visitor_id FROM cdp_profiles"), 'visitor_id'));
-        $keep = array_map('strval', array_keys($profiles));
-        $toDelete = array_values(array_diff($existing, $keep));
+        $totalExisting = cdp_profile_count();
+        $allowPrune = !($totalExisting > 4500 && count($profiles) <= 5000);
+        $toDelete = [];
+        if ($allowPrune) {
+            $existing = array_map('strval', array_column(Database::query("SELECT visitor_id FROM cdp_profiles"), 'visitor_id'));
+            $keep = array_map('strval', array_keys($profiles));
+            $toDelete = array_values(array_diff($existing, $keep));
+        }
 
         $own = !$conn->inTransaction();
         if ($own) $conn->beginTransaction();

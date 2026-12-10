@@ -1,18 +1,18 @@
 {
   "schema_version": 3,
   "id": "mflow-geo",
-  "name": "风媒 MFlow · GEO 内容工厂",
-  "version": "1.0.0",
+  "name": "风媒 MFlow · 内容生产与个性化多渠道分发",
+  "version": "2.0.0",
   "category": "flow",
   "runtime": "service",
   "enabled_by_default": false,
   "author": "林下科技",
-  "description": "接入风媒 MFlow 多语 GEO 内容流水线：自动接收零真剪藏与 inFlow 高优洞察作为选题，生成的多语草稿强制经 OpenFlow 草稿箱与 LinkTo 人工审批闸门发布。",
+  "description": "面向外部强 Agent 开放内容全景 API/MCP 的多渠道个性化内容分发与生产工作台：一稿按渠道（公众号/小红书/知乎/X/LinkedIn/邮件/专栏）与 UserLoop 受众分群做个性化改写与错峰排期，后台提供 Trello 拖拽看板与日历协作。",
   "requires": ">=2.0",
   "mount": {
     "area": "touch",
     "group": "内容生产",
-    "label": "风媒 GEO 工厂",
+    "label": "风媒内容与分发",
     "badge": "Flow",
     "sort": 30
   },

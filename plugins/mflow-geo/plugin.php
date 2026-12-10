@@ -207,7 +207,7 @@ function mflow_ingest_draft(array $in): array {
 // ── 侧边栏挂载：触达 Touch → 内容生产 ──
 PluginSystem::register_admin_menu([
     'id'    => $PID,
-    'label' => '风媒内容工厂',
+    'label' => '风媒内容与分发',
     'area'  => 'touch',
     'group' => '内容生产',
     'badge' => 'Flow',
@@ -345,6 +345,28 @@ PluginSystem::register_api_route($PID, 'POST', 'draft-ingest', function (array $
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '导入草稿失败'), 422);
 }, ['auth' => 'none']);
 
+PluginSystem::register_api_route($PID, 'GET', 'distributions', function () use ($mflowResolveActor) {
+    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    $list = mflow_distribution_list([
+        'task_id'          => (string)($_GET['task_id'] ?? ''),
+        'channel'          => (string)($_GET['channel'] ?? ''),
+        'audience_segment' => (string)($_GET['audience_segment'] ?? ''),
+        'status'           => (string)($_GET['status'] ?? ''),
+    ], (int)($_GET['limit'] ?? 100));
+    return PluginApiResponse::json(['count' => count($list), 'matrix' => mflow_distribution_matrix((string)($_GET['task_id'] ?? '')), 'distributions' => $list]);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'distribution-upsert', function (array $req) use ($mflowResolveActor) {
+    $actor = $mflowResolveActor();
+    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    $r = mflow_distribution_upsert((array)($req['body'] ?? []), $actor);
+    if (empty($r['ok'])) {
+        $code = ($r['error'] ?? '') === 'publish_gate_human_only' ? 403 : 422;
+        return PluginApiResponse::error((string)($r['error'] ?? '保存分发变体失败'), $code);
+    }
+    return PluginApiResponse::json($r);
+}, ['auth' => 'none']);
+
 // ── 7 个 MCP 工具：向外部强 Agent（Claude Code / Codex / Cursor）完整开放内容生产编排 ──
 PluginSystem::register_mcp_tool(
     $PID,
@@ -471,6 +493,49 @@ PluginSystem::register_mcp_tool(
     fn(array $args): array => mflow_submit_qa((string)($args['id'] ?? ''), (int)($args['score'] ?? 0), (string)($args['notes'] ?? ''), !empty($args['passed']))
 );
 
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_plan_distribution',
+    '为内容任务按渠道（wechat/xiaohongshu/zhihu/x/linkedin/newsletter/blog）与 UserLoop 受众分群规划或提交个性化改写变体、语气、CTA、UTM 与错峰排期',
+    [
+        'type'       => 'object',
+        'required'   => ['channel'],
+        'properties' => [
+            'task_id'          => ['type' => 'string'],
+            'article_id'       => ['type' => 'string'],
+            'channel'          => ['type' => 'string', 'description' => 'wechat / xiaohongshu / zhihu / x / linkedin / newsletter / blog'],
+            'audience_segment' => ['type' => 'string', 'description' => '目标人群分群，如 all / paying_users / churn_risk / opc_founders'],
+            'tone'             => ['type' => 'string', 'description' => '渠道语气/切入角度'],
+            'lang'             => ['type' => 'string'],
+            'headline'         => ['type' => 'string'],
+            'adapted_copy'     => ['type' => 'string'],
+            'cta'              => ['type' => 'string'],
+            'scheduled_date'   => ['type' => 'string', 'description' => 'YYYY-MM-DD 错峰分发日期'],
+            'status'           => ['type' => 'string', 'description' => 'planned / ready / scheduled（外部 Agent 不可直接标 published）'],
+        ],
+    ],
+    fn(array $args): array => mflow_distribution_upsert($args, 'mcp:agent')
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_list_distributions',
+    '查询多渠道个性化分发覆盖矩阵与各受众分群变体清单（识别缺失渠道/人群缺口）',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'task_id'          => ['type' => 'string'],
+            'channel'          => ['type' => 'string'],
+            'audience_segment' => ['type' => 'string'],
+            'status'           => ['type' => 'string'],
+        ],
+    ],
+    fn(array $args): array => [
+        'matrix'        => mflow_distribution_matrix((string)($args['task_id'] ?? '')),
+        'distributions' => mflow_distribution_list($args, 100),
+    ]
+);
+
 // ── 后台全原生可视化内容工厂（Trello 拖拽看板 + 发布日历拖拽改排期 + 内容全景与衰减回炉 + 外部 Agent API/协同权限）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $canEdit = mflow_can_collaborate();
@@ -508,6 +573,19 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
                 'source_id'  => 'decay:' . $aid,
             ]);
             $msg = !empty($r['ok']) ? '已送入「衰减回炉」看板列，外部 Agent 可直接认领重写。' : '创建回炉任务失败。';
+        } elseif ($act === 'add_dist' && $canEdit) {
+            $r = mflow_distribution_upsert([
+                'task_id'          => (string)($_POST['task_id'] ?? ''),
+                'channel'          => (string)($_POST['channel'] ?? 'wechat'),
+                'audience_segment' => (string)($_POST['audience_segment'] ?? 'all'),
+                'tone'             => (string)($_POST['tone'] ?? ''),
+                'headline'         => (string)($_POST['headline'] ?? ''),
+                'cta'              => (string)($_POST['cta'] ?? ''),
+                'scheduled_date'   => (string)($_POST['scheduled_date'] ?? ''),
+                'status'           => (string)($_POST['status'] ?? 'planned'),
+            ], 'user:' . (string)($_SESSION['admin_user'] ?? 'editor'));
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '已创建个性化渠道分发计划（自动生成归因 UTM）。' : ('创建失败：' . (string)($r['error'] ?? ''));
         } elseif ($act === 'save_config' && $isAdmin) {
             $roles = is_array($_POST['collaborator_roles'] ?? null)
                 ? array_values(array_unique(array_merge(['admin'], array_map('strval', $_POST['collaborator_roles']))))
@@ -534,6 +612,8 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $boardCols = $tab === 'board' ? mflow_board_columns(['category' => $catFilter, 'search' => $search]) : [];
     $calMonth = (string)($_GET['month'] ?? date('Y-m'));
     $calendar = $tab === 'calendar' ? mflow_calendar_month($calMonth) : null;
+    $distList = $tab === 'distributions' ? mflow_distribution_list([], 100) : [];
+    $distTasks = $tab === 'distributions' ? mflow_task_list([], 100) : [];
     $csrfTok = function_exists('csrf_token') ? csrf_token() : '';
     $allowedRoles = is_array($cfg['collaborator_roles'] ?? null) ? $cfg['collaborator_roles'] : ['admin', 'marketing', 'editor'];
     $allRoles = function_exists('role_perms') ? array_keys(role_perms()) : ['admin', 'marketing', 'editor'];
@@ -560,21 +640,22 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       .mf-toast{position:fixed;right:20px;bottom:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:9999;display:none;box-shadow:0 8px 24px rgba(0,0,0,.2)}
     </style>
 
-    <h1>风媒 MFlow · 原生内容工厂</h1>
-    <p class="sub">开放外部强 Agent（REST API / MCP）读取全景与编排生产；后台提供 Trello 看板与发布日历拖拽改排期/分类，实时双向同步 OpenFlow 文章（强制人工发布闸门）。</p>
+    <h1>风媒 MFlow · 内容生产与个性化多渠道分发</h1>
+    <p class="sub">不止 SEO/GEO——核心面向「一稿多渠道 × UserLoop 受众分群」个性化改写与错峰分发；对外开放外部强 Agent 的 REST API / MCP，后台提供 Trello 看板与发布日历拖拽协作。</p>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
     <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px">
       <div class="card"><div class="muted">文章总量</div><div style="font-size:22px;font-weight:700"><?=number_format($snapshot['articles_summary']['total'])?></div></div>
       <div class="card"><div class="muted">已发布 / 草稿</div><div style="font-size:22px;font-weight:700"><?=$snapshot['articles_summary']['by_status']['published']?> / <?=$snapshot['articles_summary']['by_status']['draft']?></div></div>
-      <div class="card"><div class="muted">看板进行中任务</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['total']?></div></div>
+      <div class="card"><div class="muted">看板任务</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['total']?></div></div>
+      <div class="card"><div class="muted">个性化分发变体</div><div style="font-size:22px;font-weight:700"><?=$snapshot['distributions']['total']?></div></div>
       <div class="card"><div class="muted">14 天排期空档</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['calendar']['gap_days'])?> 天</div></div>
       <div class="card"><div class="muted">衰减回炉候选</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['decay_candidates'])?></div></div>
-      <div class="card"><div class="muted">质检熔断（≥3轮）</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['circuit_broken']?></div></div>
     </div>
 
     <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
       <a class="btn <?=$tab === 'board' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=board">Trello 生产看板</a>
+      <a class="btn <?=$tab === 'distributions' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=distributions">个性化分发矩阵 (<?=$snapshot['distributions']['total']?>)</a>
       <a class="btn <?=$tab === 'calendar' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=calendar">发布排期日历（拖拽）</a>
       <a class="btn <?=$tab === 'snapshot' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=snapshot">内容全景与衰减回炉</a>
       <a class="btn <?=$tab === 'agent-api' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=agent-api">外部 Agent API / MCP 与权限</a>
@@ -631,6 +712,70 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
           <?php endforeach; ?>
         </div>
         <?php endforeach; ?>
+      </div>
+    <?php elseif ($tab === 'distributions'): ?>
+      <div class="card mb-4">
+        <h2>多渠道个性化覆盖矩阵（一稿按渠道 × UserLoop 受众分群定制）</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">
+          <?php foreach (MFLOW_DIST_CHANNELS as $chKey => $chInfo): $stat = $snapshot['distributions']['by_channel'][$chKey] ?? ['total' => 0, 'published' => 0, 'ready' => 0]; ?>
+            <div style="padding:10px;border:1px solid var(--border);border-radius:10px">
+              <div style="font-weight:700;font-size:13px"><?=htmlspecialchars((string)$chInfo['label'])?></div>
+              <div class="muted" style="font-size:11px;margin:2px 0 6px"><?=htmlspecialchars((string)$chInfo['style'])?></div>
+              <div style="font-size:16px;font-weight:700"><?=(int)$stat['total']?> <span class="muted" style="font-size:11px;font-weight:400">待审 <?=(int)$stat['ready']?> · 已发 <?=(int)$stat['published']?></span></div>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php if ($canEdit): ?>
+      <div class="card mb-4">
+        <h2>新建个性化渠道分发变体</h2>
+        <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end">
+          <?=csrf_field()?>
+          <input type="hidden" name="mf_action" value="add_dist">
+          <div class="field"><label>关联看板任务</label>
+            <select name="task_id">
+              <option value="">不限 / 独立分发</option>
+              <?php foreach ($distTasks as $dt): ?>
+                <option value="<?=htmlspecialchars((string)$dt['id'])?>"><?=htmlspecialchars(mb_substr((string)$dt['title'], 0, 26))?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field"><label>分发渠道</label>
+            <select name="channel">
+              <?php foreach (MFLOW_DIST_CHANNELS as $chKey => $chInfo): ?>
+                <option value="<?=htmlspecialchars((string)$chKey)?>"><?=htmlspecialchars((string)$chInfo['label'])?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field"><label>目标受众分群（UserLoop）</label><input name="audience_segment" value="all" placeholder="如 paying_users / opc_founders"></div>
+          <div class="field"><label>渠道语气 / 切入角度</label><input name="tone" placeholder="如 实战拆解 / 老板视角"></div>
+          <div class="field"><label>定制标题</label><input name="headline" placeholder="该渠道专属标题"></div>
+          <div class="field"><label>错峰分发日</label><input type="date" name="scheduled_date"></div>
+          <button class="btn btn-primary btn-sm">+ 加入分发矩阵</button>
+        </form>
+      </div>
+      <?php endif; ?>
+      <div class="card">
+        <h2>个性化分发变体清单（<?=count($distList)?>）</h2>
+        <?php if (!$distList): ?>
+          <?=empty_state('暂无个性化渠道分发变体', '在上方新建分发计划，或让外部 Agent 调用 MCP mflow_plan_distribution 批量按渠道与人群分群生成改写变体。', '查看外部 Agent API', '/plugin-admin/' . $PID . '?tab=agent-api')?>
+        <?php else: ?>
+          <table>
+            <thead><tr><th>渠道</th><th>受众分群 / 语气</th><th>定制标题</th><th>排期日</th><th>状态</th><th>归因 UTM</th></tr></thead>
+            <tbody>
+              <?php foreach ($distList as $dl): ?>
+              <tr>
+                <td><strong><?=htmlspecialchars((string)(MFLOW_DIST_CHANNELS[$dl['channel']]['label'] ?? $dl['channel']))?></strong></td>
+                <td><code><?=htmlspecialchars((string)$dl['audience_segment'])?></code><?=!empty($dl['tone']) ? ' · ' . htmlspecialchars((string)$dl['tone']) : ''?></td>
+                <td><?=htmlspecialchars((string)($dl['headline'] ?: $dl['id']))?></td>
+                <td><?=htmlspecialchars((string)($dl['scheduled_date'] ?: '待定'))?></td>
+                <td><span class="mf-badge"><?=htmlspecialchars((string)$dl['status'])?></span></td>
+                <td><code style="font-size:11px"><?=htmlspecialchars((string)$dl['utm_campaign'])?></code></td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        <?php endif; ?>
       </div>
     <?php elseif ($tab === 'calendar' && is_array($calendar)): ?>
       <?php

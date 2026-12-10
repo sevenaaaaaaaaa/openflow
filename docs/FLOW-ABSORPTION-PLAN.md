@@ -208,13 +208,13 @@ OpenFlow 已具备完整的未登录拦截与回跳链路，无需改造登录�
 - ✅ 影子身份收编：`lib/CdpIdentityStore.php` 新增行级原子合并 `cid_identity_merge_row()` 与 `cid_migrate_userloop_shadow()`，`plugins/userloop-engine/plugin.php` 读写切换至 SQLite 唯一真源
 - ✅ 历史导入工具：`lib/UserLoopImporter.php` + `scripts/import-userloop.php`（对齐 NAS 双库结构，支持 `--dry-run` 对账）
 - ✅ UserLoop 原生体验补齐：`lib/AbTestStats.php`（双比例 z 检验 + 确定性分流 + `admin/abtests-stats.php` 共享复用）、`lib/UserLoopNative.php`（8 阶段旅程与三类断点、Loop 验证态机与 5 套内置模板、可解释 Churn/LTV/Propensity + STO、AI 风险分级护栏与静默期/频控），并已全原生接入 `/plugin-admin/userloop-engine` 8 页签工作台（无 iframe）与 4 个新 MCP 工具
-- ✅ MFlow 原生内容工厂整合（新架构：放弃内置弱 Agent 自造轮子）：`lib/MFlowFactory.php` + `plugins/mflow-geo/plugin.php` 全面开放外部强 Agent 的 REST API（`/snapshot`、`/tasks`、`/task-claim`、`/task-move`、`/task-qa`、`/draft-ingest`）与 7 个 MCP 工具；后台 `/plugin-admin/mflow-geo` 全原生提供 Trello 6 列拖拽看板、月视图排期日历拖拽改日期、卡片内联改分类（双向同步 OpenFlow `articles/index.json` 并死守人工发布闸门 + ≤3 轮质检熔断）与协同角色白名单授权
-- ✅ **UserLoop 线上迁移与切流已完成（2026-12-11）**：
-  - 已部署 Batch 1 全部 12 个核心 PHP 文件（manifest `.deploy/manifests/20261211-002331.json`）及 `.htaccess`（manifest `.deploy/manifests/20261211-002532.json`）
-  - 已停写并下线 `openflow-userloop` 容器（`Exited (0)` + `restart=no`，保留冷备数据不删；`userloop.db` SHA-256 `c569c7273223a312ec7db81a9d4b30747cda30756b4d107696e3fb4f64f388cf`；导入前 `openflow.db` 冷备 `openflow.db.bak-pre-userloop-20261211`）
-  - 全量幂等导入核账通过（耗时 35s，`PRAGMA quick_check = ok`）：`cdp_raw_events = 129,274`（SQLite 870 + MySQL 128,404，100% 零丢失）、`events = 154,073`（自动去重 104,114 条，净增补齐 25,160 条监测事件）、`cdp_canonical = 50,951`、`cdp_identities = 102,074`、`cdp_profiles = 83,791`
-  - 已注释 Apache `/etc/apache2/sites-available/000-default.conf` 中 2 行 `/userloop/` 代理（备份 `000-default.conf.bak-pre-userloop-301-20261211`）并重载 Apache；外网实测 `/userloop`、`/userloop/`、`/userloop/dashboard` 均返回 `301 → /cdp`，未登录访问 `/cdp` 自动 `302 → /login/?redirect=%2Fcdp`
-- ⬜ 下一步：在后台开启 `userloop-engine` / `mflow-geo` 模块验收原生看板；按需停用 `openflow-mysql-userloop` 与切 `/mflow/* → 301 /content-hub`；随后推进 Batch 2（WebsFlow + LearnFlow）。
+- ✅ MFlow 内容与个性化多渠道分发整合（放弃内置弱 Agent 自造轮子、不做窄成 GEO 工具）：`lib/MFlowFactory.php` + `plugins/mflow-geo/plugin.php` 全面开放外部强 Agent 的 REST API（`/snapshot`、`/tasks`、`/distributions`、`/distribution-upsert`、`/task-claim`、`/task-move`、`/task-qa`、`/draft-ingest`）与 9 个 MCP 工具；新增 7 渠道 × UserLoop 受众分群个性化分发矩阵（`mf_distributions`，独立语气/CTA/UTM/错峰排期）；后台 `/plugin-admin/mflow-geo` 全原生提供 Trello 6 列拖拽看板、个性化分发矩阵、月视图排期日历拖拽改日期与协同角色白名单授权
+- ✅ **UserLoop 线上迁移与切流 + 内存释放已完成（2026-12-11）**：
+  - 已部署 Batch 1 全部 PHP 文件、`.htaccess` 及 `CdpProfileStore` 8 万+ 画像防 OOM 修复（`api/cron.php` 峰值内存压降至 28 MB）
+  - 已停写并下线 `openflow-userloop` 与 `openflow-mysql-userloop` 容器（均 `Exited (0)` + `restart=no`，内存已释放，冷备完整保留）；生产已开启 `userloop-engine`
+  - 全量幂等导入核账通过（耗时 35s，`PRAGMA quick_check = ok`）：`cdp_raw_events = 129,274`、`events = 154,073`、`cdp_canonical = 50,951`、`cdp_identities = 102,074`、`cdp_profiles = 83,800`
+  - 外网实测 `/userloop`、`/userloop/`、`/userloop/dashboard` 均返回 `301 → /cdp`（未登录自动 `302 → /login/?redirect=%2Fcdp`）
+- ⬜ 下一步：确认本地 Mac 几个 MFlow/Lovart LaunchAgent 处置后在生产开启 `mflow-geo` 验收个性化分发与拖拽看板，随后进入 Batch 2（WebsFlow + LearnFlow）。
 
 ---
 

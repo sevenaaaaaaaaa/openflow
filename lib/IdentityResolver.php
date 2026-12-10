@@ -198,21 +198,24 @@ class IdentityResolver {
     }
 
     /**
-     * 同步到 CdpSystem：把 identity 图谱主画像合并进 CDP 画像
+     * 同步到 CdpSystem：把 identity 图谱主画像按行合并进 SQLite cdp_profiles（不加载全表）
      */
     private static function syncCdpProfiles(string $canonical, array $g): void {
+        require_once __DIR__ . '/CdpProfileStore.php';
         $p = $g['profile'][$canonical] ?? [];
-        $profiles = CdpSystem::allProfiles();
+        $main = cdp_profile_get($canonical);
 
-        // 1. 主画像已存在则更新
-        if (isset($profiles[$canonical])) {
-            $profiles[$canonical]['member_id'] = $p['member_id'] ?? $profiles[$canonical]['member_id'] ?? '';
-            $profiles[$canonical]['last_seen'] = $p['last_seen'] ?? $profiles[$canonical]['last_seen'] ?? '';
+        // 1. 主画像已存在则更新，否则新建
+        if (is_array($main)) {
+            $main['member_id'] = $p['member_id'] ?? $main['member_id'] ?? '';
+            $main['last_seen'] = $p['last_seen'] ?? $main['last_seen'] ?? '';
+            if (!is_array($main['properties'] ?? null)) $main['properties'] = [];
+            if (!is_array($main['tags'] ?? null)) $main['tags'] = [];
             foreach (['email', 'name', 'phone', 'company', 'city'] as $k) {
-                if (!empty($p['properties'][$k])) $profiles[$canonical]['properties'][$k] = $p['properties'][$k];
+                if (!empty($p['properties'][$k])) $main['properties'][$k] = $p['properties'][$k];
             }
         } else {
-            $profiles[$canonical] = [
+            $main = [
                 'visitor_id' => $canonical,
                 'member_id' => $p['member_id'] ?? '',
                 'first_seen' => $p['first_seen'] ?? date('Y-m-d H:i:s'),
@@ -223,23 +226,24 @@ class IdentityResolver {
             ];
         }
 
-        // 2. 把被合并的匿名 visitor 画像数据并入主画像，并删除
+        // 2. 按行吸收被合并的匿名 visitor 画像数据并删除旧行
         foreach ($p['visitors'] ?? [] as $vid) {
-            if ($vid === $canonical) continue;
-            if (isset($profiles[$vid])) {
-                $vp = $profiles[$vid];
+            $vidStr = (string)$vid;
+            if ($vidStr === '' || $vidStr === $canonical) continue;
+            $vp = cdp_profile_get($vidStr);
+            if (is_array($vp)) {
                 foreach ($vp['tags'] ?? [] as $t) {
-                    if (!in_array($t, $profiles[$canonical]['tags'], true)) $profiles[$canonical]['tags'][] = $t;
+                    if (!in_array($t, $main['tags'], true)) $main['tags'][] = $t;
                 }
                 foreach ($vp['properties'] ?? [] as $k => $v) {
-                    if (empty($profiles[$canonical]['properties'][$k])) $profiles[$canonical]['properties'][$k] = $v;
+                    if (empty($main['properties'][$k])) $main['properties'][$k] = $v;
                 }
-                $profiles[$canonical]['events_count'] = (int)($profiles[$canonical]['events_count'] ?? 0) + (int)($vp['events_count'] ?? 0);
-                unset($profiles[$vid]);
+                $main['events_count'] = (int)($main['events_count'] ?? 0) + (int)($vp['events_count'] ?? 0);
+                cdp_profile_delete($vidStr);
             }
         }
 
-        CdpSystem::saveProfiles($profiles);
+        cdp_profile_put($canonical, $main);
     }
 
     /**
@@ -248,12 +252,15 @@ class IdentityResolver {
     public static function unifiedProfile(string $visitorId = '', string $memberId = '', string $email = ''): ?array {
         $canonical = self::resolve($visitorId, $memberId, $email);
         if (!$canonical) return null;
-        $g = self::graph();
-        $p = $g['profile'][$canonical] ?? null;
+        $p = function_exists('cid_canonical_get') ? cid_canonical_get($canonical) : null;
+        if (!is_array($p)) {
+            $g = self::graph();
+            $p = $g['profile'][$canonical] ?? null;
+        }
         if (!$p) return null;
 
-        $profiles = CdpSystem::allProfiles();
-        $cdp = $profiles[$canonical] ?? [];
+        require_once __DIR__ . '/CdpProfileStore.php';
+        $cdp = cdp_profile_get($canonical) ?? [];
         return [
             'canonical_id' => $canonical,
             'identity' => $p,

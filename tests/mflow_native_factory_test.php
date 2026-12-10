@@ -185,11 +185,40 @@ unset($_SERVER['HTTP_AUTHORIZATION'], $_SERVER['HTTP_X_AGENT_NAME'], $_POST);
 check('外部 Agent 凭 Bearer Token 调 task-move 发布被拒绝', empty($forbidResp['ok']) && str_contains((string)($forbidResp['error'] ?? ''), 'publish_gate_human_only'));
 
 $tools = PluginSystem::mcp_tools();
-foreach (['mflow_content_snapshot', 'mflow_queue_topic', 'mflow_list_tasks', 'mflow_claim_task', 'mflow_update_task', 'mflow_submit_draft', 'mflow_submit_qa'] as $tn) {
+foreach (['mflow_content_snapshot', 'mflow_queue_topic', 'mflow_list_tasks', 'mflow_claim_task', 'mflow_update_task', 'mflow_submit_draft', 'mflow_submit_qa', 'mflow_plan_distribution', 'mflow_list_distributions'] as $tn) {
     check("MCP Hub 已注册 {$tn}", isset($tools[$tn]['cb']));
 }
 $mcpSnap = ($tools['mflow_content_snapshot']['cb'])([]);
-check('MCP mflow_content_snapshot 返回完整内容全景', !empty($mcpSnap['ok']) && isset($mcpSnap['calendar']['gap_days']));
+check('MCP mflow_content_snapshot 返回完整内容全景与分发矩阵', !empty($mcpSnap['ok']) && isset($mcpSnap['calendar']['gap_days'], $mcpSnap['distributions']['by_channel']));
+
+// ── 6. 个性化多渠道分发矩阵（渠道 × UserLoop 受众分群 × 错峰排期 × 发布闸门）──
+echo "\n── 6. 个性化多渠道分发矩阵 ──\n";
+$dWechat = ($tools['mflow_plan_distribution']['cb'])([
+    'task_id'          => $tid,
+    'channel'          => 'wechat',
+    'audience_segment' => 'opc_founders',
+    'tone'             => '实战拆解',
+    'headline'         => '一人公司如何用外部强 Agent 跑通全渠道内容分发',
+    'adapted_copy'     => '公众号定制版正文……',
+    'cta'              => '回复「分发」领取模板',
+    'scheduled_date'   => '2026-12-26',
+    'status'           => 'ready',
+]);
+check('外部 Agent 通过 MCP 创建公众号×受众分群个性化分发变体（自动生成 UTM）',
+    !empty($dWechat['ok']) && ($dWechat['distribution']['channel'] ?? '') === 'wechat' && str_starts_with((string)($dWechat['distribution']['utm_campaign'] ?? ''), 'mf_wechat_'));
+
+$dAgentPub = mflow_distribution_upsert(['task_id' => $tid, 'channel' => 'x', 'status' => 'published'], 'mcp:agent');
+check('外部 Agent 尝试直接把分发变体标为 published 被人工闸门拦截', empty($dAgentPub['ok']) && ($dAgentPub['error'] ?? '') === 'publish_gate_human_only');
+
+$dXhs = mflow_distribution_upsert(['task_id' => $tid, 'channel' => 'xiaohongshu', 'audience_segment' => 'new_signups', 'headline' => '小红书痛点版', 'status' => 'published'], 'user:editor1');
+check('授权运营人员可确认发布小红书个性化变体', !empty($dXhs['ok']) && ($dXhs['distribution']['status'] ?? '') === 'published');
+
+$distMat = ($tools['mflow_list_distributions']['cb'])(['task_id' => $tid]);
+check('分发矩阵准确统计 2 渠道变体与受众分群分布',
+    ($distMat['matrix']['total'] ?? 0) === 2
+    && ($distMat['matrix']['by_channel']['wechat']['ready'] ?? 0) === 1
+    && ($distMat['matrix']['by_channel']['xiaohongshu']['published'] ?? 0) === 1
+    && ($distMat['matrix']['by_segment']['opc_founders'] ?? 0) === 1);
 
 // 清理临时目录
 $rm = function (string $d) use (&$rm): void {
