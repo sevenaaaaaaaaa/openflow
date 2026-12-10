@@ -214,7 +214,10 @@ OpenFlow 已具备完整的未登录拦截与回跳链路，无需改造登录�
   - 已停写并下线 `openflow-userloop` 与 `openflow-mysql-userloop` 容器（均 `Exited (0)` + `restart=no`，内存已释放，冷备完整保留）；生产已开启 `userloop-engine`
   - 全量幂等导入核账通过（耗时 35s，`PRAGMA quick_check = ok`）：`cdp_raw_events = 129,274`、`events = 154,073`、`cdp_canonical = 50,951`、`cdp_identities = 102,074`、`cdp_profiles = 83,800`
   - 外网实测 `/userloop`、`/userloop/`、`/userloop/dashboard` 均返回 `301 → /cdp`（未登录自动 `302 → /login/?redirect=%2Fcdp`）
-- ⬜ 下一步：确认本地 Mac 几个 MFlow/Lovart LaunchAgent 处置后在生产开启 `mflow-geo` 验收个性化分发与拖拽看板，随后进入 Batch 2（WebsFlow + LearnFlow）。
+- ✅ **Batch 2（WebsFlow + LearnFlow）原生化代码已全部完成（2026-12-11）**：
+  - WebsFlow：`lib/WebsFlowStudio.php` + `plugins/websflow-builder/plugin.php` 实现 13 套场景模板、44 成品区块目录、SQLite `wf_pages`/`wf_snapshots` 版本快照与一键回滚、区块级人群定向（直读 UserLoop 阶段/访客/设备/时段/UTM）、单文件 HTML 导出（Meta/OG/JSON-LD）、故事线质检与交付包（直连双比例 z 检验）、公开免登托管路由与 6 个 MCP 工具，后台 5 页签彻底淘汰 iframe
+  - LearnFlow：`lib/LearnFlowAcademy.php` + `plugins/learnflow-academy/plugin.php` 收编 `enrollments.json` 进 SQLite `lf_enrollments` 真源，补齐训练营开营/每日任务/作业讲师+同学双点评、章节与结业测验自动联动 `CertificateSystem` 出防伪证书、HMAC-SHA256 防盗水印签名限时 URL、每日自我体检与风险学员护栏提案、学籍 CSV 导出与 6 个 MCP 工具
+- ⬜ 下一步：部署 Batch 2 上线验收（并切 `/learnflow/*`、`/webflow/*` 301 下线旧实例），随后进入 **Batch 3（PayFlow 商业收口）**。
 
 ---
 
