@@ -1500,6 +1500,18 @@ $roleLabel = $roleLabels[$role] ?? $role;
       <button class="searchbox" onclick="fcFocusSearch()" aria-label="全局搜索（⌘K）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><span>搜索模块、内容、订单、线索…</span><kbd>⌘K</kbd></button>
     </div>
     <div class="bar-end">
+      <?php
+      require_once dirname(__DIR__) . '/lib/ProjectProfiles.php';
+      $__ppList = project_profile_list();
+      $__ppCur  = project_profile_active_id();
+      $__ppBack = rawurlencode((string)($_SERVER['REQUEST_URI'] ?? '/workspace'));
+      ?>
+      <select onchange="if(this.value==='__manage__'){location.href='/project-profiles'}else{location.href='/project-profiles?switch='+encodeURIComponent(this.value)+'&back=<?=htmlspecialchars($__ppBack,ENT_QUOTES)?>'}" aria-label="切换项目档案" title="切换活动项目档案（完全隔离配置与内容队列）" style="padding:6px 9px;border:1px solid color-mix(in oklch,var(--accent) 40%,var(--border));border-radius:9px;background:var(--accent-soft);color:var(--fg);font-size:12.5px;font-weight:650;cursor:pointer;max-width:165px">
+        <?php foreach ($__ppList as $__pp): ?>
+        <option value="<?=htmlspecialchars((string)$__pp['id'])?>"<?=$__pp['id']===$__ppCur?' selected':''?>>📁 <?=htmlspecialchars((string)$__pp['name'])?></option>
+        <?php endforeach; ?>
+        <option value="__manage__">⚙ 管理项目档案…</option>
+      </select>
       <?php if (has_perm('tasks')): ?>
       <a href="/teams" class="cbtn teams-entry" aria-label="Teams+" title="Teams+ · 团队协作（项目 / 任务 / 多维表格）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Teams+</span></a>
       <?php endif; ?>

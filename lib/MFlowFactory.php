@@ -12,6 +12,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/ProjectProfiles.php';
 
 if (!defined('MFLOW_STAGES')) {
     define('MFLOW_STAGES', [
@@ -64,6 +65,7 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $conn->exec("CREATE TABLE IF NOT EXISTS mf_tasks (
             id                TEXT PRIMARY KEY,
+            project_id        TEXT NOT NULL DEFAULT 'nownexts',
             title             TEXT NOT NULL DEFAULT '',
             stage             TEXT NOT NULL DEFAULT 'queued',
             category          TEXT NOT NULL DEFAULT '',
@@ -92,6 +94,7 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $conn->exec("CREATE TABLE IF NOT EXISTS mf_distributions (
             id               TEXT PRIMARY KEY,
+            project_id       TEXT NOT NULL DEFAULT 'nownexts',
             task_id          TEXT NOT NULL DEFAULT '',
             article_id       TEXT NOT NULL DEFAULT '',
             channel          TEXT NOT NULL DEFAULT 'blog',
@@ -111,6 +114,11 @@ if (!function_exists('mflow_factory_ensure')) {
         )");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_task ON mf_distributions(task_id, channel)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_sched ON mf_distributions(scheduled_date, status)");
+        // 兼容老库平滑补齐 project_id 列与索引
+        try { $conn->exec("ALTER TABLE mf_tasks ADD COLUMN project_id TEXT NOT NULL DEFAULT 'nownexts'"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE mf_distributions ADD COLUMN project_id TEXT NOT NULL DEFAULT 'nownexts'"); } catch (\Throwable $e) {}
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_tasks_proj ON mf_tasks(project_id, stage)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_proj ON mf_distributions(project_id, channel)");
         $readyConnId = $cid;
     }
 
@@ -126,6 +134,7 @@ if (!function_exists('mflow_factory_ensure')) {
         $cite = json_decode((string)($row['citation_json'] ?? '{}'), true);
         return [
             'id'             => (string)($row['id'] ?? ''),
+            'project_id'     => (string)($row['project_id'] ?? 'nownexts'),
             'title'          => (string)($row['title'] ?? ''),
             'stage'          => (string)($row['stage'] ?? 'queued'),
             'category'       => (string)($row['category'] ?? ''),
@@ -197,9 +206,10 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $source = trim((string)($in['source'] ?? 'manual')) ?: 'manual';
         $sourceId = trim((string)($in['source_id'] ?? ''));
+        $projectId = project_profile_safe_id((string)($in['project_id'] ?? '')) ?: project_profile_active_id();
         $id = trim((string)($in['id'] ?? ''));
         if ($id === '') {
-            $id = 'geo_' . substr(hash('sha256', ($sourceId !== '' ? $source . ':' . $sourceId : $title)), 0, 12);
+            $id = 'geo_' . substr(hash('sha256', $projectId . ':' . ($sourceId !== '' ? $source . ':' . $sourceId : $title)), 0, 12);
         }
 
         $existingRows = Database::query("SELECT * FROM mf_tasks WHERE id = ? LIMIT 1", [$id]);
@@ -243,12 +253,12 @@ if (!function_exists('mflow_factory_ensure')) {
 
         Database::execute(
             "INSERT OR REPLACE INTO mf_tasks
-             (id, title, stage, category, scheduled_date, priority, languages_json, article_id, assigned_agent,
+             (id, project_id, title, stage, category, scheduled_date, priority, languages_json, article_id, assigned_agent,
               qa_rounds, qa_score, qa_notes, circuit_broken, source, source_id, source_url, excerpt,
               distribution_json, citation_json, sort_order, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
-                $id, $title, $stage, $category, $sched, $priority,
+                $id, $projectId, $title, $stage, $category, $sched, $priority,
                 json_encode($langs, JSON_UNESCAPED_UNICODE),
                 $articleId, $agent, $qaRounds, $qaScore, $qaNotes, $circuitBroken ? 1 : 0,
                 $source, $sourceId, $url, $excerpt,
@@ -284,6 +294,13 @@ if (!function_exists('mflow_factory_ensure')) {
         $limit = max(1, min(1000, $limit));
         $where = [];
         $params = [];
+        $projFilter = array_key_exists('project_id', $filters)
+            ? trim((string)$filters['project_id'])
+            : project_profile_active_id();
+        if ($projFilter !== '' && $projFilter !== '*') {
+            $where[] = 'project_id = ?';
+            $params[] = $projFilter;
+        }
         if (!empty($filters['stage']) && in_array((string)$filters['stage'], MFLOW_STAGES, true)) {
             $where[] = 'stage = ?';
             $params[] = (string)$filters['stage'];
@@ -536,10 +553,13 @@ if (!function_exists('mflow_factory_ensure')) {
         $gapWindowDays = max(3, min(60, (int)($opts['gap_days'] ?? 14)));
         $recentLimit = max(5, min(100, (int)($opts['recent_limit'] ?? 30)));
         $nowTs = isset($opts['now_ts']) ? (int)$opts['now_ts'] : time();
+        $projectId = project_profile_safe_id((string)($opts['project_id'] ?? '')) ?: project_profile_active_id();
+        $profile = project_profile_get($projectId) ?? project_profile_active();
+        $isLocalCms = (($profile['cms']['driver'] ?? 'openflow_local') === 'openflow_local');
 
-        $articles = mflow_read_articles();
+        $articles = $isLocalCms ? mflow_read_articles() : [];
         $categories = mflow_read_categories();
-        $tasks = mflow_task_list([], 500);
+        $tasks = mflow_task_list(['project_id' => $projectId], 500);
 
         $byStatus = ['published' => 0, 'draft' => 0, 'scheduled' => 0, 'other' => 0];
         $byCategory = [];
@@ -624,6 +644,9 @@ if (!function_exists('mflow_factory_ensure')) {
 
         return [
             'ok'               => true,
+            'project_id'       => $projectId,
+            'project_name'     => (string)($profile['name'] ?? $projectId),
+            'cms_driver'       => (string)($profile['cms']['driver'] ?? 'openflow_local'),
             'generated_at'     => gmdate('Y-m-d\TH:i:s\Z', $nowTs),
             'articles_summary' => [
                 'total'       => count($articles),
@@ -643,7 +666,7 @@ if (!function_exists('mflow_factory_ensure')) {
                 'by_day'      => $calendarDays,
                 'gap_days'    => $gapDays,
             ],
-            'distributions'    => mflow_distribution_matrix(),
+            'distributions'    => mflow_distribution_matrix('', $projectId),
             'decay_candidates' => array_slice($decayCandidates, 0, 30),
             'recent_articles'  => $recentArticles,
         ];
@@ -662,6 +685,7 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $taskId = trim((string)($in['task_id'] ?? ''));
         $articleId = trim((string)($in['article_id'] ?? ''));
+        $projectId = project_profile_safe_id((string)($in['project_id'] ?? '')) ?: project_profile_active_id();
         $channel = strtolower(trim((string)($in['channel'] ?? 'blog')));
         if (!isset(MFLOW_DIST_CHANNELS[$channel])) $channel = 'blog';
         $segment = trim((string)($in['audience_segment'] ?? 'all')) ?: 'all';
@@ -669,7 +693,7 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $id = trim((string)($in['id'] ?? ''));
         if ($id === '') {
-            $seed = ($taskId !== '' ? $taskId : ($articleId !== '' ? $articleId : (string)($in['headline'] ?? 'dist')))
+            $seed = $projectId . '|' . ($taskId !== '' ? $taskId : ($articleId !== '' ? $articleId : (string)($in['headline'] ?? 'dist')))
                 . '|' . $channel . '|' . $segment . '|' . $lang;
             $id = 'dist_' . substr(hash('sha256', $seed), 0, 12);
         }
@@ -709,11 +733,11 @@ if (!function_exists('mflow_factory_ensure')) {
 
         Database::execute(
             "INSERT OR REPLACE INTO mf_distributions
-             (id, task_id, article_id, channel, audience_segment, tone, lang, headline, adapted_copy, cta,
+             (id, project_id, task_id, article_id, channel, audience_segment, tone, lang, headline, adapted_copy, cta,
               utm_campaign, status, scheduled_date, published_url, metrics_json, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
-                $id, $taskId, $articleId, $channel, $segment, $tone, $lang, $headline, $copy, $cta,
+                $id, $projectId, $taskId, $articleId, $channel, $segment, $tone, $lang, $headline, $copy, $cta,
                 $utm, $status, $sched, $pubUrl,
                 json_encode($metrics, JSON_UNESCAPED_UNICODE),
                 $createdAt, $now,
@@ -742,6 +766,13 @@ if (!function_exists('mflow_factory_ensure')) {
         $limit = max(1, min(500, $limit));
         $where = [];
         $params = [];
+        $projFilter = array_key_exists('project_id', $filters)
+            ? trim((string)$filters['project_id'])
+            : project_profile_active_id();
+        if ($projFilter !== '' && $projFilter !== '*') {
+            $where[] = 'project_id = ?';
+            $params[] = $projFilter;
+        }
         foreach (['task_id', 'article_id', 'channel', 'audience_segment', 'status', 'scheduled_date'] as $col) {
             if (!empty($filters[$col])) {
                 $where[] = "{$col} = ?";
@@ -764,9 +795,12 @@ if (!function_exists('mflow_factory_ensure')) {
      *
      * @return array<string,mixed>
      */
-    function mflow_distribution_matrix(string $taskId = ''): array {
+    function mflow_distribution_matrix(string $taskId = '', ?string $projectId = null): array {
         mflow_factory_ensure();
-        $rows = mflow_distribution_list($taskId !== '' ? ['task_id' => $taskId] : [], 500);
+        $f = [];
+        if ($taskId !== '') $f['task_id'] = $taskId;
+        if ($projectId !== null) $f['project_id'] = $projectId;
+        $rows = mflow_distribution_list($f, 500);
         $byChannel = [];
         foreach (array_keys(MFLOW_DIST_CHANNELS) as $ch) {
             $byChannel[$ch] = ['planned' => 0, 'ready' => 0, 'scheduled' => 0, 'published' => 0, 'total' => 0];
@@ -807,8 +841,10 @@ if (!function_exists('mflow_factory_ensure')) {
             if (!empty($t['article_id'])) $linkedArtIds[$t['article_id']] = true;
         }
 
-        // 把尚未关联任务的近期草稿/定时/已发布文章适度投影到看板（每列最多 12 张，避免 4000+ 文章刷爆单列）
-        if (!empty($filters['tasks_only'])) return $cols;
+        // 仅当当前项目使用本地 OpenFlow CMS 时才投影本地文章，避免 nownexts 文章串入 Lovart / Moodio 看板
+        $projId = project_profile_safe_id((string)($filters['project_id'] ?? '')) ?: project_profile_active_id();
+        $projProf = project_profile_get($projId) ?? project_profile_active();
+        if (!empty($filters['tasks_only']) || (($projProf['cms']['driver'] ?? 'openflow_local') !== 'openflow_local')) return $cols;
         $catFilter = (string)($filters['category'] ?? '');
         $search = strtolower(trim((string)($filters['search'] ?? '')));
         $articles = mflow_read_articles();

@@ -16,6 +16,8 @@ require_once __DIR__ . '/../../lib/FamilyBridge.php';
 require_once __DIR__ . '/../../lib/EventBus.php';
 require_once __DIR__ . '/../../lib/CapabilityProvider.php';
 require_once __DIR__ . '/../../lib/MFlowFactory.php';
+require_once __DIR__ . '/../../lib/ProjectProfiles.php';
+require_once __DIR__ . '/../../lib/SanityBridge.php';
 
 $PID = 'mflow-geo';
 
@@ -528,12 +530,91 @@ PluginSystem::register_mcp_tool(
             'channel'          => ['type' => 'string'],
             'audience_segment' => ['type' => 'string'],
             'status'           => ['type' => 'string'],
+            'project_id'       => ['type' => 'string'],
         ],
     ],
     fn(array $args): array => [
-        'matrix'        => mflow_distribution_matrix((string)($args['task_id'] ?? '')),
+        'matrix'        => mflow_distribution_matrix((string)($args['task_id'] ?? ''), isset($args['project_id']) ? (string)$args['project_id'] : null),
         'distributions' => mflow_distribution_list($args, 100),
     ]
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'project_list_profiles',
+    '列出 OpenFlow 中全部独立隔离的项目档案（nownexts / lovart / moodio 等）及当前活动项目',
+    ['type' => 'object', 'properties' => []],
+    fn(): array => ['active_project_id' => project_profile_active_id(), 'profiles' => project_profile_list()]
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'project_read_docs',
+    '读取指定项目档案的隔离文档库（品牌语调、内容规范、SOP）供外部 Agent 按项目规范生产',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'project_id' => ['type' => 'string', 'description' => '项目 ID（如 lovart / moodio / nownexts），默认当前活动项目'],
+            'doc_slug'   => ['type' => 'string', 'description' => '可选：指定文档 slug；不传返回文档清单'],
+        ],
+    ],
+    function (array $args): array {
+        $pid = project_profile_active_id(isset($args['project_id']) ? (string)$args['project_id'] : null);
+        $slug = trim((string)($args['doc_slug'] ?? ''));
+        if ($slug !== '') {
+            return ['project_id' => $pid, 'doc' => project_doc_get($pid, $slug)];
+        }
+        return ['project_id' => $pid, 'docs' => project_doc_list($pid)];
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_sanity_list_drafts',
+    '读取指定项目档案（如 lovart）在 Sanity CMS 中的实时草稿与已发布文档清单',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'project_id'  => ['type' => 'string'],
+            'doc_type'    => ['type' => 'string'],
+            'drafts_only' => ['type' => 'boolean'],
+            'limit'       => ['type' => 'integer'],
+        ],
+    ],
+    function (array $args): array {
+        $prof = project_profile_active(isset($args['project_id']) ? (string)$args['project_id'] : null);
+        if (($prof['cms']['driver'] ?? '') !== 'sanity') {
+            return ['ok' => false, 'error' => 'project_not_using_sanity', 'project_id' => $prof['id']];
+        }
+        return sanity_list_documents((array)$prof['cms'], $args);
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_sanity_save_draft',
+    '外部 Agent 向指定 Sanity 项目（如 lovart）写入或更新 drafts.* 草稿（严守人工发布闸门，不可直接发布）',
+    [
+        'type'       => 'object',
+        'required'   => ['title'],
+        'properties' => [
+            'project_id' => ['type' => 'string'],
+            '_id'        => ['type' => 'string'],
+            '_type'      => ['type' => 'string'],
+            'title'      => ['type' => 'string'],
+            'slug'       => ['type' => 'string'],
+            'language'   => ['type' => 'string'],
+            'excerpt'    => ['type' => 'string'],
+        ],
+    ],
+    function (array $args): array {
+        $prof = project_profile_active(isset($args['project_id']) ? (string)$args['project_id'] : null);
+        if (($prof['cms']['driver'] ?? '') !== 'sanity') {
+            return ['ok' => false, 'error' => 'project_not_using_sanity', 'project_id' => $prof['id']];
+        }
+        unset($args['project_id']);
+        return sanity_create_or_replace_draft((array)$prof['cms'], $args);
+    }
 );
 
 // ── 后台全原生可视化内容工厂（Trello 拖拽看板 + 发布日历拖拽改排期 + 内容全景与衰减回炉 + 外部 Agent API/协同权限）──
@@ -619,12 +700,19 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $allowedRoles = is_array($cfg['collaborator_roles'] ?? null) ? $cfg['collaborator_roles'] : ['admin', 'marketing', 'editor'];
     $allRoles = function_exists('role_perms') ? array_keys(role_perms()) : ['admin', 'marketing', 'editor'];
     ?>
+    <?php $activeProj = project_profile_active(); ?>
     <div class="of-flow-head">
       <div>
-        <h1>风媒 MFlow · 内容生产与个性化多渠道分发</h1>
-        <p class="sub">不止 SEO/GEO——核心面向「一稿多渠道 × UserLoop 受众分群」个性化改写与错峰分发；对外开放外部强 Agent 的 REST API / MCP，后台提供 Trello 看板与发布日历拖拽协作。</p>
+        <h1>风媒 MFlow · 内容生产与个性化多渠道分发 <span class="of-pill of-pill-accent">📁 <?=htmlspecialchars((string)$activeProj['name'])?></span></h1>
+        <p class="sub">当前已隔离至项目档案 <strong><?=htmlspecialchars((string)$activeProj['name'])?></strong>（CMS: <code><?=htmlspecialchars((string)($activeProj['cms']['driver'] ?? 'openflow_local'))?></code>）；切换顶栏项目即可无缝切换 Lovart Global / Moodio / nownexts.com 内容队列。</p>
       </div>
-      <a class="btn btn-ghost btn-sm" href="/content-hub">← 返回内容中心</a>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <?php if (($activeProj['cms']['driver'] ?? '') === 'sanity'): ?>
+          <a class="btn btn-primary btn-sm" href="/project-profiles?tab=sanity">Sanity 草稿发布台 →</a>
+        <?php endif; ?>
+        <a class="btn btn-ghost btn-sm" href="/project-profiles">切换项目档案</a>
+        <a class="btn btn-ghost btn-sm" href="/content-hub">← 返回内容中心</a>
+      </div>
     </div>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 

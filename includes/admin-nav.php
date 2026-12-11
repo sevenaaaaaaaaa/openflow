@@ -61,6 +61,9 @@ function admin_nav_pinned(): array {
     $I = admin_nav_icons();
     $all = [
         [
+            'id' => 'project-profiles', 'label' => '项目档案', 'tag' => '项目', 'icon' => $I['home'], 'href' => '/project-profiles',
+        ],
+        [
             'id' => 'today', 'label' => '今日主线', 'tag' => '主线', 'icon' => $I['home'], 'href' => '/today',
         ],
         [
