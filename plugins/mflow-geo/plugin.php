@@ -619,48 +619,31 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $allowedRoles = is_array($cfg['collaborator_roles'] ?? null) ? $cfg['collaborator_roles'] : ['admin', 'marketing', 'editor'];
     $allRoles = function_exists('role_perms') ? array_keys(role_perms()) : ['admin', 'marketing', 'editor'];
     ?>
-    <style>
-      .mf-board{display:grid;grid-template-columns:repeat(6,minmax(235px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px;align-items:start}
-      .mf-col{background:var(--surface-2,var(--surface));border:1px solid var(--border);border-radius:12px;padding:10px;min-height:360px;transition:border-color .15s,background .15s}
-      .mf-col.mf-drop-over{border-color:var(--accent,#2563eb);background:color-mix(in oklab,var(--accent,#2563eb) 6%,var(--surface))}
-      .mf-col-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px;padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:10px}
-      .mf-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;cursor:grab;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-      .mf-card:active{cursor:grabbing;opacity:.75}
-      .mf-card-title{font-weight:600;font-size:13px;line-height:1.4;margin-bottom:6px}
-      .mf-card-meta{display:flex;gap:6px;flex-wrap:wrap;font-size:11px;margin-bottom:6px}
-      .mf-badge{padding:2px 6px;border-radius:999px;background:var(--surface-2,#f1f5f9);border:1px solid var(--border)}
-      .mf-badge-danger{background:#fee2e2;color:#b91c1c;border-color:#fca5a5}
-      .mf-badge-agent{background:#e0f2fe;color:#0369a1;border-color:#7dd3fc}
-      .mf-inline{display:flex;gap:6px;margin-top:6px}
-      .mf-inline select,.mf-inline input{font-size:11.5px;padding:3px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--fg);max-width:100%}
-      .mf-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:6px;overflow-x:auto}
-      .mf-cal-cell{background:var(--surface);border:1px solid var(--border);border-radius:10px;min-height:110px;padding:6px;transition:border-color .15s}
-      .mf-cal-cell.mf-cal-empty{background:color-mix(in oklab,var(--warn,#f59e0b) 5%,var(--surface))}
-      .mf-cal-cell.mf-drop-over{border-color:var(--accent,#2563eb);box-shadow:0 0 0 2px color-mix(in oklab,var(--accent,#2563eb) 25%,transparent)}
-      .mf-cal-item{background:var(--surface-2,#f8fafc);border:1px solid var(--border);border-radius:6px;padding:4px 6px;margin-top:4px;font-size:11.5px;cursor:grab}
-      .mf-toast{position:fixed;right:20px;bottom:20px;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:9999;display:none;box-shadow:0 8px 24px rgba(0,0,0,.2)}
-    </style>
-
-    <h1>风媒 MFlow · 内容生产与个性化多渠道分发</h1>
-    <p class="sub">不止 SEO/GEO——核心面向「一稿多渠道 × UserLoop 受众分群」个性化改写与错峰分发；对外开放外部强 Agent 的 REST API / MCP，后台提供 Trello 看板与发布日历拖拽协作。</p>
+    <div class="of-flow-head">
+      <div>
+        <h1>风媒 MFlow · 内容生产与个性化多渠道分发</h1>
+        <p class="sub">不止 SEO/GEO——核心面向「一稿多渠道 × UserLoop 受众分群」个性化改写与错峰分发；对外开放外部强 Agent 的 REST API / MCP，后台提供 Trello 看板与发布日历拖拽协作。</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/content-hub">← 返回内容中心</a>
+    </div>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
-    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px">
-      <div class="card"><div class="muted">文章总量</div><div style="font-size:22px;font-weight:700"><?=number_format($snapshot['articles_summary']['total'])?></div></div>
-      <div class="card"><div class="muted">已发布 / 草稿</div><div style="font-size:22px;font-weight:700"><?=$snapshot['articles_summary']['by_status']['published']?> / <?=$snapshot['articles_summary']['by_status']['draft']?></div></div>
-      <div class="card"><div class="muted">看板任务</div><div style="font-size:22px;font-weight:700"><?=$snapshot['pipeline']['total']?></div></div>
-      <div class="card"><div class="muted">个性化分发变体</div><div style="font-size:22px;font-weight:700"><?=$snapshot['distributions']['total']?></div></div>
-      <div class="card"><div class="muted">14 天排期空档</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['calendar']['gap_days'])?> 天</div></div>
-      <div class="card"><div class="muted">衰减回炉候选</div><div style="font-size:22px;font-weight:700"><?=count($snapshot['decay_candidates'])?></div></div>
+    <div class="of-flow-kpis">
+      <div class="of-flow-kpi"><div class="k-l">文章总量</div><div class="k-v"><?=number_format($snapshot['articles_summary']['total'])?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">已发布 / 草稿</div><div class="k-v"><?=$snapshot['articles_summary']['by_status']['published']?> <span class="k-s">/ <?=$snapshot['articles_summary']['by_status']['draft']?></span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">看板任务</div><div class="k-v"><?=$snapshot['pipeline']['total']?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">个性化分发变体</div><div class="k-v"><?=$snapshot['distributions']['total']?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">14 天排期空档</div><div class="k-v"><?=count($snapshot['calendar']['gap_days'])?> <span class="k-s">天</span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">衰减回炉候选</div><div class="k-v"><?=count($snapshot['decay_candidates'])?></div></div>
     </div>
 
-    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
-      <a class="btn <?=$tab === 'board' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=board">Trello 生产看板</a>
-      <a class="btn <?=$tab === 'distributions' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=distributions">个性化分发矩阵 (<?=$snapshot['distributions']['total']?>)</a>
-      <a class="btn <?=$tab === 'calendar' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=calendar">发布排期日历（拖拽）</a>
-      <a class="btn <?=$tab === 'snapshot' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=snapshot">内容全景与衰减回炉</a>
-      <a class="btn <?=$tab === 'agent-api' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=agent-api">外部 Agent API / MCP 与权限</a>
-    </div>
+    <nav class="of-flow-tabs">
+      <a class="of-flow-tab <?=$tab === 'board' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=board">Trello 生产看板</a>
+      <a class="of-flow-tab <?=$tab === 'distributions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=distributions">个性化分发矩阵 (<?=$snapshot['distributions']['total']?>)</a>
+      <a class="of-flow-tab <?=$tab === 'calendar' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=calendar">发布排期日历（拖拽）</a>
+      <a class="of-flow-tab <?=$tab === 'snapshot' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=snapshot">内容全景与衰减回炉</a>
+      <a class="of-flow-tab <?=$tab === 'agent-api' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=agent-api">外部 Agent API / MCP 与权限</a>
+    </nav>
 
     <?php if ($tab === 'board'): ?>
       <?php if ($canEdit): ?>
@@ -820,7 +803,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
           </div>
         </div>
         <?php endif; ?>
-        <div class="mf-cal-grid" data-can-edit="<?=$canEdit ? '1' : '0'?>">
+        <div class="mf-cal-wrap"><div class="mf-cal-grid" data-can-edit="<?=$canEdit ? '1' : '0'?>">
           <?php foreach (['周日','周一','周二','周三','周四','周五','周六'] as $wd): ?>
             <div style="font-weight:700;font-size:12px;text-align:center;padding:4px"><?=$wd?></div>
           <?php endforeach; ?>
@@ -839,7 +822,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
               <?php endforeach; ?>
             </div>
           <?php endforeach; ?>
-        </div>
+        </div></div>
       </div>
     <?php elseif ($tab === 'snapshot'): ?>
       <div class="card mb-4">

@@ -125,6 +125,18 @@ admin_header('课程管理');
       </div>
     </div>
     <p class="sub">管理课程、课时、章节与专栏打包 · <?=count($courses)?> 门课程</p>
+    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('learnflow-academy')): ?>
+    <div class="of-flow-banner">
+      <span class="of-flow-banner-tag">LearnFlow 林下学院</span>
+      <span class="of-flow-banner-title">学籍自动开课 · 训练营双点评 · 防盗签名与每日体检</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/learnflow-academy?tab=enrollments">学籍与 CSV 导出</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=camps">训练营与双点评</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=health">每日体检与风险学员</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=media">防盗水印签名</a>
+      </div>
+    </div>
+    <?php endif; ?>
 
     <?php
     // 筛选

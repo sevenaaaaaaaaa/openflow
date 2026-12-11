@@ -1074,7 +1074,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20260925a');   // 20260925a: 看板娘 v3（2D/3D 形态切换 + VRM 渲染器）
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261211a');   // 20261211a: Flow 五件全原生统一视觉体系与窄屏响应式精修
 
 function admin_header(string $title): void {
 security_headers();

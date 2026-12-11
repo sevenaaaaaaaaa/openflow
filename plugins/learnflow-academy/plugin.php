@@ -337,24 +337,29 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $skuLines = [];
     foreach ((array)($cfg['sku_course_map'] ?? []) as $k => $v) $skuLines[] = $k . '=' . $v;
     ?>
-    <h1>林下学院 LearnFlow · 原生课程与训练营</h1>
-    <p class="sub">学籍唯一真源收编至 OpenFlow SQLite：PayFlow 成交自动开课/退款撤权、训练营打卡双点评、测验自动出防伪证书、防盗水印签名与每日自我体检。</p>
+    <div class="of-flow-head">
+      <div>
+        <h1>林下学院 LearnFlow · 原生课程与训练营</h1>
+        <p class="sub">学籍唯一真源收编至 OpenFlow SQLite：PayFlow 成交自动开课/退款撤权、训练营打卡双点评、测验自动出防伪证书、防盗水印签名与每日自我体检。</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/manage-courses">← 返回课程管理</a>
+    </div>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
-    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px">
-      <div class="card"><div class="muted">在读学籍</div><div style="font-size:22px;font-weight:700"><?=$health['total_active']?></div></div>
-      <div class="card"><div class="muted">已结业 / 完课率</div><div style="font-size:22px;font-weight:700"><?=$health['completed']?> <span style="font-size:13px">· <?=$health['completion_rate']?>%</span></div></div>
-      <div class="card"><div class="muted">训练营班期</div><div style="font-size:22px;font-weight:700"><?=count($camps)?></div></div>
-      <div class="card"><div class="muted">风险停滞学员</div><div style="font-size:22px;font-weight:700"><?=count($health['risk_students'])?></div></div>
+    <div class="of-flow-kpis">
+      <div class="of-flow-kpi"><div class="k-l">在读学籍</div><div class="k-v"><?=$health['total_active']?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">已结业 / 完课率</div><div class="k-v"><?=$health['completed']?> <span class="k-s">· <?=$health['completion_rate']?>%</span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">训练营班期</div><div class="k-v"><?=count($camps)?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">风险停滞学员</div><div class="k-v"><?=count($health['risk_students'])?></div></div>
     </div>
 
-    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
-      <a class="btn <?=$tab === 'enrollments' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=enrollments">学籍与导出 (<?=count($enrollments)?>)</a>
-      <a class="btn <?=$tab === 'camps' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=camps">训练营与双点评 (<?=count($camps)?>)</a>
-      <a class="btn <?=$tab === 'health' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=health">每日体检与风险学员 (<?=count($health['risk_students'])?>)</a>
-      <a class="btn <?=$tab === 'media' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=media">防盗水印签名</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 映射与配置</a>
-    </div>
+    <nav class="of-flow-tabs">
+      <a class="of-flow-tab <?=$tab === 'enrollments' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=enrollments">学籍与导出 (<?=count($enrollments)?>)</a>
+      <a class="of-flow-tab <?=$tab === 'camps' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=camps">训练营与双点评 (<?=count($camps)?>)</a>
+      <a class="of-flow-tab <?=$tab === 'health' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=health">每日体检与风险学员 (<?=count($health['risk_students'])?>)</a>
+      <a class="of-flow-tab <?=$tab === 'media' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=media">防盗水印签名</a>
+      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 映射与配置</a>
+    </nav>
 
     <?php if ($tab === 'camps'): ?>
       <div class="card mb-4">

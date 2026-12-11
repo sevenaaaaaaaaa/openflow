@@ -413,25 +413,30 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $mapLines = [];
     foreach ((array)($cfg['sku_level_map'] ?? []) as $k => $v) $mapLines[] = $k . '=' . $v;
     ?>
-    <h1>芭乐 Pay PayFlow · 原生收款与商业收口中心</h1>
-    <p class="sub">四通道收款 · 1/3/5 天订阅续费重试与宽限期降级 · 优惠券/兑换券 · 佣金冻结/解冻提现与 <a href="/partner" target="_blank"><code>/partner</code> 业绩页</a> · 虚拟货自动发货。</p>
+    <div class="of-flow-head">
+      <div>
+        <h1>芭乐 Pay PayFlow · 原生收款与商业收口中心</h1>
+        <p class="sub">四通道收款 · 1/3/5 天订阅续费重试与宽限期降级 · 优惠券/兑换券 · 佣金冻结/解冻提现与 <a href="/partner" target="_blank"><code>/partner</code> 业绩页</a> · 虚拟货自动发货。</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/commerce">← 返回商业中心</a>
+    </div>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
-    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px">
-      <div class="card"><div class="muted">成交订单 / 总额</div><div style="font-size:20px;font-weight:700"><?=$rev['paid_orders']?> · ¥<?=number_format($rev['gross_revenue'], 2)?></div></div>
-      <div class="card"><div class="muted">有效付费权益</div><div style="font-size:20px;font-weight:700"><?=$rev['active_entitlements']?></div></div>
-      <div class="card"><div class="muted">待审提现</div><div style="font-size:20px;font-weight:700"><?=$rev['pending_withdrawals']?> · ¥<?=number_format($rev['pending_wd_amount'], 2)?></div></div>
-      <div class="card"><div class="muted">退款笔数</div><div style="font-size:20px;font-weight:700"><?=$rev['refunded_orders']?></div></div>
+    <div class="of-flow-kpis">
+      <div class="of-flow-kpi"><div class="k-l">成交订单 / 总额</div><div class="k-v"><?=$rev['paid_orders']?> <span class="k-s">· ¥<?=number_format($rev['gross_revenue'], 2)?></span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">有效付费权益</div><div class="k-v"><?=$rev['active_entitlements']?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">待审提现</div><div class="k-v"><?=$rev['pending_withdrawals']?> <span class="k-s">· ¥<?=number_format($rev['pending_wd_amount'], 2)?></span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">退款笔数</div><div class="k-v"><?=$rev['refunded_orders']?></div></div>
     </div>
 
-    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
-      <a class="btn <?=$tab === 'orders' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=orders">四通道订单与确认</a>
-      <a class="btn <?=$tab === 'subscriptions' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=subscriptions">订阅与 1/3/5 天重试</a>
-      <a class="btn <?=$tab === 'coupons' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=coupons">优惠券与兑换券</a>
-      <a class="btn <?=$tab === 'commissions' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=commissions">分销佣金与提现 (<?=$rev['pending_withdrawals']?>)</a>
-      <a class="btn <?=$tab === 'deliveries' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=deliveries">虚拟货自动发货</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">通道与 SKU 配置</a>
-    </div>
+    <nav class="of-flow-tabs">
+      <a class="of-flow-tab <?=$tab === 'orders' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=orders">四通道订单与确认</a>
+      <a class="of-flow-tab <?=$tab === 'subscriptions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=subscriptions">订阅与 1/3/5 天重试</a>
+      <a class="of-flow-tab <?=$tab === 'coupons' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=coupons">优惠券与兑换券</a>
+      <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=commissions">分销佣金与提现 (<?=$rev['pending_withdrawals']?>)</a>
+      <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=deliveries">虚拟货自动发货</a>
+      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">通道与 SKU 配置</a>
+    </nav>
 
     <?php if ($tab === 'orders'): ?>
       <div class="card mb-4">

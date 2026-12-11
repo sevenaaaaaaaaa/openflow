@@ -18,7 +18,7 @@ admin_header(($meta['name'] ?? $pluginId ?: '插件') . ' · 能力模块');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar($sidebarKey); ?>
-  <div class="main">
+  <div class="main of-plugin-main">
     <?php if (!$meta): ?>
     <div class="card"><h2>模块不存在</h2><p class="hint">该插件未安装。 <a href="/manage-plugins">返回能力与插件中心 →</a></p></div>
     <?php elseif (empty($meta['enabled'])): ?>

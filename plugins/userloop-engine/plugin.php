@@ -574,29 +574,34 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $rawRows = $tab === 'archive' ? raw_event_archive_list([], 50) : [];
     $templates = ul_loop_builtin_templates();
     ?>
-    <h1>触级 UserLoop · AI 旅程与 CDP 引擎（全原生真源）</h1>
-    <p class="sub">8 阶段旅程断点、Loop 验证态机（5 模板）、可解释 Churn/LTV/STO、AI 风险分级护栏、A/B 双比例 z 检验与原报文归档均已在 OpenFlow SQLite 原生就绪。</p>
+    <div class="of-flow-head">
+      <div>
+        <h1>触级 UserLoop · AI 旅程与 CDP 引擎</h1>
+        <p class="sub">8 阶段旅程断点、Loop 验证态机（5 模板）、可解释 Churn/LTV/STO、AI 风险分级护栏、A/B 双比例 z 检验与原报文归档均在 OpenFlow SQLite 原生运行。</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/cdp">← 返回 CDP 数据中台</a>
+    </div>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
-    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px">
-      <div class="card"><div class="muted">主身份档案</div><div style="font-size:22px;font-weight:700"><?=number_format($idStats['canonical_profiles'])?></div></div>
-      <div class="card"><div class="muted">身份图谱映射</div><div style="font-size:22px;font-weight:700"><?=number_format($idStats['known_identities'])?></div></div>
-      <div class="card"><div class="muted">原报文归档</div><div style="font-size:22px;font-weight:700"><?=number_format($rawStats['total'])?></div></div>
-      <div class="card"><div class="muted">Loop 实例 / 有效率</div><div style="font-size:22px;font-weight:700"><?=$loopStats['total']?> <span style="font-size:13px;font-weight:500">· <?=$loopStats['verified_rate']?>%</span></div></div>
-      <div class="card"><div class="muted">中风险待审批</div><div style="font-size:22px;font-weight:700"><?=count($pendingDecisions)?></div></div>
-      <div class="card"><div class="muted">A/B 实验</div><div style="font-size:22px;font-weight:700"><?=count($abList)?></div></div>
+    <div class="of-flow-kpis">
+      <div class="of-flow-kpi"><div class="k-l">主身份档案</div><div class="k-v"><?=number_format($idStats['canonical_profiles'])?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">实名客户</div><div class="k-v"><?=number_format((int)($idStats['identified_users'] ?? 0))?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">身份图谱映射</div><div class="k-v"><?=number_format($idStats['known_identities'])?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">原报文归档</div><div class="k-v"><?=number_format($rawStats['total'])?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">Loop 实例 / 有效率</div><div class="k-v"><?=$loopStats['total']?> <span class="k-s">· <?=$loopStats['verified_rate']?>%</span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">中风险待批 / A/B</div><div class="k-v"><?=count($pendingDecisions)?> <span class="k-s">/ <?=count($abList)?></span></div></div>
     </div>
 
-    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
-      <a class="btn <?=$tab === 'identities' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=identities">实名台账 (<?=number_format($idStats['canonical_profiles'])?>)</a>
-      <a class="btn <?=$tab === 'journey' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=journey">8 阶段旅程与断点</a>
-      <a class="btn <?=$tab === 'loops' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=loops">Loop 验证态机 (<?=$loopStats['total']?>)</a>
-      <a class="btn <?=$tab === 'scoring' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=scoring">Churn / LTV / STO</a>
-      <a class="btn <?=$tab === 'approvals' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=approvals">AI 风险审批 (<?=count($pendingDecisions)?>)</a>
-      <a class="btn <?=$tab === 'ab' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=ab">A/B z 检验</a>
-      <a class="btn <?=$tab === 'archive' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=archive">原报文归档 (<?=number_format($rawStats['total'])?>)</a>
-      <a class="btn <?=$tab === 'config' ? 'btn-primary' : 'btn-ghost'?>" href="/plugin-admin/<?=$PID?>?tab=config">桥接配置</a>
-    </div>
+    <nav class="of-flow-tabs">
+      <a class="of-flow-tab <?=$tab === 'identities' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=identities">实名台账 (<?=number_format((int)($idStats['identified_users'] ?? 0))?>)</a>
+      <a class="of-flow-tab <?=$tab === 'journey' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=journey">8 阶段旅程与断点</a>
+      <a class="of-flow-tab <?=$tab === 'loops' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=loops">Loop 验证态机 (<?=$loopStats['total']?>)</a>
+      <a class="of-flow-tab <?=$tab === 'scoring' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=scoring">Churn / LTV / STO</a>
+      <a class="of-flow-tab <?=$tab === 'approvals' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=approvals">AI 风险审批 (<?=count($pendingDecisions)?>)</a>
+      <a class="of-flow-tab <?=$tab === 'ab' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=ab">A/B z 检验</a>
+      <a class="of-flow-tab <?=$tab === 'archive' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=archive">原报文归档 (<?=number_format($rawStats['total'])?>)</a>
+      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">桥接配置</a>
+    </nav>
 
     <?php if ($tab === 'journey' && is_array($journey)): ?>
       <div class="card mb-4">

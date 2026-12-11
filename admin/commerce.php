@@ -106,6 +106,20 @@ admin_header('商业中心');
       </div>
     </div>
     <p class="sub">数字商品 · 购买交付 · 作者分成 · API 套餐 — 生态变现中枢</p>
+    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce')): ?>
+    <div class="of-flow-banner">
+      <span class="of-flow-banner-tag">PayFlow 芭乐 Pay</span>
+      <span class="of-flow-banner-title">四通道收款 · 1/3/5 天续费重试 · 分销提现与虚拟货发货</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/payflow-commerce?tab=orders">四通道订单</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=subscriptions">订阅重试</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=coupons">优惠券/兑换券</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=commissions">佣金与提现</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=deliveries">虚拟货发货</a>
+        <a class="btn btn-ghost btn-sm" href="/partner" target="_blank">/partner 业绩页 ↗</a>
+      </div>
+    </div>
+    <?php endif; ?>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 

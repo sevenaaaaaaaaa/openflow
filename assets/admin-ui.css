@@ -366,3 +366,91 @@ body[data-sb="closed"] .of-selbar{left:14px}
 .empty-next .empty-t{font-size:14px;font-weight:700}
 .empty-next .empty-h{margin:0;font-size:12.5px;color:var(--muted);line-height:1.7;max-width:52ch}
 .empty-next .btn{margin-top:4px}
+
+/* ── Flow 家族五件全原生统一视觉体系（OKLCH 深浅色自适应 + 窄屏响应式） ── */
+.of-flow-banner{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 15px;margin:0 0 16px;
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid color-mix(in oklch,var(--accent) 32%,var(--border));border-radius:var(--r-sm);font-size:var(--fs-md)}
+.of-flow-banner-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;
+  font-size:var(--fs-xs);font-weight:700;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.of-flow-banner-title{font-weight:700;color:var(--fg);margin-right:4px}
+.of-flow-banner-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.of-flow-banner-links .btn{font-size:var(--fs-sm);padding:5px 10px}
+@media (max-width:840px){.of-flow-banner-links{margin-left:0;width:100%}}
+
+.of-flow-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.of-flow-head h1{font-size:var(--fs-3xl);font-family:var(--font-display);font-weight:700;line-height:1.2;margin:0}
+.of-flow-head .sub{margin:5px 0 0;font-size:var(--fs-md);color:var(--muted);max-width:68ch}
+
+.of-flow-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.of-flow-kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:13px 15px;
+  backdrop-filter:blur(10px);transition:border-color .15s}
+.of-flow-kpi:hover{border-color:var(--border-strong)}
+.of-flow-kpi .k-l{font-size:var(--fs-sm);color:var(--muted);font-weight:500}
+.of-flow-kpi .k-v{font-size:clamp(19px,2vw,24px);font-weight:750;font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;color:var(--fg);margin-top:4px;line-height:1.2}
+.of-flow-kpi .k-s{font-size:var(--fs-xs);color:var(--faint);font-weight:500}
+
+.of-flow-tabs{display:flex;align-items:center;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--border);
+  overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.of-flow-tabs::-webkit-scrollbar{display:none}
+.of-flow-tab{padding:9px 14px;font-size:var(--fs-md);font-weight:600;color:var(--muted);text-decoration:none;
+  border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:8px 8px 0 0;transition:.15s}
+.of-flow-tab:hover{color:var(--fg);background:var(--hover)}
+.of-flow-tab.on{color:var(--accent);border-bottom-color:var(--accent);background:color-mix(in oklch,var(--accent-soft) 55%,transparent)}
+
+.of-flow-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.of-flow-table-wrap table,.of-plugin-main .card table{min-width:560px}
+.of-plugin-main .card{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+.of-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:var(--fs-xs);
+  font-weight:600;background:var(--hover);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
+.of-pill-accent{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in oklch,var(--accent) 32%,transparent)}
+.of-pill-ok{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in oklch,var(--ok) 32%,transparent)}
+.of-pill-warn{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in oklch,var(--warn) 32%,transparent)}
+.of-pill-danger{background:var(--danger-soft);color:var(--danger);border-color:color-mix(in oklch,var(--danger) 32%,transparent)}
+
+/* MFlow Trello 6 列看板 + 发布排期日历（深浅色统一 + 移动端横向滑屏） */
+.mf-board{display:grid;grid-template-columns:repeat(6,minmax(235px,1fr));gap:12px;overflow-x:auto;
+  padding:2px 2px 10px;align-items:start;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.mf-col{background:var(--bg-soft);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px;
+  min-height:360px;scroll-snap-align:start;transition:border-color .15s,background .15s}
+.mf-col.mf-drop-over{border-color:var(--accent);background:color-mix(in oklch,var(--accent-soft) 70%,var(--bg-soft))}
+.mf-col-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:var(--fs-md);
+  padding:4px 4px 10px;border-bottom:1px solid var(--border);margin-bottom:10px;color:var(--fg)}
+.mf-card{background:var(--surface-strong);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;
+  cursor:grab;box-shadow:var(--shadow-sm);transition:border-color .15s,transform .12s}
+.mf-card:hover{border-color:var(--border-strong)}
+.mf-card:active{cursor:grabbing;opacity:.78;transform:scale(.99)}
+.mf-card-title{font-weight:650;font-size:var(--fs-md);line-height:1.45;margin-bottom:6px;color:var(--fg);overflow-wrap:anywhere}
+.mf-card-meta{display:flex;gap:5px;flex-wrap:wrap;font-size:var(--fs-xs);margin-bottom:6px}
+.mf-badge{padding:2px 7px;border-radius:99px;background:var(--hover);color:var(--muted);border:1px solid var(--border)}
+.mf-badge-danger{background:var(--danger-soft);color:var(--danger);border-color:color-mix(in oklch,var(--danger) 35%,transparent)}
+.mf-badge-agent{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in oklch,var(--accent) 35%,transparent)}
+.mf-inline{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.mf-inline select,.mf-inline input{font-size:var(--fs-sm);padding:4px 7px;border:1px solid var(--border);border-radius:7px;
+  background:var(--bg);color:var(--fg);max-width:100%;min-width:0;flex:1 1 92px}
+.mf-cal-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mf-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(125px,1fr));gap:6px;min-width:840px}
+.mf-cal-cell{background:var(--surface);border:1px solid var(--border);border-radius:10px;min-height:108px;padding:7px;transition:border-color .15s}
+.mf-cal-cell.mf-cal-empty{background:color-mix(in oklch,var(--warn-soft) 55%,var(--surface))}
+.mf-cal-cell.mf-drop-over{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.mf-cal-item{background:var(--surface-strong);border:1px solid var(--border);border-radius:7px;padding:5px 7px;margin-top:5px;
+  font-size:var(--fs-sm);cursor:grab;color:var(--fg)}
+.mf-toast{position:fixed;right:20px;bottom:20px;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;
+  font-size:var(--fs-md);font-weight:600;z-index:9999;display:none;box-shadow:var(--shadow)}
+
+/* WebsFlow 三栏落地页工场响应式（桌面3栏 → 平板2栏 → 移动1栏） */
+.wf-studio-grid{display:grid;grid-template-columns:260px minmax(0,1fr) 290px;gap:14px;align-items:start}
+.wf-block-item{padding:11px;border:1px solid var(--border);border-radius:var(--r-sm);margin-bottom:8px;background:var(--surface-strong)}
+.wf-block-edit{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px}
+@media (max-width:1200px){
+  .wf-studio-grid{grid-template-columns:minmax(0,1fr) 280px}
+  .wf-studio-grid > :first-child{grid-column:1 / -1}
+}
+@media (max-width:768px){
+  .of-flow-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mf-board{grid-template-columns:repeat(6,84vw)}
+  .wf-studio-grid{grid-template-columns:1fr}
+  .wf-block-edit{grid-template-columns:1fr}
+}

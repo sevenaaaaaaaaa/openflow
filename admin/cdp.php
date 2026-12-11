@@ -149,15 +149,18 @@ admin_header('CDP 客户数据中台');
     </div>
     <p class="sub">行为追踪 · 用户画像 · 留存分析 · RFM分层 · 路径分析 · 营收分析</p>
     <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('userloop-engine')): ?>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;margin-bottom:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:13px">
-      <strong>触级 UserLoop 原生引擎已融合：</strong>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=identities">实名台账</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=journey">8 阶段旅程断点</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=loops">Loop 验证态机</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=scoring">Churn/LTV/STO</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=approvals">AI 风险审批</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=ab">A/B z 检验</a>
-      <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=archive">原报文归档</a>
+    <div class="of-flow-banner">
+      <span class="of-flow-banner-tag">UserLoop 原生引擎</span>
+      <span class="of-flow-banner-title">触级 AI 旅程与原报文底座已融合</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/userloop-engine?tab=identities">实名台账</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=journey">8 阶段断点</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=loops">Loop 态机</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=scoring">Churn/LTV</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=approvals">AI 审批</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=ab">A/B z 检验</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=archive">原报文归档</a>
+      </div>
     </div>
     <?php endif; ?>
 

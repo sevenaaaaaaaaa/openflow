@@ -37,6 +37,19 @@ admin_header('内容中心');
   <div class="main">
     <h1>内容中心</h1>
     <p class="sub">文章、页面、下载资料与播客视频，统一在这里管理</p>
+    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('mflow-geo')): ?>
+    <div class="of-flow-banner">
+      <span class="of-flow-banner-tag">MFlow 风媒</span>
+      <span class="of-flow-banner-title">内容生产与个性化多渠道分发工作台</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/mflow-geo?tab=board">Trello 拖拽看板</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=distributions">个性化分发矩阵</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=calendar">发布排期日历</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=snapshot">衰减回炉</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=agent-api">外部 Agent API</a>
+      </div>
+    </div>
+    <?php endif; ?>
 
     <div class="hub-tabs" id="hubTabs">
       <?php foreach ($allowed as $k => $t): ?>

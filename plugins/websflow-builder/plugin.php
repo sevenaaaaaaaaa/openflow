@@ -383,14 +383,19 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $activeSnaps = $activePage ? wf_list_snapshots((string)$activePage['id'], 10) : [];
     $abList = $sub === 'ab' ? ul_ab_list_experiments() : [];
     ?>
-    <h1>魔块 WebsFlow · 原生落地页工场</h1>
-    <p class="sub">13 套场景模板 · 44 个成品区块 · 区块级人群定向（直读 UserLoop 画像）· 版本快照一键回滚 · 单文件 HTML 导出与交付包质检。</p>
-    <nav class="of-ctabs">
-      <a class="of-ctab <?=$sub === 'studio' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=studio">三栏工场</a>
-      <a class="of-ctab <?=$sub === 'templates' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=templates">13 套模板库</a>
-      <a class="of-ctab <?=$sub === 'synced' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=synced">页面与转化 (<?=count($pages)?>)</a>
-      <a class="of-ctab <?=$sub === 'ab' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=ab">A/B z 检验</a>
-      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=config">密钥与配置</a>
+    <div class="of-flow-head">
+      <div>
+        <h1>魔块 WebsFlow · 原生落地页工场</h1>
+        <p class="sub">13 套场景模板 · 44 个成品区块 · 区块级人群定向（直读 UserLoop 画像）· 版本快照一键回滚 · 单文件 HTML 导出与交付包质检。</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/landing-pages">← 返回落地页管理</a>
+    </div>
+    <nav class="of-flow-tabs">
+      <a class="of-flow-tab <?=$sub === 'studio' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=studio">三栏工场</a>
+      <a class="of-flow-tab <?=$sub === 'templates' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=templates">13 套模板库</a>
+      <a class="of-flow-tab <?=$sub === 'synced' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=synced">页面与转化 (<?=count($pages)?>)</a>
+      <a class="of-flow-tab <?=$sub === 'ab' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=ab">A/B z 检验</a>
+      <a class="of-flow-tab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin-admin/websflow-builder?sub=config">密钥与配置</a>
     </nav>
     <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
 
@@ -398,7 +403,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <?php if (!$activePage): ?>
         <div class="card"><?=empty_state('还没有落地页工程', '先从「13 套模板库」一键实例化一个落地页，即可在三栏工场中编排 44 个成品区块、配置人群定向并导出单文件 HTML。', '浏览 13 套场景模板', '/plugin-admin/websflow-builder?sub=templates')?></div>
       <?php else: ?>
-        <div style="display:grid;grid-template-columns:260px 1fr 290px;gap:14px;align-items:start">
+        <div class="wf-studio-grid">
           <div class="card">
             <h3>44 成品区块插入</h3>
             <form method="post">
@@ -435,7 +440,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
               </div>
             </div>
             <?php $blkTotal = count((array)$activePage['blocks']); foreach ((array)$activePage['blocks'] as $idx => $blk): $bp = is_array($blk['props'] ?? null) ? $blk['props'] : []; ?>
-              <div style="padding:10px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px">
+              <div class="wf-block-item">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
                   <span><strong>#<?=$idx + 1?> <?=htmlspecialchars((string)($blk['label'] ?? $blk['type'] ?? ''))?></strong> <code style="font-size:11px"><?=htmlspecialchars((string)($blk['type'] ?? ''))?></code></span>
                   <span style="display:flex;gap:4px">
@@ -444,7 +449,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
                     <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="delete_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><button class="btn btn-ghost btn-sm" title="删除">✕</button></form>
                   </span>
                 </div>
-                <form method="post" style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:8px">
+                <form method="post" class="wf-block-edit">
                   <?=csrf_field()?>
                   <input type="hidden" name="wf_action" value="edit_block">
                   <input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>">

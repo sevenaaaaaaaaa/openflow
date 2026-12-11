@@ -34,19 +34,24 @@ $refLink = $partnerCode !== '' ? ('https://' . $host . '/?ref=' . urlencode($par
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>推广伙伴业绩中心 | OpenFlow</title>
+  <script>try{if(localStorage.getItem('of_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
   <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f7f6f1;color:#111827;line-height:1.6}
-    .wrap{max-width:960px;margin:0 auto;padding:36px 20px}
-    .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:22px;margin-bottom:16px}
-    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-    .kpi{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px}
-    .kpi .lab{font-size:12px;color:#6b7280}.kpi .val{font-size:24px;font-weight:800;margin-top:4px}
-    input,button{padding:10px 14px;border-radius:10px;border:1px solid #d1d5db;font-size:14px}
-    button{background:#111827;color:#ddff0e;border:0;font-weight:700;cursor:pointer}
-    table{width:100%;border-collapse:collapse;font-size:13px}
-    th,td{padding:10px 8px;border-bottom:1px solid #eee;text-align:left}
-    .ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:12px;border-radius:10px;margin-bottom:14px}
-    .err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px;border-radius:10px;margin-bottom:14px}
+    :root{--bg:oklch(96.5% .016 85);--surface:oklch(100% 0 0 / .86);--fg:oklch(22% .02 70);--muted:oklch(46% .016 70);--border:oklch(86% .014 80);--accent:oklch(52% .17 258);--on-accent:#fff;--ok-bg:oklch(58% .17 152/.12);--ok-fg:oklch(42% .15 152);--err-bg:oklch(55% .2 25/.12);--err-fg:oklch(48% .18 25)}
+    [data-theme="dark"]{--bg:oklch(19% .014 70);--surface:oklch(27% .016 75 / .75);--fg:oklch(93% .008 85);--muted:oklch(72% .014 80);--border:oklch(100% 0 0 / .12);--accent:oklch(74% .13 258);--on-accent:oklch(16% .03 260);--ok-bg:oklch(74% .15 152/.16);--ok-fg:oklch(78% .14 152);--err-bg:oklch(72% .16 25/.16);--err-fg:oklch(78% .15 25)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);line-height:1.6}
+    .wrap{max-width:960px;margin:0 auto;padding:32px 18px}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px;overflow-x:auto}
+    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+    .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
+    .kpi .lab{font-size:12px;color:var(--muted)}.kpi .val{font-size:22px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+    input,button{padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:14px}
+    button{background:var(--accent);color:var(--on-accent);border:0;font-weight:700;cursor:pointer}
+    table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+    th,td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:left}
+    .ok{background:var(--ok-bg);border:1px solid var(--ok-fg);color:var(--ok-fg);padding:12px;border-radius:10px;margin-bottom:14px}
+    .err{background:var(--err-bg);border:1px solid var(--err-fg);color:var(--err-fg);padding:12px;border-radius:10px;margin-bottom:14px}
+    @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
   </style>
 </head>
 <body>

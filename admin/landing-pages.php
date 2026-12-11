@@ -121,6 +121,18 @@ admin_header('聚合页管理');
   <div class="main">
     <h1>聚合页管理</h1>
     <p class="sub">按标签自动聚合文章的落地页 · 选好标签，文章自动归集</p>
+    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('websflow-builder')): ?>
+    <div class="of-flow-banner">
+      <span class="of-flow-banner-tag">WebsFlow 魔块</span>
+      <span class="of-flow-banner-title">13 套模板 · 44 成品区块 · 人群定向与单文件导出</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/websflow-builder?sub=studio">三栏落地页工场</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=templates">13 套模板库</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=synced">页面与转化</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=ab">A/B z 检验</a>
+      </div>
+    </div>
+    <?php endif; ?>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
     <?php if ($landingProvider !== '' && $landingProvider !== 'native'): ?>
