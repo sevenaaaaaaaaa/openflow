@@ -1,0 +1,154 @@
+<?php
+declare(strict_types=1);
+/**
+ * FlowCron —— Flow 家族无人值守定时心跳协调器（挂载于 api/cron.php）
+ *
+ * 按各自合理周期自动调度四项后台自运转任务（单项异常互不阻塞，状态落盘防重）：
+ *   1. payflow_subscriptions （每 15 分钟）：pf_subscription_process_due() — 1/3/5 天续费重试与宽限期降级
+ *   2. payflow_commissions   （每 60 分钟）：pf_commission_unfreeze() — 冻结期满佣金自动解冻
+ *   3. userloop_loops        （每 15 分钟）：自动扫描 verifying 状态 Loop，对照 EventStore 结案（verified / failed）
+ *   4. learnflow_health      （每日一次）  ：lf_daily_health_check() — 识别停滞 ≥3 天风险学员并生成护栏提案
+ */
+
+if (!function_exists('flow_cron_state_file')) {
+
+    function flow_cron_state_file(): string {
+        return DATA_DIR . '/flow-cron-state.json';
+    }
+
+    /**
+     * 执行一轮 Flow 家族自主心跳
+     *
+     * @param array<string,mixed> $opts  now_ts(int), force(bool), stalled_days(int=3)
+     * @return array<string,mixed>
+     */
+    function flow_cron_run(array $opts = []): array {
+        $now = isset($opts['now_ts']) ? (int)$opts['now_ts'] : time();
+        $today = date('Y-m-d', $now);
+        $force = !empty($opts['force']);
+        $stalledDays = max(1, (int)($opts['stalled_days'] ?? 3));
+
+        $stateFile = flow_cron_state_file();
+        $state = is_file($stateFile) ? (json_decode((string)@file_get_contents($stateFile), true) ?: []) : [];
+        if (!is_array($state)) $state = [];
+
+        $out = [
+            'payflow_subscriptions' => ['status' => 'skipped'],
+            'payflow_commissions'   => ['status' => 'skipped'],
+            'userloop_loops'        => ['status' => 'skipped'],
+            'learnflow_health'      => ['status' => 'skipped'],
+        ];
+        $dirty = false;
+
+        // ── 1. PayFlow 订阅到期续费 / 1-3-5 天失败重试 / 宽限期降级（每 15 分钟）──
+        $lastSubTs = (int)($state['payflow_subscriptions']['ts'] ?? 0);
+        if ($force || ($now - $lastSubTs) >= 900) {
+            try {
+                require_once __DIR__ . '/PayFlowCommerce.php';
+                $res = pf_subscription_process_due($now);
+                $out['payflow_subscriptions'] = ['status' => 'done', 'result' => $res];
+                $state['payflow_subscriptions'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'result' => $res];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['payflow_subscriptions'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 2. PayFlow 冻结佣金到期自动解冻（每 60 分钟）──
+        $lastCommTs = (int)($state['payflow_commissions']['ts'] ?? 0);
+        if ($force || ($now - $lastCommTs) >= 3600) {
+            try {
+                require_once __DIR__ . '/PayFlowCommerce.php';
+                $unfrozen = pf_commission_unfreeze($now);
+                $out['payflow_commissions'] = ['status' => 'done', 'unfrozen' => $unfrozen];
+                $state['payflow_commissions'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'unfrozen' => $unfrozen];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['payflow_commissions'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 3. UserLoop 验证态机自动核验结案（每 15 分钟）──
+        $lastLoopTs = (int)($state['userloop_loops']['ts'] ?? 0);
+        if ($force || ($now - $lastLoopTs) >= 900) {
+            try {
+                require_once __DIR__ . '/UserLoopNative.php';
+                require_once __DIR__ . '/EventStore.php';
+                $verifying = ul_loop_list('verifying', 100);
+                $verifiedCnt = 0;
+                $failedCnt = 0;
+                $pendingCnt = 0;
+                foreach ($verifying as $lp) {
+                    $cid = (string)($lp['canonical_id'] ?? '');
+                    $goal = (string)($lp['goal_event'] ?? '');
+                    $observed = [];
+                    if ($cid !== '' && $goal !== '') {
+                        $rows = EventStore::query(
+                            "SELECT event, created_at, ts FROM events WHERE (uid = ? OR member_email = ?) AND event = ? ORDER BY id DESC LIMIT 20",
+                            [$cid, $cid, $goal]
+                        );
+                        foreach ($rows as $r) {
+                            $tsMs = (int)($r['ts'] ?? 0);
+                            $evAt = $tsMs > 0
+                                ? gmdate('Y-m-d\TH:i:s\Z', (int)floor($tsMs / 1000))
+                                : (string)$r['created_at'];
+                            $observed[] = ['event' => (string)$r['event'], 'created_at' => $evAt];
+                        }
+                    }
+                    $vr = ul_loop_verify((string)$lp['id'], $observed, $now);
+                    $st = (string)($vr['status'] ?? 'verifying');
+                    if ($st === 'verified') $verifiedCnt++;
+                    elseif ($st === 'failed') $failedCnt++;
+                    else $pendingCnt++;
+                }
+                $res = ['checked' => count($verifying), 'verified' => $verifiedCnt, 'failed' => $failedCnt, 'pending' => $pendingCnt];
+                $out['userloop_loops'] = ['status' => 'done', 'result' => $res];
+                $state['userloop_loops'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'result' => $res];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['userloop_loops'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 4. LearnFlow 每日学院风险学员体检与护栏提案（每日一次）──
+        $lastLfDate = (string)($state['learnflow_health']['date'] ?? '');
+        if ($force || $lastLfDate !== $today) {
+            try {
+                require_once __DIR__ . '/LearnFlowAcademy.php';
+                $hc = lf_daily_health_check($stalledDays, $now);
+                $submitted = 0;
+                foreach (array_slice((array)($hc['risk_students'] ?? []), 0, 50) as $rs) {
+                    $sub = ul_decision_submit([
+                        'canonical_id'  => (string)($rs['email'] ?? ''),
+                        'stage'         => 'activated',
+                        'action_type'   => 'study_nudge',
+                        'channel'       => 'email',
+                        'audience_size' => 1,
+                        'subject'       => '学习进度陪伴提醒：' . (string)($rs['course_slug'] ?? ''),
+                        'body'          => (string)($rs['reason'] ?? ''),
+                    ], ['local_hour' => 10, 'skip_frequency_cap' => true]);
+                    if (!empty($sub['ok'])) $submitted++;
+                }
+                $summary = [
+                    'active'          => $hc['total_active'],
+                    'completed'       => $hc['completed'],
+                    'completion_rate' => $hc['completion_rate'],
+                    'risk_count'      => count($hc['risk_students']),
+                    'decisions_saved' => $submitted,
+                ];
+                $out['learnflow_health'] = ['status' => 'done', 'summary' => $summary];
+                $state['learnflow_health'] = ['date' => $today, 'ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'summary' => $summary];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['learnflow_health'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        if ($dirty) {
+            @mkdir(dirname($stateFile), 0755, true);
+            @file_put_contents($stateFile, json_encode($state, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+        }
+
+        return $out;
+    }
+}

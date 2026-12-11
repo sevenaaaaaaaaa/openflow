@@ -371,6 +371,13 @@ try {
 $pluginCron = ['ran' => 0];
 try { $pluginCron = PluginSystem::run_schedules(); } catch (Throwable $e) { $pluginCron = ['error' => $e->getMessage()]; }
 
+// ── Flow 家族无人值守心跳（PayFlow 1/3/5天订阅重试 + 佣金自动解冻 + UserLoop 自动验证 + LearnFlow 每日体检）──
+$flowCron = ['status' => 'skipped'];
+try {
+    require_once __DIR__ . '/../lib/FlowCron.php';
+    $flowCron = flow_cron_run();
+} catch (Throwable $e) { $flowCron = ['error' => $e->getMessage()]; }
+
 // ── 产品发现 Loop：每天跑一次（内部自判当天是否已跑）──
 $scout = ['status' => 'skipped'];
 try { $scout = $__aiOk ? ProductScout::dailyRun() : $__aiSkip; } catch (Throwable $e) { $scout = ['status' => 'error', 'detail' => $e->getMessage()]; }
@@ -470,7 +477,7 @@ try {
 
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode(['ok' => true, 'published' => $published, 'retention' => $consentPurge,
-                  'webhook_retry' => $webhookRetry, 'plugin_cron' => $pluginCron, 'product_scout' => $scout,
+                  'webhook_retry' => $webhookRetry, 'plugin_cron' => $pluginCron, 'flow_cron' => $flowCron, 'product_scout' => $scout,
                   'geo_run' => $geoRun, 'conv_run' => $convRun, 'trend_run' => $trendRun,
                   'agent_posts' => $agentPostRun, 'backup' => $backupRun, 'usage_prune' => $usagePrune, 'adapter_intake' => $adapterIntake, 'health' => $healthRun,
                   'ops_digest' => $opsDigest, 'ai_window' => $__aiWin,
