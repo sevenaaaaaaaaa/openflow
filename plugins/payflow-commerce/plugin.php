@@ -16,6 +16,7 @@ require_once __DIR__ . '/../../lib/FamilyBridge.php';
 require_once __DIR__ . '/../../lib/EventBus.php';
 require_once __DIR__ . '/../../lib/CapabilityProvider.php';
 require_once __DIR__ . '/../../lib/PayFlowCommerce.php';
+require_once __DIR__ . '/../../lib/PayFlowChannels.php';
 
 $PID = 'payflow-commerce';
 
@@ -276,6 +277,34 @@ PluginSystem::register_api_route($PID, 'GET', 'verify-license', function () use 
     return PluginApiResponse::json(pf_verify_license((string)($_GET['license_key'] ?? '')));
 }, ['auth' => 'none']);
 
+// ── 三大真实支付网关异步回调端点（免登 + 各自密码学验签）──
+PluginSystem::register_api_route($PID, 'POST', 'notify/alipay', function () {
+    $chCfg = pf_channels_config()['alipay_rsa2'];
+    $res = pf_alipay_handle_notify($_POST, $chCfg);
+    if (!empty($res['ok'])) {
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'success';
+        return null;
+    }
+    return PluginApiResponse::error((string)($res['error'] ?? 'alipay notify failed'), (int)($res['status'] ?? 400));
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'notify/wechat', function (array $req) {
+    $chCfg = pf_channels_config()['wechat_v3'];
+    $res = pf_wechat_handle_notify((string)($req['raw'] ?? ''), $_SERVER, $chCfg);
+    if (!empty($res['ok'])) {
+        return PluginApiResponse::json(['code' => 'SUCCESS', 'message' => '成功']);
+    }
+    return PluginApiResponse::error((string)($res['error'] ?? 'wechat notify failed'), (int)($res['status'] ?? 400));
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'notify/crypto', function (array $req) {
+    $chCfg = pf_channels_config()['crypto'];
+    $res = pf_crypto_handle_notify((array)($req['body'] ?? []), $chCfg);
+    if (!empty($res['ok'])) return PluginApiResponse::json($res);
+    return PluginApiResponse::error((string)($res['error'] ?? 'crypto notify failed'), (int)($res['status'] ?? 400));
+}, ['auth' => 'none']);
+
 // ── 6 个 MCP 工具 ──
 PluginSystem::register_mcp_tool(
     $PID,
@@ -342,6 +371,8 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $msg = '';
     $msgType = 'success';
     $operator = (string)($_SESSION['admin_user'] ?? 'admin');
+    $pennyResult = null;
+    $liveIntent = null;
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
@@ -380,6 +411,62 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
             $r = pf_withdrawal_decide(trim((string)($_POST['wd_id'] ?? '')), trim((string)($_POST['decision'] ?? 'approved')), $operator);
             $msgType = !empty($r['ok']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '提现审批状态已更新。' : ('审批失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'run_penny_test') {
+            $ch = (string)($_POST['test_channel'] ?? 'alipay_rsa2');
+            $em = trim((string)($_POST['test_email'] ?? 'penny-test@nownexts.com')) ?: 'penny-test@nownexts.com';
+            $autoRef = !empty($_POST['auto_refund']);
+            $pennyResult = pf_run_penny_channel_test($ch, $em, $autoRef);
+            $msgType = !empty($pennyResult['ok']) ? 'success' : 'error';
+            $msg = !empty($pennyResult['ok'])
+                ? "¥0.01 小额通道闭环自测通过（{$ch} · 订单 {$pennyResult['order_no']} · 加密验签与自动发货全通）"
+                : ('自测失败：' . (string)($pennyResult['error'] ?? 'unknown'));
+        } elseif ($act === 'save_channels') {
+            $siteBase = function_exists('site_config_get') ? rtrim((string)site_config_get('site_url', 'https://nownexts.com'), '/') : 'https://nownexts.com';
+            pf_channels_save([
+                'alipay_rsa2' => [
+                    'enabled'           => !empty($_POST['alipay_enabled']),
+                    'sandbox'           => !empty($_POST['alipay_sandbox']),
+                    'app_id'            => trim((string)($_POST['alipay_app_id'] ?? '')),
+                    'private_key'       => trim((string)($_POST['alipay_private_key'] ?? '')),
+                    'alipay_public_key' => trim((string)($_POST['alipay_public_key'] ?? '')),
+                    'notify_url'        => $siteBase . '/api/plugin/payflow-commerce/notify/alipay',
+                ],
+                'wechat_v3' => [
+                    'enabled'       => !empty($_POST['wechat_enabled']),
+                    'app_id'        => trim((string)($_POST['wechat_app_id'] ?? '')),
+                    'mch_id'        => trim((string)($_POST['wechat_mch_id'] ?? '')),
+                    'serial_no'     => trim((string)($_POST['wechat_serial_no'] ?? '')),
+                    'api_v3_key'    => trim((string)($_POST['wechat_api_v3_key'] ?? '')),
+                    'private_key'   => trim((string)($_POST['wechat_private_key'] ?? '')),
+                    'platform_cert' => trim((string)($_POST['wechat_platform_cert'] ?? '')),
+                    'notify_url'    => $siteBase . '/api/plugin/payflow-commerce/notify/wechat',
+                ],
+                'crypto' => [
+                    'enabled'       => !empty($_POST['crypto_enabled']),
+                    'currency'      => trim((string)($_POST['crypto_currency'] ?? 'USDT-TRC20')),
+                    'address'       => trim((string)($_POST['crypto_address'] ?? '')),
+                    'rate_cny'      => max(0.01, (float)($_POST['crypto_rate_cny'] ?? 7.20)),
+                    'notify_secret' => trim((string)($_POST['crypto_notify_secret'] ?? '')),
+                ],
+            ]);
+            $msg = '商户通道凭据已安全保存至 0600 凭据文件（留空密钥字段自动保留原值）。';
+        } elseif ($act === 'create_live_penny') {
+            $ch = (string)($_POST['live_channel'] ?? 'alipay_rsa2');
+            $em = trim((string)($_POST['live_email'] ?? 'penny-live@nownexts.com')) ?: 'penny-live@nownexts.com';
+            $ord = pf_order_create(['email' => $em, 'product_slug' => 'live-penny-' . $ch, 'amount' => 0.01, 'channel' => $ch]);
+            if (!empty($ord['ok'])) {
+                $chCfg = pf_channels_config();
+                $liveIntent = match ($ch) {
+                    'alipay_rsa2' => pf_alipay_precreate($ord['order'], $chCfg['alipay_rsa2']),
+                    'wechat_v3'   => pf_wechat_native_create($ord['order'], $chCfg['wechat_v3']),
+                    'crypto'      => pf_crypto_create_intent($ord['order'], $chCfg['crypto']),
+                    default       => ['ok' => true, 'channel' => 'manual', 'order_no' => $ord['order']['order_no'], 'qr_code' => '人工确认单号: ' . $ord['order']['order_no']],
+                };
+                $msgType = !empty($liveIntent['ok']) ? 'success' : 'error';
+                $msg = !empty($liveIntent['ok'])
+                    ? '已发起 ¥0.01 真实通道下单，请扫码支付等待自动回调核验。'
+                    : ('通道下单返回：' . (string)($liveIntent['error'] ?? '请先在下方填写正式商户私钥'));
+            }
         } else {
             $rawMap = trim((string)($_POST['sku_level_map'] ?? ''));
             $parsedMap = [];
@@ -435,7 +522,8 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
       <a class="of-flow-tab <?=$tab === 'coupons' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=coupons">优惠券与兑换券</a>
       <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=commissions">分销佣金与提现 (<?=$rev['pending_withdrawals']?>)</a>
       <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=deliveries">虚拟货自动发货</a>
-      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">通道与 SKU 配置</a>
+      <a class="of-flow-tab <?=$tab === 'sandbox' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=sandbox">¥0.01 通道联调与密钥</a>
+      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 与 Webhook 配置</a>
     </nav>
 
     <?php if ($tab === 'orders'): ?>
@@ -586,6 +674,94 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
             <?php endforeach; ?>
           </tbody>
         </table>
+      </div>
+    <?php elseif ($tab === 'sandbox'): $chCfg = pf_channels_config(); $siteBase = function_exists('site_config_get') ? rtrim((string)site_config_get('site_url', 'https://nownexts.com'), '/') : 'https://nownexts.com'; ?>
+      <div class="card mb-4">
+        <h2>1. ¥0.01 小额加密回调闭环自测（真实 RSA2 / AES-256-GCM / HMAC 验签）</h2>
+        <p class="sub">无需商户私钥也可立即验证：系统在内存生成临时 2048 位 RSA / 32 字节 AES-256-GCM / HMAC 密钥，创建一笔 ¥0.01 订单并走真实回调验签 → 自动交付 License 与发票。</p>
+        <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <?=csrf_field()?>
+          <input type="hidden" name="pf_action" value="run_penny_test">
+          <select name="test_channel">
+            <option value="alipay_rsa2">支付宝 RSA2（SHA256withRSA）</option>
+            <option value="wechat_v3">微信支付 APIv3（RSA2048 + AES-256-GCM）</option>
+            <option value="crypto">加密货币 USDT（HMAC-SHA256）</option>
+            <option value="manual">人工确认通道</option>
+          </select>
+          <input type="email" name="test_email" value="penny-test@nownexts.com" placeholder="测试买家邮箱">
+          <label style="font-size:13px"><input type="checkbox" name="auto_refund" value="1" checked> 测完自动退款回滚（不留脏账）</label>
+          <button class="btn btn-primary btn-sm">▶ 立即跑 ¥0.01 闭环自测</button>
+        </form>
+        <?php if (is_array($pennyResult)): ?>
+          <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:13px">
+            <strong>结果：<?=!empty($pennyResult['ok']) ? '✓ 全链路通过' : '✗ 失败'?></strong> · 通道 <code><?=htmlspecialchars((string)$pennyResult['channel'])?></code> · 金额 ¥0.01 · 单号 <code><?=htmlspecialchars((string)($pennyResult['order_no'] ?? ''))?></code><br>
+            <span class="muted">加密凭证：<?=htmlspecialchars((string)($pennyResult['crypto_proof'] ?? ''))?> · License: <code><?=htmlspecialchars((string)($pennyResult['license_key'] ?? ''))?></code> · 发票: <code><?=htmlspecialchars((string)($pennyResult['invoice_no'] ?? ''))?></code><?=!empty($pennyResult['auto_refunded']) ? ' · 已自动退款清理' : ''?></span>
+          </div>
+        <?php endif; ?>
+      </div>
+
+      <div class="card mb-4">
+        <h2>2. 发起 ¥0.01 真实商户扫码测试（填入下方商户私钥后即可真扫）</h2>
+        <p class="sub">异步回调地址（填进支付宝/微信商户后台）：<br>
+          支付宝：<code><?=htmlspecialchars($siteBase . '/api/plugin/payflow-commerce/notify/alipay')?></code><br>
+          微信 v3：<code><?=htmlspecialchars($siteBase . '/api/plugin/payflow-commerce/notify/wechat')?></code><br>
+          加密货币：<code><?=htmlspecialchars($siteBase . '/api/plugin/payflow-commerce/notify/crypto')?></code>
+        </p>
+        <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <?=csrf_field()?>
+          <input type="hidden" name="pf_action" value="create_live_penny">
+          <select name="live_channel">
+            <option value="alipay_rsa2">支付宝 RSA2 (<?=!empty($chCfg['alipay_rsa2']['private_key']) ? '私钥已配' : '待填私钥'?>)</option>
+            <option value="wechat_v3">微信 APIv3 (<?=!empty($chCfg['wechat_v3']['private_key']) ? '私钥已配' : '待填私钥'?>)</option>
+            <option value="crypto">加密货币 USDT (<?=!empty($chCfg['crypto']['address']) ? '地址已配' : '待填地址'?>)</option>
+          </select>
+          <input type="email" name="live_email" value="penny-live@nownexts.com" placeholder="收票邮箱">
+          <button class="btn btn-primary btn-sm">发起 ¥0.01 真单</button>
+        </form>
+        <?php if (is_array($liveIntent) && !empty($liveIntent['ok'])): ?>
+          <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;word-break:break-all;font-size:13px">
+            <strong>支付码 / URI：</strong><code><?=htmlspecialchars((string)($liveIntent['qr_code'] ?? ''))?></code>
+          </div>
+        <?php endif; ?>
+      </div>
+
+      <div class="card">
+        <h2>3. 商户通道密钥配置（0600 落盘 · 留空保持原密钥不变）</h2>
+        <form method="post" style="display:grid;gap:14px">
+          <?=csrf_field()?>
+          <input type="hidden" name="pf_action" value="save_channels">
+          <fieldset style="border:1px solid var(--border);border-radius:10px;padding:12px">
+            <legend style="font-weight:700;padding:0 6px">支付宝 RSA2 <?=!empty($chCfg['alipay_rsa2']['private_key']) ? '<span class="of-pill of-pill-ok">已配置私钥</span>' : ''?></legend>
+            <label style="display:inline-block;margin-right:14px"><input type="checkbox" name="alipay_enabled" <?=!empty($chCfg['alipay_rsa2']['enabled']) ? 'checked' : ''?>> 启用</label>
+            <label style="display:inline-block"><input type="checkbox" name="alipay_sandbox" <?=!empty($chCfg['alipay_rsa2']['sandbox']) ? 'checked' : ''?>> 沙箱环境（openapi-sandbox）</label>
+            <div class="field"><label>AppID</label><input name="alipay_app_id" value="<?=htmlspecialchars((string)$chCfg['alipay_rsa2']['app_id'])?>" placeholder="202100..."></div>
+            <div class="field"><label>应用私钥（RSA2 PEM 或纯 Base64，留空不改）</label><textarea name="alipay_private_key" rows="2" placeholder="已配置时留空即可"></textarea></div>
+            <div class="field"><label>支付宝公钥（用于异步回调验签，留空不改）</label><textarea name="alipay_public_key" rows="2" placeholder="已配置时留空即可"></textarea></div>
+          </fieldset>
+          <fieldset style="border:1px solid var(--border);border-radius:10px;padding:12px">
+            <legend style="font-weight:700;padding:0 6px">微信支付 APIv3 <?=!empty($chCfg['wechat_v3']['private_key']) ? '<span class="of-pill of-pill-ok">已配置私钥</span>' : ''?></legend>
+            <label style="display:block;margin-bottom:8px"><input type="checkbox" name="wechat_enabled" <?=!empty($chCfg['wechat_v3']['enabled']) ? 'checked' : ''?>> 启用</label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+              <div class="field"><label>AppID</label><input name="wechat_app_id" value="<?=htmlspecialchars((string)$chCfg['wechat_v3']['app_id'])?>"></div>
+              <div class="field"><label>商户号 MchID</label><input name="wechat_mch_id" value="<?=htmlspecialchars((string)$chCfg['wechat_v3']['mch_id'])?>"></div>
+              <div class="field"><label>商户证书序列号</label><input name="wechat_serial_no" value="<?=htmlspecialchars((string)$chCfg['wechat_v3']['serial_no'])?>"></div>
+              <div class="field"><label>APIv3 密钥（32 字节，留空不改）</label><input type="password" name="wechat_api_v3_key" placeholder="留空不改"></div>
+            </div>
+            <div class="field"><label>商户私钥 PEM（apiclient_key.pem，留空不改）</label><textarea name="wechat_private_key" rows="2"></textarea></div>
+            <div class="field"><label>微信平台证书公钥 PEM（用于回调验签，留空不改）</label><textarea name="wechat_platform_cert" rows="2"></textarea></div>
+          </fieldset>
+          <fieldset style="border:1px solid var(--border);border-radius:10px;padding:12px">
+            <legend style="font-weight:700;padding:0 6px">加密货币 USDT <?=!empty($chCfg['crypto']['address']) ? '<span class="of-pill of-pill-ok">已配置地址</span>' : ''?></legend>
+            <label style="display:block;margin-bottom:8px"><input type="checkbox" name="crypto_enabled" <?=!empty($chCfg['crypto']['enabled']) ? 'checked' : ''?>> 启用</label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+              <div class="field"><label>币种网络</label><input name="crypto_currency" value="<?=htmlspecialchars((string)$chCfg['crypto']['currency'])?>"></div>
+              <div class="field"><label>静态收款地址</label><input name="crypto_address" value="<?=htmlspecialchars((string)$chCfg['crypto']['address'])?>" placeholder="T... / 0x..."></div>
+              <div class="field"><label>参考汇率（CNY）</label><input type="number" step="0.01" name="crypto_rate_cny" value="<?=htmlspecialchars((string)$chCfg['crypto']['rate_cny'])?>"></div>
+              <div class="field"><label>链上回调 HMAC Secret</label><input type="password" name="crypto_notify_secret" placeholder="留空不改"></div>
+            </div>
+          </fieldset>
+          <button class="btn btn-primary" style="width:fit-content">安全保存通道配置</button>
+        </form>
       </div>
     <?php else: ?>
       <div class="card">

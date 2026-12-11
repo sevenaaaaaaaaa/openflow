@@ -89,7 +89,7 @@
 | MIT 开源，可商用、可二次开发、可私有部署 | `LICENSE` |
 | 纯 PHP + JSON + SQLite，零外部服务依赖 | 不需要 MySQL/Redis/Node |
 | 数据 100% 在你自己的服务器 | 无云端回传；导出功能齐备 |
-| <!--m:admin_pages-->196<!--/m--> 个后台页面 · <!--m:api_endpoints-->126<!--/m--> 个 API 端点 · <!--m:lib_files-->261<!--/m--> 个核心类文件 · 48 种展示区块 | `php scripts/metrics.php`（区块数见 `BRAND-VOICE.md` 第七节） |
+| <!--m:admin_pages-->196<!--/m--> 个后台页面 · <!--m:api_endpoints-->126<!--/m--> 个 API 端点 · <!--m:lib_files-->262<!--/m--> 个核心类文件 · 48 种展示区块 | `php scripts/metrics.php`（区块数见 `BRAND-VOICE.md` 第七节） |
 | <!--m:mcp_tools-->23<!--/m--> 个 MCP 工具，AI Agent 可直接调用 | `lib/McpTools.php` |
 | 插件系统（钩子/路由/菜单/插槽/区块/定时六类扩展点），可扩展 | `PluginSystem` |
 | <!--m:php_tests-->187<!--/m--> 个测试文件 | `tests/` |

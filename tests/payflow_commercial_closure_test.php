@@ -152,6 +152,23 @@ foreach (['payflow_entitlement_check', 'payflow_create_order', 'payflow_revenue_
 $rev = ($tools['payflow_revenue_summary']['cb'])([]);
 check('MCP payflow_revenue_summary 返回准确成交额与退款笔数', ($rev['paid_orders'] ?? 0) >= 3 && ($rev['refunded_orders'] ?? 0) >= 1);
 
+// ── 5. 三通道 ¥0.01 小额真实加密回调闭环测试（RSA2 / WeChat APIv3 AES-256-GCM / Crypto HMAC）──
+echo "\n── 5. 三通道 ¥0.01 小额真实加密回调联调 ──\n";
+$pAli = pf_run_penny_channel_test('alipay_rsa2', 'penny.ali@example.com', true);
+check('支付宝 RSA2 ¥0.01 真实 2048-bit 签名回调验签 + 交付 + 自动退款闭环',
+    !empty($pAli['ok']) && $pAli['amount'] === 0.01 && !empty($pAli['license_key']) && !empty($pAli['auto_refunded']));
+
+$pWx = pf_run_penny_channel_test('wechat_v3', 'penny.wx@example.com', true);
+check('微信 APIv3 ¥0.01 真实 RSA2048 验签 + AES-256-GCM 解密 + 交付 + 自动退款闭环',
+    !empty($pWx['ok']) && $pWx['amount'] === 0.01 && !empty($pWx['license_key']) && !empty($pWx['auto_refunded']));
+
+$pCry = pf_run_penny_channel_test('crypto', 'penny.usdt@example.com', true);
+check('加密货币 USDT ¥0.01 真实 HMAC-SHA256 回调验签 + 交付 + 自动退款闭环',
+    !empty($pCry['ok']) && $pCry['amount'] === 0.01 && !empty($pCry['license_key']) && !empty($pCry['auto_refunded']));
+
+$badAli = pf_alipay_handle_notify(['app_id' => '2026', 'out_trade_no' => 'FAKE', 'trade_status' => 'TRADE_SUCCESS', 'sign' => 'bad'], ['app_id' => '2026', 'alipay_public_key' => '']);
+check('支付宝伪造签名回调被严格 401 拒绝', empty($badAli['ok']) && ($badAli['status'] ?? 0) === 401);
+
 // 清理
 $rm = function (string $d) use (&$rm): void {
     if (!is_dir($d)) return;
