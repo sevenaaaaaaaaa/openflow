@@ -250,6 +250,7 @@ admin_header('活动管理');
           <?= csrf_field() ?>
           <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin-bottom:0">📥 导入 CSV<input type="file" name="import_csv" accept=".csv" style="display:none" onchange="this.form.submit()"></label>
         </form>
+        <a href="/manage-courses?tab=camps" class="btn btn-primary btn-sm">林下学院 LearnFlow 训练营 →</a>
         <a href="?export=1" class="btn btn-ghost btn-sm">📤 导出 CSV</a>
       </div>
     </div>

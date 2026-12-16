@@ -7,7 +7,7 @@ require_perm('leads');
 
 $tab = $_GET['tab'] ?? 'overview';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['if_act'])) {
     csrf_verify();
     $action = $_POST['action'] ?? '';
     if ($action === 'create_segment') {
@@ -150,16 +150,16 @@ admin_header('CDP 客户数据中台');
     <p class="sub">行为追踪 · 用户画像 · 留存分析 · RFM分层 · 路径分析 · 营收分析</p>
     <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('userloop-engine')): ?>
     <div class="of-flow-banner">
-      <span class="of-flow-banner-tag">UserLoop 原生引擎</span>
-      <span class="of-flow-banner-title">触级 AI 旅程与原报文底座已融合</span>
+      <span class="of-flow-banner-tag">UserLoop × 个性化</span>
+      <span class="of-flow-banner-title">AI 旅程、Loop 态机、STO 评分与原报文底座已深度融合至个性化自动化</span>
       <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/userloop-engine?tab=identities">实名台账</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=journey">8 阶段断点</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=loops">Loop 态机</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=scoring">Churn/LTV</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=approvals">AI 审批</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=ab">A/B z 检验</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/userloop-engine?tab=archive">原报文归档</a>
+        <a class="btn btn-primary btn-sm" href="/automation?tab=journey">8 阶段断点</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=loops">Loop 态机</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=scoring">Churn/LTV/STO</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=approvals">AI 审批</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=identities">实名台账</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=ab">A/B z 检验</a>
+        <a class="btn btn-ghost btn-sm" href="/automation?tab=archive">原报文归档</a>
       </div>
     </div>
     <?php endif; ?>
@@ -176,6 +176,7 @@ admin_header('CDP 客户数据中台');
       <a href="/cdp?tab=events" class="<?=$tab==='events'?'active':''?>">事件流</a>
       <a href="/cdp?tab=funnel" class="<?=$tab==='funnel'?'active':''?>">漏斗分析</a>
       <a href="/cdp?tab=dimension" class="<?=$tab==='dimension'?'active':''?>">维度分析</a>
+      <a href="/cdp?tab=inflow" class="<?=$tab==='inflow'?'active':''?>">inFlow 洞察</a>
     </div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px">
@@ -916,6 +917,17 @@ admin_header('CDP 客户数据中台');
       </table>
     </div>
 
+    <?php elseif ($tab === 'inflow'): ?>
+      <?php
+      require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
+      inflow_render_workspace([
+          'base_url'    => '/cdp',
+          'sub_param'   => 'sub',
+          'fixed_query' => ['tab' => 'inflow'],
+          'embedded'    => true,
+          'render_tabs' => true,
+      ]);
+      ?>
     <?php endif; ?>
   </div>
 </div>

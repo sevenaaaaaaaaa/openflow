@@ -20,6 +20,10 @@ function content_hub_tabs(): array {
 
 $tabs = content_hub_tabs();
 $allowed = [];
+// 风媒 MFlow 原生融合为「内容中心」默认入口（不再作为侧栏单独的「扩展能力」）
+if (!function_exists('has_perm') || has_perm('articles') || has_perm('tasks') || has_perm('pages')) {
+    $allowed['mflow'] = ['风媒 MFlow · 内容生产', '@mflow', 'articles'];
+}
 foreach ($tabs as $k => $t) {
     if (!function_exists('has_perm') || has_perm($t[2])) $allowed[$k] = $t;
 }
@@ -30,26 +34,16 @@ if (!isset($allowed[$tab])) $tab = array_key_first($allowed);
 
 define('OF_EMBED', 1);
 
-admin_header('内容中心');
+admin_header($tab === 'mflow' ? '内容中心 · 风媒 MFlow' : '内容中心');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('content-hub'); ?>
   <div class="main">
-    <h1>内容中心</h1>
-    <p class="sub">文章、页面、下载资料与播客视频，统一在这里管理</p>
-    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('mflow-geo')): ?>
-    <div class="of-flow-banner">
-      <span class="of-flow-banner-tag">MFlow 风媒</span>
-      <span class="of-flow-banner-title">内容生产与个性化多渠道分发工作台</span>
-      <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/mflow-geo?tab=board">Trello 拖拽看板</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=distributions">个性化分发矩阵</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=calendar">发布排期日历</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=snapshot">衰减回炉</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/mflow-geo?tab=agent-api">外部 Agent API</a>
-      </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h1 style="margin-bottom:0">内容中心</h1>
+      <span class="of-flow-banner-tag">风媒 MFlow</span>
     </div>
-    <?php endif; ?>
+    <p class="sub" style="margin-top:4px">风媒 MFlow 内容生产看板、个性化多渠道分发，与文章、页面、下载资料、播客视频统一在这里管理</p>
 
     <div class="hub-tabs" id="hubTabs">
       <?php foreach ($allowed as $k => $t): ?>
@@ -60,11 +54,21 @@ admin_header('内容中心');
 
     <div class="hub-tab-body">
       <?php
-      $file = __DIR__ . '/' . $allowed[$tab][1];
-      if (is_file($file)) {
-          include $file;
+      if ($tab === 'mflow') {
+          require_once dirname(__DIR__) . '/lib/MFlowWorkspace.php';
+          mflow_render_workspace([
+              'base_url'    => '/content-hub',
+              'tab_param'   => 'mftab',
+              'fixed_query' => ['tab' => 'mflow'],
+              'embedded'    => true,
+          ]);
       } else {
-          echo msg('error', '子页面缺失：' . htmlspecialchars($allowed[$tab][1]));
+          $file = __DIR__ . '/' . $allowed[$tab][1];
+          if (is_file($file)) {
+              include $file;
+          } else {
+              echo msg('error', '子页面缺失：' . htmlspecialchars($allowed[$tab][1]));
+          }
       }
       ?>
     </div>

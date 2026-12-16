@@ -86,14 +86,16 @@ function learnflow_upsert_enrollment(string $email, string $courseSlug, string $
     return ['ok' => true, 'enrollment' => $saved];
 }
 
-// ── 侧边栏挂载：触达 Touch → 学院与活动 ──
+// ── 侧边栏挂载：已原生融合进「学院与活动」（不再单独列为「扩展能力」）──
 PluginSystem::register_admin_menu([
-    'id'    => $PID,
-    'label' => '林下学院训练营',
-    'area'  => 'touch',
-    'group' => '学院与活动',
-    'badge' => 'Flow',
-    'sort'  => 35,
+    'id'          => $PID,
+    'label'       => '林下学院训练营',
+    'href'        => '/manage-courses?tab=camps',
+    'area'        => 'touch',
+    'group'       => '学院与活动',
+    'badge'       => 'Flow',
+    'merged_into' => 'courses',
+    'sort'        => 35,
 ]);
 
 // ── 接管 courses 能力槽（priority=50）──
@@ -267,223 +269,13 @@ PluginSystem::register_mcp_tool(
     fn(array $args): array => lf_sign_media_url((string)($args['media_path'] ?? ''), (string)($args['email'] ?? ''), (int)($args['ttl_seconds'] ?? 3600))
 );
 
-// ── 后台全原生 6 页签学院工作台 ──
+// ── 后台全原生学院与训练营工作台（已融合至 /manage-courses 学院与活动，此处复用同一渲染器兼容旧链接）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
-    $cfg = FamilyBridge::config($PID);
-    $msg = '';
-    $msgType = 'success';
-    $signedDemo = null;
-
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_verify();
-        $act = (string)($_POST['lf_action'] ?? 'save_config');
-        if ($act === 'save_config') {
-            $rawMap = trim((string)($_POST['sku_course_map'] ?? ''));
-            $map = [];
-            foreach (preg_split('/\r?\n/', $rawMap) ?: [] as $line) {
-                if (!str_contains($line, '=')) continue;
-                [$k, $v] = array_map('trim', explode('=', $line, 2));
-                if ($k !== '' && $v !== '') $map[$k] = $v;
-            }
-            $cfg = [
-                'upstream'       => rtrim(trim((string)($_POST['upstream'] ?? '')), '/'),
-                'secret'         => trim((string)($_POST['secret'] ?? '')),
-                'sku_course_map' => $map,
-            ];
-            FamilyBridge::saveConfig($PID, $cfg);
-            $msg = '林下学院配置与 SKU 映射已保存。';
-        } elseif ($act === 'manual_enroll') {
-            $r = learnflow_upsert_enrollment(
-                (string)($_POST['email'] ?? ''),
-                (string)($_POST['course_slug'] ?? ''),
-                'active',
-                ['source' => 'admin:manual']
-            );
-            $msgType = !empty($r['ok']) ? 'success' : 'error';
-            $msg = !empty($r['ok']) ? '已手工开课入学。' : ('开课失败：' . (string)($r['error'] ?? ''));
-        } elseif ($act === 'create_camp') {
-            $tasks = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string)($_POST['daily_tasks'] ?? '')) ?: [])));
-            $r = lf_camp_save([
-                'title'       => (string)($_POST['title'] ?? ''),
-                'course_slug' => (string)($_POST['course_slug'] ?? ''),
-                'start_date'  => (string)($_POST['start_date'] ?? date('Y-m-d')),
-                'end_date'    => (string)($_POST['end_date'] ?? ''),
-                'daily_tasks' => $tasks,
-            ]);
-            $msgType = !empty($r['ok']) ? 'success' : 'error';
-            $msg = !empty($r['ok']) ? '已创建训练营班期。' : ('创建失败：' . (string)($r['error'] ?? ''));
-        } elseif ($act === 'review_checkin') {
-            $r = lf_checkin_review(
-                (string)($_POST['camp_id'] ?? ''),
-                (string)($_POST['email'] ?? ''),
-                (int)($_POST['day_no'] ?? 1),
-                (string)($_POST['role'] ?? 'instructor'),
-                (string)($_POST['comment'] ?? ''),
-                $_POST['score'] !== '' ? (int)$_POST['score'] : null
-            );
-            $msgType = !empty($r['ok']) ? 'success' : 'error';
-            $msg = !empty($r['ok']) ? '已记录双点评。' : ('点评失败：' . (string)($r['error'] ?? ''));
-        } elseif ($act === 'sign_media') {
-            $signedDemo = lf_sign_media_url((string)($_POST['media_path'] ?? '/uploads/lesson.m3u8'), (string)($_POST['email'] ?? 'student@example.com'), (int)($_POST['ttl'] ?? 3600));
-            $msg = '已生成带学员水印的防盗签名链接。';
-        }
-    }
-
-    $tab = (string)($_GET['tab'] ?? 'enrollments');
-    $enrollments = lf_enrollment_list('', '', 200);
-    $camps = lf_camp_list();
-    $checkins = $tab === 'camps' ? lf_checkin_list('', 50) : [];
-    $health = lf_daily_health_check(3);
-    $skuLines = [];
-    foreach ((array)($cfg['sku_course_map'] ?? []) as $k => $v) $skuLines[] = $k . '=' . $v;
-    ?>
-    <div class="of-flow-head">
-      <div>
-        <h1>林下学院 LearnFlow · 原生课程与训练营</h1>
-        <p class="sub">学籍唯一真源收编至 OpenFlow SQLite：PayFlow 成交自动开课/退款撤权、训练营打卡双点评、测验自动出防伪证书、防盗水印签名与每日自我体检。</p>
-      </div>
-      <a class="btn btn-ghost btn-sm" href="/manage-courses">← 返回课程管理</a>
-    </div>
-    <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
-
-    <div class="of-flow-kpis">
-      <div class="of-flow-kpi"><div class="k-l">在读学籍</div><div class="k-v"><?=$health['total_active']?></div></div>
-      <div class="of-flow-kpi"><div class="k-l">已结业 / 完课率</div><div class="k-v"><?=$health['completed']?> <span class="k-s">· <?=$health['completion_rate']?>%</span></div></div>
-      <div class="of-flow-kpi"><div class="k-l">训练营班期</div><div class="k-v"><?=count($camps)?></div></div>
-      <div class="of-flow-kpi"><div class="k-l">风险停滞学员</div><div class="k-v"><?=count($health['risk_students'])?></div></div>
-    </div>
-
-    <nav class="of-flow-tabs">
-      <a class="of-flow-tab <?=$tab === 'enrollments' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=enrollments">学籍与导出 (<?=count($enrollments)?>)</a>
-      <a class="of-flow-tab <?=$tab === 'camps' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=camps">训练营与双点评 (<?=count($camps)?>)</a>
-      <a class="of-flow-tab <?=$tab === 'health' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=health">每日体检与风险学员 (<?=count($health['risk_students'])?>)</a>
-      <a class="of-flow-tab <?=$tab === 'media' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=media">防盗水印签名</a>
-      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 映射与配置</a>
-    </nav>
-
-    <?php if ($tab === 'camps'): ?>
-      <div class="card mb-4">
-        <h2>开营与每日任务编排</h2>
-        <form method="post" style="display:grid;gap:8px">
-          <?=csrf_field()?>
-          <input type="hidden" name="lf_action" value="create_camp">
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
-            <input name="title" placeholder="训练营名称（如：R.B.E 增长实战营 第 3 期）" required>
-            <input name="course_slug" placeholder="关联课程 slug（如 rbe-camp）" required>
-            <input type="date" name="start_date" value="<?=date('Y-m-d')?>">
-            <input type="date" name="end_date" value="<?=date('Y-m-d', strtotime('+14 days'))?>">
-          </div>
-          <textarea name="daily_tasks" rows="3" placeholder="每日任务（每行一天，如 Day 1: 完成站点 CDP 诊断）"></textarea>
-          <button class="btn btn-primary btn-sm" style="width:fit-content">创建 / 更新训练营</button>
-        </form>
-      </div>
-      <div class="card">
-        <h2>作业打卡与双点评（讲师点评 + 同学互评）</h2>
-        <?php if (!$checkins): ?>
-          <?=empty_state('暂无打卡作业', '学员提交训练营每日任务后将展示于此，支持讲师打分与同学互评双点评。', '查看课程列表', '/manage-courses')?>
-        <?php else: ?>
-          <table>
-            <thead><tr><th>学员</th><th>Day</th><th>作业摘要</th><th>讲师点评 / 分数</th><th>同学互评</th></tr></thead>
-            <tbody>
-              <?php foreach ($checkins as $ck): ?>
-              <tr>
-                <td><?=htmlspecialchars((string)$ck['email'])?></td>
-                <td>Day <?=(int)$ck['day_no']?></td>
-                <td><?=htmlspecialchars(mb_substr((string)$ck['content'], 0, 80))?></td>
-                <td><?=htmlspecialchars((string)($ck['instructor_review'] ?: '待点评'))?> (<?=(int)$ck['score']?>)</td>
-                <td><?=htmlspecialchars((string)($ck['peer_review'] ?: '待互评'))?></td>
-              </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        <?php endif; ?>
-      </div>
-    <?php elseif ($tab === 'health'): ?>
-      <div class="card">
-        <h2>每日自我体检 · 风险停滞学员与护栏提案（<?=count($health['risk_students'])?>）</h2>
-        <?php if (empty($health['risk_students'])): ?>
-          <?=empty_state('当前无风险停滞学员', '所有在读学员均保持活跃进度或已顺利结业。', '查看学籍列表', '/plugin-admin/' . $PID . '?tab=enrollments')?>
-        <?php else: ?>
-          <table>
-            <thead><tr><th>学员</th><th>课程</th><th>进度</th><th>停滞原因</th><th>AI 护栏决策</th></tr></thead>
-            <tbody>
-              <?php foreach ($health['risk_students'] as $i => $rs): $prop = $health['proposals'][$i] ?? []; ?>
-              <tr>
-                <td><?=htmlspecialchars((string)$rs['email'])?></td>
-                <td><code><?=htmlspecialchars((string)$rs['course_slug'])?></code></td>
-                <td><?=(int)$rs['progress']?>%</td>
-                <td><?=htmlspecialchars((string)$rs['reason'])?></td>
-                <td><strong><?=htmlspecialchars((string)($prop['decision'] ?? 'pending'))?></strong> (<?=htmlspecialchars((string)($prop['risk'] ?? 'low'))?>)</td>
-              </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        <?php endif; ?>
-      </div>
-    <?php elseif ($tab === 'media'): ?>
-      <div class="card">
-        <h2>防盗水印与限时签名 URL（HMAC-SHA256）</h2>
-        <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;align-items:end">
-          <?=csrf_field()?>
-          <input type="hidden" name="lf_action" value="sign_media">
-          <div class="field"><label>媒体路径（HLS / 视频 / PDF）</label><input name="media_path" value="/uploads/courses/demo.m3u8"></div>
-          <div class="field"><label>学员邮箱水印</label><input name="email" value="learner@example.com"></div>
-          <div class="field"><label>有效期（秒）</label><input type="number" name="ttl" value="3600"></div>
-          <button class="btn btn-primary btn-sm">生成签名链接</button>
-        </form>
-        <?php if (is_array($signedDemo)): ?>
-          <div style="margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:10px;word-break:break-all;font-size:12px">
-            <strong>签名 URL：</strong><code><?=htmlspecialchars($signedDemo['url'])?></code>
-          </div>
-        <?php endif; ?>
-      </div>
-    <?php elseif ($tab === 'config'): ?>
-      <div class="card">
-        <h2>PayFlow SKU → 课程自动开课映射与密钥</h2>
-        <form method="post">
-          <?=csrf_field()?>
-          <input type="hidden" name="lf_action" value="save_config">
-          <div class="field"><label>SKU → 课程 Slug 映射（每行一条 <code>sku=course-slug</code>）</label><textarea name="sku_course_map" rows="5" placeholder="ai-bootcamp=course-ai-growth"><?=htmlspecialchars(implode("\n", $skuLines))?></textarea></div>
-          <div class="field"><label>Webhook / API 共享密钥</label><input type="password" name="secret" value="<?=htmlspecialchars((string)($cfg['secret'] ?? ''))?>"></div>
-          <div class="field"><label>可选外部上游地址（纯原生运行留空）</label><input name="upstream" value="<?=htmlspecialchars((string)($cfg['upstream'] ?? ''))?>" placeholder="留空表示纯 OpenFlow 原生运行"></div>
-          <button class="btn btn-primary">保存配置</button>
-        </form>
-      </div>
-    <?php else: ?>
-      <div class="card mb-4">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <form method="post" style="display:flex;gap:8px;flex-wrap:wrap">
-            <?=csrf_field()?>
-            <input type="hidden" name="lf_action" value="manual_enroll">
-            <input type="email" name="email" placeholder="学员邮箱" required>
-            <input name="course_slug" placeholder="课程 slug" required>
-            <button class="btn btn-primary btn-sm">+ 手工开课</button>
-          </form>
-          <a class="btn btn-ghost btn-sm" href="/api/plugin/learnflow-academy/export-csv">导出学籍 CSV ↘</a>
-        </div>
-      </div>
-      <div class="card">
-        <h2>学籍台账（SQLite 唯一真源 · <?=count($enrollments)?>）</h2>
-        <?php if (!$enrollments): ?>
-          <?=empty_state('暂无学籍记录', '开启 PayFlow 后用户下单将按 SKU 自动开课，或直接在上方手工开课。', '配置 SKU 映射', '/plugin-admin/' . $PID . '?tab=config')?>
-        <?php else: ?>
-          <table>
-            <thead><tr><th>学员邮箱</th><th>课程</th><th>状态</th><th>进度</th><th>防伪证书</th><th>更新时间</th></tr></thead>
-            <tbody>
-              <?php foreach ($enrollments as $row): ?>
-              <tr>
-                <td><?=htmlspecialchars((string)$row['email'])?></td>
-                <td><code><?=htmlspecialchars((string)$row['course_slug'])?></code></td>
-                <td><strong><?=htmlspecialchars((string)$row['status'])?></strong></td>
-                <td><?=(int)$row['progress']?>%</td>
-                <td><?=!empty($row['certificate_no']) ? '<a href="/certificate/' . urlencode((string)$row['certificate_no']) . '" target="_blank"><code>' . htmlspecialchars((string)$row['certificate_no']) . '</code></a>' : '—'?></td>
-                <td><?=htmlspecialchars(substr((string)$row['updated_at'], 0, 19))?></td>
-              </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        <?php endif; ?>
-      </div>
-    <?php endif; ?>
-    <?php
+    require_once __DIR__ . '/../../lib/LearnFlowWorkspace.php';
+    learnflow_render_workspace([
+        'base_url'    => '/plugin-admin/' . $PID,
+        'tab_param'   => 'tab',
+        'embedded'    => false,
+        'render_tabs' => true,
+    ]);
 });

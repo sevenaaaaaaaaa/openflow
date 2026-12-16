@@ -108,35 +108,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['import_csv'])) {
     exit;
 }
 
-admin_header('课程管理');
+require_once dirname(__DIR__) . '/lib/LearnFlowWorkspace.php';
+$lfPostRes = learnflow_handle_post();
+$courseTab = (string)($_GET['tab'] ?? 'catalog');
+if (!in_array($courseTab, ['catalog', 'camps', 'enrollments', 'health', 'media', 'config'], true)) {
+    $courseTab = 'catalog';
+}
+$lfCampsCount = count(lf_camp_list());
+$lfEnrollCount = count(lf_enrollment_list('', '', 200));
+
+admin_header('林下学院 LearnFlow · 课程与训练营');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('courses'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4">
-      <h1 style="margin-bottom:0">课程管理</h1>
-      <div style="margin-left:auto;display:flex;gap:8px">
+    <div class="flex items-center gap-4 mb-4" style="flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <h1 style="margin-bottom:0">林下学院 LearnFlow · 课程与训练营</h1>
+        <span class="of-flow-banner-tag">LearnFlow</span>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+        <?php if ($courseTab === 'catalog'): ?>
         <form method="post" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center">
           <?= csrf_field() ?>
           <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin-bottom:0">📥 导入 CSV<input type="file" name="import_csv" accept=".csv" style="display:none" onchange="this.form.submit()"></label>
         </form>
         <a href="?export=1" class="btn btn-ghost btn-sm">📤 导出 CSV</a>
         <a href="/course-edit" class="btn btn-primary btn-sm">创建课程</a>
+        <?php else: ?>
+        <a href="/manage-events" class="btn btn-ghost btn-sm">活动管理 →</a>
+        <a href="/course-edit" class="btn btn-primary btn-sm">创建课程</a>
+        <?php endif; ?>
       </div>
     </div>
-    <p class="sub">管理课程、课时、章节与专栏打包 · <?=count($courses)?> 门课程</p>
-    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('learnflow-academy')): ?>
-    <div class="of-flow-banner">
-      <span class="of-flow-banner-tag">LearnFlow 林下学院</span>
-      <span class="of-flow-banner-title">学籍自动开课 · 训练营双点评 · 防盗签名与每日体检</span>
-      <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/learnflow-academy?tab=enrollments">学籍与 CSV 导出</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=camps">训练营与双点评</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=health">每日体检与风险学员</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/learnflow-academy?tab=media">防盗水印签名</a>
-      </div>
-    </div>
-    <?php endif; ?>
+    <p class="sub">林下学院 LearnFlow 课程目录、训练营班期与双点评、学籍台账、每日体检与防盗水印签名，统一融合在「学院与活动」中 · <?=count($courses)?> 门课程 · <?=$lfCampsCount?> 个训练营</p>
+
+    <nav class="of-flow-tabs" data-provider="learnflow-academy">
+      <a class="of-flow-tab <?=$courseTab === 'catalog' ? 'on' : ''?>" href="/manage-courses?tab=catalog">课程目录 (<?=count($courses)?>)</a>
+      <a class="of-flow-tab <?=$courseTab === 'camps' ? 'on' : ''?>" href="/manage-courses?tab=camps">LearnFlow 训练营与双点评 (<?=$lfCampsCount?>)</a>
+      <a class="of-flow-tab <?=$courseTab === 'enrollments' ? 'on' : ''?>" href="/manage-courses?tab=enrollments">学籍台账 (<?=$lfEnrollCount?>)</a>
+      <a class="of-flow-tab <?=$courseTab === 'health' ? 'on' : ''?>" href="/manage-courses?tab=health">每日体检与风险学员</a>
+      <a class="of-flow-tab <?=$courseTab === 'media' ? 'on' : ''?>" href="/manage-courses?tab=media">防盗水印签名</a>
+      <a class="of-flow-tab <?=$courseTab === 'config' ? 'on' : ''?>" href="/manage-courses?tab=config">SKU 映射与配置</a>
+    </nav>
+
+    <?php if ($courseTab !== 'catalog'): ?>
+      <?php
+      learnflow_render_workspace([
+          'base_url'    => '/manage-courses',
+          'tab_param'   => 'tab',
+          'tab'         => $courseTab,
+          'embedded'    => true,
+          'render_tabs' => false,
+          'post_result' => $lfPostRes,
+      ]);
+      ?>
+    <?php else: ?>
 
     <?php
     // 筛选
@@ -235,6 +262,7 @@ admin_header('课程管理');
         <div style="padding:16px;background:var(--surface-2);border-radius:12px"><strong>📊 系列课</strong><p class="text-sm text-muted">按主题编排的学习路径</p></div>
       </div>
     </div>
+    <?php endif; ?>
   </div>
 </div>
 <?php admin_footer(); ?>

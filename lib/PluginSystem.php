@@ -664,9 +664,10 @@ class PluginSystem {
         $item['sort']  = (int)($item['sort'] ?? ($item['order'] ?? 50));
         $item['href']  = $item['href'] ?? ('/plugin-admin/' . $item['id']);
         $item['area']  = $area;
-        $item['group'] = (string)($item['group'] ?? '');
-        $item['badge'] = (string)($item['badge'] ?? '');
-        $item['subs']  = is_array($item['subs'] ?? null) ? $item['subs'] : [];
+        $item['group']       = (string)($item['group'] ?? '');
+        $item['badge']       = (string)($item['badge'] ?? '');
+        $item['merged_into'] = (string)($item['merged_into'] ?? '');
+        $item['subs']        = is_array($item['subs'] ?? null) ? $item['subs'] : [];
         self::$adminMenus[$item['id']] = $item;
     }
 

@@ -90,7 +90,10 @@ admin_header('页面编辑器 - ' . $pageNames[$page]);
   <div class="main">
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"><?=htmlspecialchars($pageNames[$page])?></h1>
-      <a href="/pages-list" class="btn btn-ghost ml-auto">← 页面列表</a>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <a href="/landing-pages" class="btn btn-primary btn-sm">魔块 WebsFlow · 落地页工场 →</a>
+        <a href="/pages-list" class="btn btn-ghost btn-sm">← 页面列表</a>
+      </div>
     </div>
     <p class="sub">字段按页面模块分组 · 折叠展开快速定位</p>
 

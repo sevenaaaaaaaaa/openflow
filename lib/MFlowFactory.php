@@ -841,7 +841,7 @@ if (!function_exists('mflow_factory_ensure')) {
             if (!empty($t['article_id'])) $linkedArtIds[$t['article_id']] = true;
         }
 
-        // 仅当当前项目使用本地 OpenFlow CMS 时才投影本地文章，避免 nownexts 文章串入 Lovart / Moodio 看板
+        // 仅当当前项目使用本地 OpenFlow CMS 时才投影本地文章，避免本地文章串入外部 CMS 项目看板
         $projId = project_profile_safe_id((string)($filters['project_id'] ?? '')) ?: project_profile_active_id();
         $projProf = project_profile_get($projId) ?? project_profile_active();
         if (!empty($filters['tasks_only']) || (($projProf['cms']['driver'] ?? 'openflow_local') !== 'openflow_local')) return $cols;

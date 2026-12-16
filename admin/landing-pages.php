@@ -11,7 +11,7 @@ $allGoals = function_exists('cg_all') ? cg_all() : [];
 
 $message = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['wf_action'])) {
     csrf_verify();
     if (isset($_POST['save'])) {
         $id = $_POST['id'] ?? '';
@@ -114,39 +114,65 @@ if ($landingProvider !== '' && $landingProvider !== 'native' && class_exists('Ca
     if (!empty($lr['ok']) && is_array($lr['data'] ?? null)) $externalLandings = $lr['data'];
 }
 
-admin_header('聚合页管理');
+// 魔块 WebsFlow 已原生融合为「页面与落地页」默认主工作台
+require_once dirname(__DIR__) . '/lib/WebsFlowWorkspace.php';
+$wfPostRes = websflow_handle_post();
+$wfPagesCount = count(wf_list_pages(200));
+$defaultView = (isset($_GET['edit']) || isset($_POST['save'])) ? 'aggregate' : 'studio';
+$view = (string)($_GET['view'] ?? $_GET['sub'] ?? $defaultView);
+if (!in_array($view, ['studio', 'templates', 'synced', 'ab', 'aggregate', 'config'], true)) {
+    $view = $defaultView;
+}
+
+admin_header('魔块 WebsFlow · 页面与落地页');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('landing'); ?>
   <div class="main">
-    <h1>聚合页管理</h1>
-    <p class="sub">按标签自动聚合文章的落地页 · 选好标签，文章自动归集</p>
-    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('websflow-builder')): ?>
-    <div class="of-flow-banner">
-      <span class="of-flow-banner-tag">WebsFlow 魔块</span>
-      <span class="of-flow-banner-title">13 套模板 · 44 成品区块 · 人群定向与单文件导出</span>
-      <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/websflow-builder?sub=studio">三栏落地页工场</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=templates">13 套模板库</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=synced">页面与转化</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/websflow-builder?sub=ab">A/B z 检验</a>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="margin-bottom:4px">魔块 WebsFlow · 页面与落地页</h1>
+          <span class="of-flow-banner-tag">WebsFlow</span>
+        </div>
+        <p class="sub" style="margin-bottom:10px">13 套场景模板 · 44 成品区块 · 实时预览 · 人群定向与单文件 HTML 导出，原生融合管理落地页与文章聚合页</p>
       </div>
+      <a class="btn btn-ghost btn-sm" href="/pages?page=index">站点基础页面编辑 →</a>
     </div>
-    <?php endif; ?>
+
+    <nav class="of-flow-tabs" data-provider="websflow-builder">
+      <a class="of-flow-tab <?=$view === 'studio' ? 'on' : ''?>" href="/landing-pages?view=studio">魔块 WebsFlow 三栏工场</a>
+      <a class="of-flow-tab <?=$view === 'templates' ? 'on' : ''?>" href="/landing-pages?view=templates">13 套模板库</a>
+      <a class="of-flow-tab <?=$view === 'synced' ? 'on' : ''?>" href="/landing-pages?view=synced">落地页与转化 (<?=$wfPagesCount?>)</a>
+      <a class="of-flow-tab <?=$view === 'ab' ? 'on' : ''?>" href="/landing-pages?view=ab">A/B z 检验</a>
+      <a class="of-flow-tab <?=$view === 'aggregate' ? 'on' : ''?>" href="/landing-pages?view=aggregate">文章聚合页 (<?=count($pages)?>)</a>
+      <a class="of-flow-tab <?=$view === 'config' ? 'on' : ''?>" href="/landing-pages?view=config">密钥与配置</a>
+    </nav>
+
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
-    <?php if ($landingProvider !== '' && $landingProvider !== 'native'): ?>
+    <?php if ($view !== 'aggregate'): ?>
+      <?php
+      websflow_render_workspace([
+          'base_url'    => '/landing-pages',
+          'sub_param'   => 'view',
+          'sub'         => $view,
+          'embedded'    => true,
+          'render_tabs' => false,
+          'post_result' => $wfPostRes,
+      ]);
+      ?>
+    <?php else: ?>
+
+    <?php if ($landingProvider !== '' && $landingProvider !== 'native' && !empty($externalLandings)): ?>
     <div class="card" style="margin-bottom:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
         <div>
-          <span class="badge badge-green">Landing 能力槽</span>
-          <strong style="margin-left:6px">外部落地页工场同步页面（<?=htmlspecialchars($landingProvider)?> · <?=count($externalLandings)?>）</strong>
+          <span class="badge badge-green">魔块 WebsFlow</span>
+          <strong style="margin-left:6px">已同步魔块 WebsFlow 落地页（<?=htmlspecialchars($landingProvider)?> · <?=count($externalLandings)?>）</strong>
         </div>
-        <a href="/plugin-admin/<?=urlencode($landingProvider)?>?sub=studio" class="btn btn-primary btn-sm">打开落地页工场 →</a>
+        <a href="/landing-pages?view=studio" class="btn btn-primary btn-sm">前往魔块 WebsFlow 工场 →</a>
       </div>
-      <?php if (empty($externalLandings)): ?>
-        <?=empty_state('还没有同步的外部落地页', '在魔块落地页工场发布或同步页面后，会统一呈现在这里与原生聚合页一起管理。', '前往落地页工场', '/plugin-admin/' . urlencode($landingProvider) . '?sub=studio')?>
-      <?php else: ?>
       <table>
         <thead><tr><th>Slug</th><th>标题</th><th>模板</th><th>托管地址</th><th>同步时间</th></tr></thead>
         <tbody>
@@ -161,7 +187,6 @@ admin_header('聚合页管理');
           <?php endforeach; ?>
         </tbody>
       </table>
-      <?php endif; ?>
     </div>
     <?php endif; ?>
 
@@ -298,10 +323,11 @@ admin_header('聚合页管理');
 
         <div class="flex gap-4">
           <button type="submit" class="btn btn-primary">保存聚合页</button>
-          <a href="/landing-pages" class="btn btn-ghost">取消</a>
+          <a href="/landing-pages?view=aggregate" class="btn btn-ghost">取消</a>
         </div>
       </form>
     </div>
+    <?php endif; ?>
   </div>
 </div>
 

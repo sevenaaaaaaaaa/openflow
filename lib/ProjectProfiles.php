@@ -7,14 +7,14 @@ declare(strict_types=1);
  *   - `config.json`（chmod 0600，存独立域名、语种、CMS 驱动与密钥、AI/分析/Webhook 凭据，项目间零串扰）
  *   - `docs/*.md`（项目独立文档库：品牌定位、写作规范、渠道策略、SOP，供人与外部强 Agent 共读）
  *
- * 默认预置三大旗舰项目档案（幂等初始化）：
- *   1. nownexts  — nownexts.com（OpenFlow 主站 · 本地 CMS）
- *   2. lovart    — Lovart Global（Sanity CMS · 多语内容队列与草稿发布）
- *   3. moodio    — Moodio（独立项目档案 · 可配 Sanity 或本地 CMS）
+ * 开源产品默认仅初始化一个干净的 `default`（默认站点）档案；
+ * 具体业务项目与凭据全部作为运行时数据保存在 `DATA_DIR/profiles/`（gitignored），绝不硬编码进仓库。
  *
  * 切换档案 = 切换当前全局活动项目（Session + Cookie `of_project_id`），
  * MFlow 内容看板/分发矩阵/排期日历、Sanity 草稿发布台及外部 Agent MCP 工具自动按项目隔离。
  */
+
+require_once __DIR__ . '/ContentPlaybooks.php';
 
 if (!function_exists('project_profile_safe_id')) {
 
@@ -34,7 +34,7 @@ if (!function_exists('project_profile_safe_id')) {
     }
 
     function project_profile_dir(string $id): string {
-        $safe = project_profile_safe_id($id) ?: 'nownexts';
+        $safe = project_profile_safe_id($id) ?: 'default';
         return project_profiles_root() . '/' . $safe;
     }
 
@@ -47,73 +47,33 @@ if (!function_exists('project_profile_safe_id')) {
     }
 
     /**
-     * 内置三大默认项目模板（仅在首次访问且索引不存在时幂等初始化）
+     * 开源产品默认空站点模板（仅在首次访问且索引不存在时初始化；绝不含私有站点或客户端配置）
      *
      * @return array<string,array<string,mixed>>
      */
     function project_profiles_defaults(): array {
         $now = date('c');
+        $siteDomain = defined('SITE_URL') && is_string(SITE_URL) ? rtrim(SITE_URL, '/') : '';
         return [
-            'nownexts' => [
-                'id'          => 'nownexts',
-                'name'        => 'nownexts.com',
-                'tagline'     => 'OpenFlow 主站与林下产品矩阵',
-                'domain'      => 'https://nownexts.com',
-                'languages'   => ['zh', 'en', 'ja', 'ko'],
+            'default' => [
+                'id'          => 'default',
+                'name'        => '默认站点',
+                'tagline'     => 'OpenFlow 默认主站项目档案（可在「系统 → 项目档案」中自由新建多项目隔离环境）',
+                'domain'      => $siteDomain,
+                'languages'   => ['zh', 'en'],
                 'cms'         => [
-                    'driver'        => 'openflow_local',
-                    'project_id'    => '',
-                    'dataset'       => 'production',
-                    'api_version'   => '2025-01-01',
-                    'token'         => '',
-                    'doc_types'     => ['article'],
-                    'studio_url'    => '',
+                    'driver'                => 'openflow_local',
+                    'project_id'            => '',
+                    'dataset'               => 'production',
+                    'api_version'           => '2025-02-19',
+                    'token'                 => '',
+                    'doc_types'             => ['article'],
+                    'studio_url'            => '',
+                    'forbidden_project_ids' => [],
                 ],
-                'analytics'   => ['ga4_id' => '', 'gsc_site' => 'https://nownexts.com/'],
+                'analytics'   => ['ga4_id' => '', 'gsc_site' => $siteDomain !== '' ? ($siteDomain . '/') : ''],
                 'webhooks'    => ['notify_url' => '', 'secret' => ''],
-                'brand_voice' => '务实、透明、可核验，面向 OPC / DRI 增长操作系统。',
-                'created_at'  => $now,
-                'updated_at'  => $now,
-            ],
-            'lovart' => [
-                'id'          => 'lovart',
-                'name'        => 'Lovart Global',
-                'tagline'     => 'Lovart 海外站点 · Sanity CMS 内容队列与草稿发布',
-                'domain'      => 'https://www.lovart.ai',
-                'languages'   => ['en', 'ja', 'ko', 'es', 'pt', 'de', 'fr', 'zh-TW'],
-                'cms'         => [
-                    'driver'        => 'sanity',
-                    'project_id'    => '',
-                    'dataset'       => 'production',
-                    'api_version'   => '2025-01-01',
-                    'token'         => '',
-                    'doc_types'     => ['blog', 'news', 'compositePage'],
-                    'studio_url'    => '',
-                ],
-                'analytics'   => ['ga4_id' => '', 'gsc_site' => 'https://www.lovart.ai/'],
-                'webhooks'    => ['notify_url' => '', 'secret' => ''],
-                'brand_voice' => '全球化创意设计 Agent 品牌，重实操案例、视觉表达与多语原生改写。',
-                'created_at'  => $now,
-                'updated_at'  => $now,
-            ],
-            'moodio' => [
-                'id'          => 'moodio',
-                'name'        => 'Moodio',
-                'tagline'     => 'Moodio 独立项目档案（配置与内容完全隔离）',
-                'domain'      => 'https://moodio.ai',
-                'languages'   => ['en', 'zh', 'ja'],
-                'cms'         => [
-                    'driver'        => 'sanity',
-                    'project_id'    => '',
-                    'dataset'       => 'production',
-                    'api_version'   => '2025-01-01',
-                    'token'         => '',
-                    'doc_types'     => ['blog', 'compositePage'],
-                    'studio_url'    => '',
-                ],
-                'analytics'   => ['ga4_id' => '', 'gsc_site' => ''],
-                'webhooks'    => ['notify_url' => '', 'secret' => ''],
-                'brand_voice' => '影视预演与视听创作工作流，重分镜、色彩脚本与资产一致性。',
+                'brand_voice' => '清晰、务实、可核验。',
                 'created_at'  => $now,
                 'updated_at'  => $now,
             ],
@@ -121,7 +81,7 @@ if (!function_exists('project_profile_safe_id')) {
     }
 
     /**
-     * 确保默认三大项目档案及其隔离目录已初始化（幂等）
+     * 确保项目档案索引已初始化（仅当 index.json 尚不存在时创建默认 `default` 档案；绝不覆盖已有运行时项目）
      */
     function project_profiles_ensure(): void {
         $root = project_profiles_root();
@@ -142,12 +102,18 @@ if (!function_exists('project_profile_safe_id')) {
             $overviewDoc = $dir . '/docs/overview.md';
             if (!is_file($overviewDoc)) {
                 $md = "# {$cfg['name']} 项目档案\n\n"
-                    . "- **站点域名**：{$cfg['domain']}\n"
+                    . "- **站点域名**：" . ($cfg['domain'] ?: '（待配置）') . "\n"
                     . "- **CMS 驱动**：`{$cfg['cms']['driver']}`\n"
                     . "- **目标语种**：" . implode(', ', (array)$cfg['languages']) . "\n"
                     . "- **品牌语调**：{$cfg['brand_voice']}\n\n"
                     . "> 本目录为 `{$id}` 项目的完全隔离文档空间，配置与密钥与其他项目零共享。\n";
                 file_put_contents($overviewDoc, $md, LOCK_EX);
+            }
+            foreach (content_playbooks_catalog($cfg) as $docSlug => $docMd) {
+                $docPath = $dir . '/docs/' . $docSlug . '.md';
+                if (!is_file($docPath)) {
+                    file_put_contents($docPath, $docMd, LOCK_EX);
+                }
             }
             $index[$id] = [
                 'id'         => $id,
@@ -159,6 +125,35 @@ if (!function_exists('project_profile_safe_id')) {
             ];
         }
         file_put_contents($idxFile, json_encode($index, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+    }
+
+    /**
+     * 为指定项目幂等注入 MFlow 标准内容规范包（6 篇：红线/故事线/Blog/Features/QA/Anti-Bugs）
+     * 默认不覆盖已编辑文档，除非 `$overwrite = true`。
+     *
+     * @return array{ok:bool,project_id?:string,created?:list<string>,skipped?:list<string>,error?:string}
+     */
+    function project_profile_seed_playbooks(string $projectId, bool $overwrite = false): array {
+        $prof = project_profile_get($projectId);
+        if ($prof === null) {
+            return ['ok' => false, 'error' => 'project_not_found'];
+        }
+        $safe = (string)$prof['id'];
+        $dir = project_profile_docs_dir($safe);
+        @mkdir($dir, 0750, true);
+
+        $created = [];
+        $skipped = [];
+        foreach (content_playbooks_catalog($prof) as $slug => $md) {
+            $fp = $dir . '/' . $slug . '.md';
+            if (is_file($fp) && !$overwrite) {
+                $skipped[] = $slug;
+                continue;
+            }
+            file_put_contents($fp, $md, LOCK_EX);
+            $created[] = $slug;
+        }
+        return ['ok' => true, 'project_id' => $safe, 'created' => $created, 'skipped' => $skipped];
     }
 
     /**
@@ -294,9 +289,9 @@ if (!function_exists('project_profile_safe_id')) {
             $cms = is_array($cur['cms'] ?? null) ? $cur['cms'] : [];
             foreach ($patch['cms'] as $ck => $cv) {
                 if ($ck === 'token' && trim((string)$cv) === '') continue; // 留空保原密钥
-                if ($ck === 'doc_types') {
-                    $dt = is_array($cv) ? $cv : array_filter(array_map('trim', explode(',', (string)$cv)));
-                    if ($dt) $cms['doc_types'] = array_values(array_unique(array_map('strval', $dt)));
+                if ($ck === 'doc_types' || $ck === 'forbidden_project_ids') {
+                    $arr = is_array($cv) ? $cv : array_filter(array_map('trim', explode(',', (string)$cv)));
+                    $cms[$ck] = array_values(array_unique(array_map('strval', $arr)));
                     continue;
                 }
                 $cms[$ck] = is_string($cv) ? trim($cv) : $cv;
@@ -333,16 +328,23 @@ if (!function_exists('project_profile_safe_id')) {
     }
 
     /**
-     * 读取当前全局活动项目 ID（优先级：显式参数 > Session > Cookie > 默认 nownexts）
+     * 读取当前全局活动项目 ID（优先级：显式参数 > Session > Cookie > 索引首个项目 > default）
      */
     function project_profile_active_id(?string $override = null): string {
         project_profiles_ensure();
-        $cand = $override !== null ? $override : (string)($_SESSION['of_project_id'] ?? ($_COOKIE['of_project_id'] ?? 'nownexts'));
+        $cand = $override !== null ? $override : (string)($_SESSION['of_project_id'] ?? ($_COOKIE['of_project_id'] ?? ''));
         $safe = project_profile_safe_id($cand);
         if ($safe !== '' && is_file(project_profile_config_file($safe))) {
             return $safe;
         }
-        return 'nownexts';
+        $idx = json_decode((string)@file_get_contents(project_profiles_index_file()), true);
+        if (is_array($idx)) {
+            foreach (array_keys($idx) as $firstId) {
+                $fid = project_profile_safe_id((string)$firstId);
+                if ($fid !== '' && is_file(project_profile_config_file($fid))) return $fid;
+            }
+        }
+        return 'default';
     }
 
     /**
@@ -352,7 +354,7 @@ if (!function_exists('project_profile_safe_id')) {
      */
     function project_profile_active(?string $override = null): array {
         $id = project_profile_active_id($override);
-        return project_profile_get($id) ?? project_profiles_defaults()['nownexts'];
+        return project_profile_get($id) ?? project_profiles_defaults()['default'];
     }
 
     /**

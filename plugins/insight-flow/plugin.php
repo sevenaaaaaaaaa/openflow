@@ -201,17 +201,19 @@ PluginSystem::register_schedule('insight-flow.daily-digest', 'daily', function (
     $high = count(array_filter($recent, fn($i) => in_array(strtolower((string)$i['severity']), ['high', 'critical'], true)));
     $titles = array_slice(array_map(fn($i) => (string)($i['title'] ?: $i['insight_id']), $recent), 0, 3);
     notify('system', 'Insight Flow 每日洞察：' . count($recent) . ' 条' . ($high ? "（高优 {$high}）" : ''),
-           implode('；', $titles), '/plugin-admin/insight-flow');
+           implode('；', $titles), '/insights?tab=feed');
 });
 
-// ── Platform v3：挂载洞察区菜单、接管 intelligence 能力槽、注册 MCP 与原生后台页 ──
+// ── Platform v3：已原生融合进「洞察中心 / CDP」（不再单独列为「扩展能力」）──
 PluginSystem::register_admin_menu([
-    'id'    => 'insight-flow',
-    'label' => '洞澜外部情报',
-    'area'  => 'insight',
-    'group' => '营销洞察',
-    'badge' => 'Flow',
-    'sort'  => 15,
+    'id'          => 'insight-flow',
+    'label'       => '洞澜外部情报',
+    'href'        => '/insights?tab=feed',
+    'area'        => 'insight',
+    'group'       => 'CDP 与洞察',
+    'badge'       => 'Flow',
+    'merged_into' => 'insights',
+    'sort'        => 15,
 ]);
 
 CapabilityProvider::register('intelligence', 'insight-flow', function (string $action, array $payload): array {
@@ -253,131 +255,12 @@ PluginSystem::register_mcp_tool(
     }
 );
 
-PluginSystem::register_admin_page('insight-flow', function () use ($p): void {
-    $msg = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_verify();
-        $act = (string)($_POST['act'] ?? '');
-        if ($act === 'save_cfg') {
-            $p->set('if_url', rtrim(trim((string)($_POST['if_url'] ?? '')), '/'));
-            $p->set('if_secret', trim((string)($_POST['if_secret'] ?? '')));
-            $p->set('if_api_key', trim((string)($_POST['if_api_key'] ?? '')));
-            $p->set('workspace_id', trim((string)($_POST['workspace_id'] ?? 'default')) ?: 'default');
-            $p->set('embed_url', trim((string)($_POST['embed_url'] ?? '/svc/inflow/console')));
-            $msg = 'inFlow 情报通道配置已保存。';
-        } elseif ($act === 'promote' && !empty($_POST['insight_id'])) {
-            insight_flow_promote_action((string)$_POST['insight_id'], (string)($_POST['title'] ?? ''), (string)($_POST['recommended_action'] ?? ''), (string)($_POST['severity'] ?? 'high'));
-            $msg = '已加入今日主线并启动 14 天效果验证窗口。';
-        } elseif ($act === 'verify' && !empty($_POST['action_id'])) {
-            $aid = (string)$_POST['action_id'];
-            $st  = in_array((string)($_POST['status'] ?? ''), ['effective', 'ineffective', 'dismissed'], true) ? (string)$_POST['status'] : 'effective';
-            $iid = '';
-            json_update(insight_flow_verifications_file(), function (array $list) use ($aid, $st, &$iid): array {
-                foreach ($list as $i => $row) {
-                    if (is_array($row) && (string)($row['action_id'] ?? '') === $aid) {
-                        $list[$i]['status'] = $st;
-                        $list[$i]['verified_at'] = date('c');
-                        $iid = (string)($row['insight_id'] ?? '');
-                        break;
-                    }
-                }
-                return $list;
-            });
-            EventBus::publish('action.completed', ['action_id' => $aid, 'insight_id' => $iid, 'status' => $st], 'plugin:insight-flow');
-            if ($iid !== '' && insight_flow_outbound_ready($p)) {
-                $env = insight_flow_feedback_envelope(['insight_id' => $iid, 'action_id' => $aid, 'status' => $st], (string)$p->get('workspace_id', 'default'));
-                if ($env) insight_flow_send($p, $env);
-            }
-            $msg = '验证结果已记录并回流。';
-        }
-    }
-
-    $sub = in_array((string)($_GET['sub'] ?? 'feed'), ['feed', 'verify', 'console', 'config'], true) ? (string)($_GET['sub'] ?? 'feed') : 'feed';
-    $insights = insight_store_list([], 30);
-    $verifs   = json_read(insight_flow_verifications_file());
-    $embedUrl = (string)$p->get('embed_url', '/svc/inflow/console');
-    ?>
-    <h1>洞澜 inFlow · 外部情报与 14 天验证</h1>
-    <p class="sub">每条外部洞察强制携带推荐动作，一键推入今日主线与 MFlow 选题，并在 14 天窗口期回传真实效果。</p>
-    <nav class="of-ctabs">
-      <a class="of-ctab <?=$sub === 'feed' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=feed">外部情报 (<?=count($insights)?>)</a>
-      <a class="of-ctab <?=$sub === 'verify' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=verify">14 天验证队列 (<?=count($verifs)?>)</a>
-      <a class="of-ctab <?=$sub === 'console' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=console">inFlow 控制台</a>
-      <a class="of-ctab <?=$sub === 'config' ? 'on' : ''?>" href="/plugin-admin/insight-flow?sub=config">通道配置</a>
-    </nav>
-    <?php if ($msg): ?><?=msg('success', $msg)?><?php endif; ?>
-
-    <?php if ($sub === 'feed'): ?>
-      <div class="card">
-        <h2>最新外部情报洞察</h2>
-        <?php if (!$insights): ?>
-        <?=empty_state('暂无缓存的外部洞察', '在「通道配置」填入 inFlow 地址与 Secret 后，外部趋势、竞品与舆情洞察会自动汇入这里。', '前往通道配置', '/plugin-admin/insight-flow?sub=config')?>
-        <?php else: ?>
-        <table>
-          <thead><tr><th>级别</th><th>洞察标题</th><th>推荐动作</th><th>操作</th></tr></thead>
-          <tbody>
-            <?php foreach ($insights as $ins): ?>
-            <tr>
-              <td><span class="badge badge-gray"><?=htmlspecialchars((string)($ins['severity'] ?? 'info'))?></span></td>
-              <td><strong><?=htmlspecialchars((string)($ins['title'] ?? $ins['insight_id'] ?? ''))?></strong><div class="text-sm text-muted"><?=htmlspecialchars(mb_substr((string)($ins['summary'] ?? ''), 0, 120))?></div></td>
-              <td class="text-sm"><?=htmlspecialchars((string)($ins['recommended_action'] ?? '-'))?></td>
-              <td>
-                <form method="post" style="display:inline">
-                  <?=csrf_field()?>
-                  <input type="hidden" name="act" value="promote">
-                  <input type="hidden" name="insight_id" value="<?=htmlspecialchars((string)($ins['insight_id'] ?? ''))?>">
-                  <input type="hidden" name="title" value="<?=htmlspecialchars((string)($ins['title'] ?? ''))?>">
-                  <input type="hidden" name="recommended_action" value="<?=htmlspecialchars((string)($ins['recommended_action'] ?? ''))?>">
-                  <input type="hidden" name="severity" value="<?=htmlspecialchars((string)($ins['severity'] ?? 'high'))?>">
-                  <button class="btn btn-primary btn-sm">推入主线 & 14 天验证</button>
-                </form>
-              </td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-        <?php endif; ?>
-      </div>
-    <?php elseif ($sub === 'verify'): ?>
-      <div class="card">
-        <h2>14 天效果验证队列</h2>
-        <?php if (!$verifs): ?>
-        <?=empty_state('暂无待验证动作', '从「外部情报」里把高优洞察推入主线后，系统会自动创建 14 天验证窗口。', '查看外部情报', '/plugin-admin/insight-flow?sub=feed')?>
-        <?php else: ?>
-        <table>
-          <thead><tr><th>洞察动作</th><th>到期日</th><th>状态</th><th>回传验证</th></tr></thead>
-          <tbody>
-            <?php foreach ($verifs as $v): ?>
-            <tr>
-              <td><strong><?=htmlspecialchars((string)($v['title'] ?? ''))?></strong><div class="text-sm text-muted"><?=htmlspecialchars((string)($v['recommended_action'] ?? ''))?></div></td>
-              <td class="text-sm text-muted"><?=htmlspecialchars(substr((string)($v['verify_due_at'] ?? ''), 0, 10))?></td>
-              <td><span class="badge <?=($v['status'] ?? '') === 'effective' ? 'badge-green' : 'badge-gray'?>"><?=htmlspecialchars((string)($v['status'] ?? ''))?></span></td>
-              <td style="white-space:nowrap">
-                <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="act" value="verify"><input type="hidden" name="action_id" value="<?=htmlspecialchars((string)($v['action_id'] ?? ''))?>"><input type="hidden" name="status" value="effective"><button class="btn btn-primary btn-sm">有效</button></form>
-                <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="act" value="verify"><input type="hidden" name="action_id" value="<?=htmlspecialchars((string)($v['action_id'] ?? ''))?>"><input type="hidden" name="status" value="ineffective"><button class="btn btn-ghost btn-sm">无效</button></form>
-              </td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-        <?php endif; ?>
-      </div>
-    <?php elseif ($sub === 'console'): ?>
-      <?=FamilyBridge::renderEmbeddedHost('insight-flow', $embedUrl, ['title' => '洞澜 inFlow 情报台', 'min_height' => 760])?>
-    <?php else: ?>
-      <div class="card">
-        <h2>inFlow 双向 HMAC 通道配置</h2>
-        <form method="post">
-          <?=csrf_field()?>
-          <input type="hidden" name="act" value="save_cfg">
-          <div class="field"><label>inFlow 服务地址（if_url）</label><input name="if_url" value="<?=htmlspecialchars(insight_flow_cfg($p, 'if_url'))?>" placeholder="http://127.0.0.1:8400 或 https://nownexts.com/inflow"></div>
-          <div class="field"><label>共享 HMAC 密钥（if_secret）</label><input type="password" name="if_secret" value="<?=htmlspecialchars(insight_flow_cfg($p, 'if_secret'))?>"></div>
-          <div class="field"><label>回源 API Key（if_api_key）</label><input type="password" name="if_api_key" value="<?=htmlspecialchars(insight_flow_cfg($p, 'if_api_key'))?>"></div>
-          <div class="field"><label>Workspace ID</label><input name="workspace_id" value="<?=htmlspecialchars((string)$p->get('workspace_id', 'default'))?>"></div>
-          <div class="field"><label>微前端嵌入地址</label><input name="embed_url" value="<?=htmlspecialchars($embedUrl)?>"></div>
-          <button class="btn btn-primary">保存配置</button>
-        </form>
-      </div>
-    <?php endif; ?>
-    <?php
+PluginSystem::register_admin_page('insight-flow', function (): void {
+    require_once __DIR__ . '/../../lib/InFlowWorkspace.php';
+    inflow_render_workspace([
+        'base_url'    => '/plugin-admin/insight-flow',
+        'sub_param'   => 'sub',
+        'embedded'    => false,
+        'render_tabs' => true,
+    ]);
 });

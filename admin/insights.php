@@ -4,8 +4,24 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/nps-lib.php';
+require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
 require_login();
 require_perm('settings');
+
+$insTab = (string)($_GET['tab'] ?? 'overview');
+if (!in_array($insTab, ['overview', 'feed', 'verify', 'console', 'config'], true)) {
+    $insTab = 'overview';
+}
+$ifMetrics = inflow_cdp_metrics();
+$ifPreviewInsights = $insTab === 'overview' ? insight_store_list([], 5) : [];
+$ifPostMsg = '';
+$ifPostType = 'success';
+if ($insTab === 'overview' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['if_act'])) {
+    $pr = inflow_handle_post();
+    $ifPostMsg = $pr['msg'];
+    $ifPostType = $pr['type'];
+    $ifMetrics = inflow_cdp_metrics();
+}
 
 $submissions = json_read(DATA_DIR . '/submissions/index.json');
 $forms = json_read(DATA_DIR . '/forms/index.json');
@@ -57,7 +73,7 @@ foreach ($surveys as $s) {
 $totalSubs = count($submissions);
 $todaySubs = count(array_filter($submissions, fn($s) => substr($s['created_at'] ?? '',0,10) === date('Y-m-d')));
 
-admin_header('营销洞察');
+admin_header('洞察中心 · CDP 与 inFlow');
 ?>
 <style>
 .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px}
@@ -71,16 +87,89 @@ admin_header('营销洞察');
 <div class="admin-layout">
   <?php admin_sidebar('insights'); ?>
   <div class="main">
-    <h1>营销洞察</h1>
-    <p class="sub">汇总表单、调研、NPS 数据 · 洞察线索获取与用户反馈</p>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <h1 style="margin-bottom:4px">洞察中心 · CDP × inFlow</h1>
+        <p class="sub" style="margin-bottom:10px">以 CDP 画像、行为事件与成交真相为底座，统一整合 AI 洞察、inFlow 外部情报、14 天效果验证与反馈数据</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-ghost btn-sm" href="/cdp">CDP 数据中台 →</a>
+        <a class="btn btn-ghost btn-sm" href="/ask-data">问数据</a>
+      </div>
+    </div>
 
-    <!-- 核心指标 -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:20px">
-      <div class="metric-card"><div class="lab">总提交</div><div class="val"><?=$totalSubs?></div></div>
+    <nav class="of-flow-tabs" data-provider="insight-flow">
+      <a class="of-flow-tab <?=$insTab === 'overview' ? 'on' : ''?>" href="/insights?tab=overview">CDP × 洞察总览</a>
+      <a class="of-flow-tab <?=$insTab === 'feed' ? 'on' : ''?>" href="/insights?tab=feed">inFlow 外部情报 (<?=$ifMetrics['insights']?>)</a>
+      <a class="of-flow-tab <?=$insTab === 'verify' ? 'on' : ''?>" href="/insights?tab=verify">14 天验证队列 (<?=$ifMetrics['pending_verifs']?>)</a>
+      <a class="of-flow-tab <?=$insTab === 'console' ? 'on' : ''?>" href="/insights?tab=console">inFlow 控制台</a>
+      <a class="of-flow-tab <?=$insTab === 'config' ? 'on' : ''?>" href="/insights?tab=config">CDP × inFlow 通道</a>
+    </nav>
+
+    <?php if ($ifPostMsg): ?><?=msg($ifPostType, $ifPostMsg)?><?php endif; ?>
+
+    <?php if ($insTab !== 'overview'): ?>
+      <?php
+      inflow_render_workspace([
+          'base_url'    => '/insights',
+          'sub_param'   => 'tab',
+          'sub'         => $insTab,
+          'embedded'    => true,
+          'render_tabs' => false,
+      ]);
+      ?>
+    <?php else: ?>
+
+    <!-- 核心指标（CDP 底座 + 营销反馈 + inFlow 情报） -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px">
+      <div class="metric-card"><div class="lab">CDP 画像底座</div><div class="val" style="color:var(--accent)"><?=number_format($ifMetrics['profiles'])?></div></div>
+      <div class="metric-card"><div class="lab">CDP 行为事件</div><div class="val"><?=number_format($ifMetrics['events'])?></div></div>
+      <div class="metric-card"><div class="lab">inFlow 情报</div><div class="val"><?=$ifMetrics['insights']?></div></div>
+      <div class="metric-card"><div class="lab">待 14 天验证</div><div class="val" style="color:var(--warn)"><?=$ifMetrics['pending_verifs']?></div></div>
+      <div class="metric-card"><div class="lab">表单总提交</div><div class="val"><?=$totalSubs?></div></div>
       <div class="metric-card"><div class="lab">今日提交</div><div class="val" style="color:var(--ok)"><?=$todaySubs?></div></div>
-      <div class="metric-card"><div class="lab">表单数</div><div class="val"><?=count($forms)?></div></div>
-      <div class="metric-card"><div class="lab">调研项目</div><div class="val"><?=count($surveys)?></div></div>
-      <div class="metric-card"><div class="lab">NPS 项目</div><div class="val"><?=count($npsProjects)?></div></div>
+      <div class="metric-card"><div class="lab">调研 / NPS</div><div class="val"><?=count($surveys)?> <span style="font-size:14px;color:var(--text-3)">/ <?=count($npsProjects)?></span></div></div>
+    </div>
+
+    <!-- inFlow 最新情报快报（直连 CDP 底座与 14 天验证闭环） -->
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0">🔭 inFlow 外部情报快报</h3>
+          <span class="badge <?=$ifMetrics['outbound_ready'] ? 'badge-green' : 'badge-gray'?>"><?=$ifMetrics['outbound_ready'] ? 'CDP 出站已连通' : '本地 CDP 模式'?></span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <a class="btn btn-ghost btn-sm" href="/insights?tab=feed">全部情报 →</a>
+          <a class="btn btn-ghost btn-sm" href="/insights?tab=config">通道配置</a>
+        </div>
+      </div>
+      <?php if (!$ifPreviewInsights): ?>
+        <div class="text-sm text-muted" style="padding:10px 4px">暂无外部情报缓存。前往「<a href="/insights?tab=config">CDP × inFlow 通道</a>」配置 HMAC 密钥后，CDP 行为/订单事件与外部趋势情报将自动双向闭环。</div>
+      <?php else: ?>
+        <table>
+          <thead><tr><th>级别</th><th>洞察标题</th><th>推荐动作</th><th>操作</th></tr></thead>
+          <tbody>
+            <?php foreach ($ifPreviewInsights as $ins): ?>
+            <tr>
+              <td><span class="badge badge-gray"><?=htmlspecialchars((string)($ins['severity'] ?? 'info'))?></span></td>
+              <td><strong><?=htmlspecialchars((string)($ins['title'] ?? $ins['insight_id'] ?? ''))?></strong></td>
+              <td class="text-sm"><?=htmlspecialchars((string)($ins['recommended_action'] ?? '-'))?></td>
+              <td>
+                <form method="post" action="/insights?tab=overview" style="display:inline">
+                  <?=csrf_field()?>
+                  <input type="hidden" name="if_act" value="promote">
+                  <input type="hidden" name="insight_id" value="<?=htmlspecialchars((string)($ins['insight_id'] ?? ''))?>">
+                  <input type="hidden" name="title" value="<?=htmlspecialchars((string)($ins['title'] ?? ''))?>">
+                  <input type="hidden" name="recommended_action" value="<?=htmlspecialchars((string)($ins['recommended_action'] ?? ''))?>">
+                  <input type="hidden" name="severity" value="<?=htmlspecialchars((string)($ins['severity'] ?? 'high'))?>">
+                  <button class="btn btn-primary btn-sm">推入 14 天验证</button>
+                </form>
+              </td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      <?php endif; ?>
     </div>
 
     <div class="card" style="margin-bottom:16px">
@@ -182,6 +271,7 @@ admin_header('营销洞察');
         </tbody>
       </table>
     </div>
+    <?php endif; ?>
   </div>
 </div>
 <style>@media(max-width:900px){.insight-grid{grid-template-columns:1fr!important}}</style>

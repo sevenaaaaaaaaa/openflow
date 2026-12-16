@@ -36,6 +36,8 @@ const ADMIN_NAV_ALIAS = [
     'mail-settings' => 'email', 'email-deliverability' => 'email', 'connections' => 'settings', 'payment-settings' => 'shop-settings', 'seo' => 'seo-center', 'seo-tools' => 'seo-center', 'seo-batch' => 'seo-center',
     'seo-console' => 'seo-center', 'redirects' => 'seo-center', 'structured-data' => 'seo-center', 'structured' => 'seo-center', 'bot-insights' => 'seo-center', 'landing' => 'landing-pages',
     'image-seo' => 'seo-center', 'index' => 'deck', 'plugin-page' => 'plugins',
+    // 已原生融合的五大工作台：旧 /plugin-admin/* 直达也高亮对应原生入口
+    'plugin-mflow-geo' => 'content-hub', 'plugin-websflow-builder' => 'landing-pages', 'plugin-learnflow-academy' => 'courses', 'plugin-insight-flow' => 'insights', 'plugin-userloop-engine' => 'automation',
 ];
 
 function admin_nav_icons(): array {
@@ -60,9 +62,6 @@ function admin_nav_pinned(): array {
     if ($pins !== null) return $pins;
     $I = admin_nav_icons();
     $all = [
-        [
-            'id' => 'project-profiles', 'label' => '项目档案', 'tag' => '项目', 'icon' => $I['home'], 'href' => '/project-profiles',
-        ],
         [
             'id' => 'today', 'label' => '今日主线', 'tag' => '主线', 'icon' => $I['home'], 'href' => '/today',
         ],
@@ -126,9 +125,10 @@ function admin_nav_build(bool $includeSystem): array {
     $all = [
         ['id' => 'touch', 'label' => '触达 Touch', 'short' => '触达', 'icon' => $I['touch'], 'desc' => '内容 · 社区 · 学院：对外的每一个触点', 'groups' => [
             ['label' => '内容', 'items' => [
-                ['id' => 'content-hub', 'label' => '内容中心', 'perm' => 'pages', 'hint' => '文章 · 页面 · 下载 · 播客'],
-                ['label' => '内容生产', 'hint' => '任务 · 日历 · 分发', 'subs' => [
+                ['id' => 'content-hub', 'label' => '内容中心 · MFlow', 'perm' => 'pages', 'hint' => '风媒 MFlow · 文章 · 页面 · 下载 · 播客'],
+                ['label' => '内容生产', 'hint' => '风媒 MFlow 看板 · 任务 · 日历 · 分发', 'subs' => [
                     ['id' => 'create', 'label' => '创作台', 'perm' => 'articles', 'hint' => '专栏 · 脚本 · 幻灯片'],
+                    ['id' => 'mflow-board', 'href' => '/content-hub?tab=mflow', 'label' => '风媒 MFlow 看板', 'perm' => 'articles', 'hint' => 'Trello 看板 · 多渠道分发'],
                     ['id' => 'tasks', 'label' => '生产任务', 'perm' => 'tasks'],
                     ['id' => 'product-scout', 'label' => '产品发现', 'perm' => 'articles', 'hint' => '每日 Loop'],
                     ['id' => 'trend-radar', 'label' => '热点雷达', 'perm' => 'settings', 'hint' => '多源热点 → 选题'],
@@ -139,10 +139,10 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'version-diff', 'label' => '版本对比', 'perm' => 'version-diff'],
                     ['id' => 'collaborators', 'label' => '外部协作', 'perm' => 'articles'],
                 ]],
-                ['label' => '页面与落地页', 'hint' => '站点页 · 落地页 · 转化件', 'subs' => [
-                    ['id' => 'pages', 'href' => '/pages?page=index', 'label' => '页面编辑', 'perm' => 'pages'],
+                ['label' => '页面与落地页', 'hint' => '魔块 WebsFlow · 站点页 · 转化件', 'subs' => [
+                    ['id' => 'landing-pages', 'label' => '魔块 WebsFlow · 落地页', 'perm' => ['landing', 'conversion']],
+                    ['id' => 'pages', 'href' => '/pages?page=index', 'label' => '站点页面编辑', 'perm' => 'pages'],
                     ['id' => 'cluster', 'label' => 'Cluster 管理', 'perm' => 'pages'],
-                    ['id' => 'landing-pages', 'label' => '落地页', 'perm' => ['landing', 'conversion']],
                     ['id' => 'modules', 'label' => '模块工厂', 'perm' => ['pages', 'settings'], 'hint' => '可视化定义新模块'],
                     ['id' => 'page-modules', 'label' => '落地页模块', 'perm' => ['landing', 'conversion']],
                     ['id' => 'block-templates', 'label' => '组合模板', 'perm' => ['landing', 'conversion'], 'hint' => '成套区块一次插入'],
@@ -184,8 +184,8 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'bookmarks', 'label' => '收藏', 'perm' => 'bookmarks'],
                     ['id' => 'follows', 'label' => '关注', 'perm' => 'follows'],
                 ]],
-                ['label' => '学院与活动', 'hint' => '课程 · 活动 · 直播 · 咨询', 'subs' => [
-                    ['id' => 'courses', 'label' => '课程', 'perm' => 'courses'],
+                ['label' => '学院与活动', 'hint' => '林下学院 LearnFlow · 课程 · 训练营 · 活动', 'subs' => [
+                    ['id' => 'courses', 'label' => '林下学院 LearnFlow', 'perm' => 'courses', 'hint' => '课程 · 训练营 · 学籍'],
                     ['id' => 'events', 'label' => '活动', 'perm' => 'events'],
                     ['id' => 'live', 'label' => '直播', 'perm' => 'live'],
                     ['id' => 'consultation', 'label' => '1v1 咨询', 'perm' => 'consultation'],
@@ -210,8 +210,18 @@ function admin_nav_build(bool $includeSystem): array {
                 ]],
             ]],
         ]],
-        ['id' => 'insight', 'label' => '洞察 Insight', 'short' => '洞察', 'icon' => $I['insight'], 'desc' => '分析 · 数据：看清发生了什么', 'groups' => [
-            ['label' => '分析', 'items' => [
+        ['id' => 'insight', 'label' => '洞察 Insight', 'short' => '洞察', 'icon' => $I['insight'], 'desc' => 'CDP · inFlow 洞察 · 分析：以客户数据为底座看清发生了什么', 'groups' => [
+            ['label' => 'CDP 与洞察', 'items' => [
+                ['label' => 'CDP 数据中台', 'hint' => '客户数据 · inFlow 洞察 · 事件字典 · 频控', 'subs' => [
+                    ['id' => 'cdp', 'label' => 'CDP 数据中台', 'perm' => 'cdp'],
+                    ['id' => 'event-dictionary', 'label' => '事件字典', 'perm' => 'cdp'],
+                    ['id' => 'frequency-cap', 'label' => '触达频控', 'perm' => 'cdp'],
+                ]],
+                ['label' => '洞察中心 · inFlow', 'hint' => 'CDP 洞察 · 外部情报 · 14 天验证 · 问数据', 'subs' => [
+                    ['id' => 'insights', 'label' => '洞察中心 · inFlow', 'perm' => 'insights'],
+                    ['id' => 'ask-data', 'label' => '问数据', 'perm' => 'insights'],
+                    ['id' => 'profiling', 'label' => '用户画像', 'perm' => 'profiling'],
+                ]],
                 ['label' => '运营分析', 'hint' => '实时 · 路径 · 传播 · 订阅', 'subs' => [
                     ['id' => 'analytics', 'label' => '运营分析', 'perm' => 'analytics'],
                     ['id' => 'reports', 'label' => '自定义报表', 'perm' => 'analytics', 'hint' => '维度×指标×筛选+下钻'],
@@ -226,19 +236,9 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'attribution', 'label' => '增长归因', 'perm' => 'analytics'],
                     ['id' => 'attribution-model', 'label' => '多触点归因', 'perm' => 'analytics'],
                 ]],
-                ['label' => '营销洞察', 'hint' => '洞察 · 问数据 · 画像', 'subs' => [
-                    ['id' => 'insights', 'label' => '营销洞察', 'perm' => 'insights'],
-                    ['id' => 'ask-data', 'label' => '问数据', 'perm' => 'insights'],
-                    ['id' => 'profiling', 'label' => '用户画像', 'perm' => 'profiling'],
-                ]],
                 ['id' => 'abtests', 'label' => 'A/B 测试', 'perm' => 'abtests'],
             ]],
-            ['label' => '数据底座', 'items' => [
-                ['label' => 'CDP 数据中台', 'hint' => '客户数据 · 事件字典 · 频控', 'subs' => [
-                    ['id' => 'cdp', 'label' => 'CDP 数据中台', 'perm' => 'cdp'],
-                    ['id' => 'event-dictionary', 'label' => '事件字典', 'perm' => 'cdp'],
-                    ['id' => 'frequency-cap', 'label' => '触达频控', 'perm' => 'cdp'],
-                ]],
+            ['label' => '埋点与巡检', 'items' => [
                 ['label' => '埋点与接入', 'hint' => '埋点 · 脚本 · 连接器', 'subs' => [
                     ['id' => 'tracking', 'label' => '埋点', 'perm' => 'tracking'],
                     ['id' => 'click-tracking', 'label' => '圈选埋点', 'perm' => 'tracking'],
@@ -260,10 +260,11 @@ function admin_nav_build(bool $includeSystem): array {
                 ['id' => 'tag-rules', 'label' => '标签体系', 'perm' => 'segments'],
             ]],
          ]],
-         ['id' => 'personalize', 'label' => '个性化 Personalize', 'short' => '个性化', 'icon' => $I['person'], 'desc' => '自动化 · 分群 · 触达：对的人看对的东西', 'groups' => [
-            ['label' => '自动化', 'items' => [
-                ['label' => '营销自动化', 'hint' => '旅程 · 画布 · MA同步', 'subs' => [
-                    ['id' => 'automation', 'label' => '营销自动化', 'perm' => 'automation'],
+         ['id' => 'personalize', 'label' => '个性化 Personalize', 'short' => '个性化', 'icon' => $I['person'], 'desc' => '触级 UserLoop · AI 旅程 · 自动化 · 分群 · 触达：对的人看对的东西', 'groups' => [
+            ['label' => '自动化与 AI 旅程', 'items' => [
+                ['label' => '营销自动化 · UserLoop', 'hint' => '触级 UserLoop · 规则流 · AI 旅程 · Loop 态机', 'subs' => [
+                    ['id' => 'automation', 'label' => '营销自动化 · UserLoop', 'perm' => 'automation'],
+                    ['id' => 'userloop-journey', 'href' => '/automation?tab=journey', 'label' => '触级 UserLoop 旅程', 'perm' => 'automation', 'hint' => '8 阶段断点 · Loop 态机 · STO'],
                     ['id' => 'ops-stats', 'label' => '运行与 Token 统计', 'perm' => 'automation', 'hint' => '正在跑的任务 · 每日/每小时 token · 管理员简报'],
                     ['id' => 'canvas', 'label' => '画布流程', 'perm' => 'canvas'],
                     ['id' => 'ma-sync', 'label' => 'MA 融合同步', 'perm' => 'ma-sync'],
@@ -347,6 +348,7 @@ function admin_nav_build(bool $includeSystem): array {
         ['id' => 'system', 'label' => '系统', 'short' => '系统', 'icon' => $I['gear'], 'desc' => '设置 · 用户 · 运维', 'groups' => [
             ['label' => '站点与安全', 'items' => [
                 ['id' => 'settings', 'label' => '系统设置', 'perm' => 'settings'],
+                ['id' => 'project-profiles', 'label' => '项目档案', 'perm' => 'settings', 'hint' => '多项目完全隔离配置与文档'],
                 ['id' => 'site-builder', 'label' => '站点结构', 'perm' => 'site-builder'],
                 ['id' => 'nav-editor', 'label' => '顶栏导航', 'perm' => 'site-builder'],
                 ['id' => 'themes', 'label' => '主题', 'perm' => 'themes'],
@@ -438,9 +440,10 @@ function admin_nav_locate(string $current, string $script = ''): array {
         }
         return null;
     };
-    // 1) 以真实脚本名为准（很多页面传给 admin_sidebar() 的 id 是历史遗留、指向别的页）
+    // 1) 若为插件宿主页且指定了已融合原生入口的 plugin-* id，优先按 current 定位
     if ($script === '') $script = basename((string)($_SERVER['SCRIPT_FILENAME'] ?? ''), '.php');
     $tab = isset($_GET['tab']) ? preg_replace('/[^a-z0-9_-]/i', '', (string)$_GET['tab']) : '';
+    if ($script === 'plugin-page' && str_starts_with($current, 'plugin-') && ($hit = $find($current))) return $hit;
     if ($script !== '') {
         if ($tab !== '' && ($hit = $find($script . '-' . $tab))) return $hit;   // crm?tab=raw → crm-raw
         if ($hit = $find($script)) return $hit;
@@ -519,9 +522,13 @@ function admin_nav_render(string $current, string $script = ''): void {
       <a href="<?=htmlspecialchars($it['href'])?>" class="sb-link<?=$act ? ' active' : ''?>" data-nav="<?=htmlspecialchars($it['id'])?>"<?=$act ? ' aria-current="page"' : ''?>><span><?=htmlspecialchars(__a($it['label']))?><?php if (count($it['subs']) > 1): ?><i class="sb-n"><?=count($it['subs'])?></i><?php endif; ?></span><?php if (!empty($it['hint'])): ?><small><?=htmlspecialchars(__a($it['hint']))?></small><?php endif; ?></a>
       <?php endforeach; endforeach; ?>
       <?php
-      // Platform v3：已启用且声明了目标 TIPS area 的 Flow / Studio 插件直接融入对应区域
+      // Platform v3：未融合进原生主导航的扩展插件才在底部「扩展能力」展示；
+      // 已通过 merged_into 融入内容中心 / 魔块 WebsFlow 落地页 / 学院与活动的能力不再单独重复展示。
       $__areaPlugs = (class_exists('PluginSystem') && method_exists('PluginSystem', 'get_admin_menus_for_area'))
-          ? PluginSystem::get_admin_menus_for_area((string)$area['id'])
+          ? array_values(array_filter(
+              PluginSystem::get_admin_menus_for_area((string)$area['id']),
+              static fn(array $m): bool => empty($m['merged_into'])
+          ))
           : [];
       if ($__areaPlugs): ?>
       <div class="sb-group"><?=htmlspecialchars(__a('扩展能力'))?></div>

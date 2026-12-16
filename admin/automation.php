@@ -4,8 +4,16 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/AutomationSystem.php';
+require_once __DIR__ . '/../lib/UserLoopWorkspace.php';
 require_login();
 require_perm('settings');
+
+$auTab = isset($_GET['edit']) ? 'flows' : (string)($_GET['tab'] ?? 'flows');
+if (!in_array($auTab, ['flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'config'], true)) {
+    $auTab = 'flows';
+}
+$ulPostRes = userloop_handle_post();
+$ulKpi = userloop_kpi_summary();
 
 $flows = automation_get();
 $forms = json_read(DATA_DIR . '/forms/index.json');
@@ -150,7 +158,7 @@ $log = array_reverse(json_read(automation_log_file()));
 $triggerLabels = ['form_submit'=>'表单提交','member_register'=>'用户注册','nps_submit'=>'NPS 评分','page_view'=>'页面访问','article_view'=>'文章浏览','element_click'=>'元素点击','download'=>'资料下载','purchase'=>'购买成功','course_complete'=>'课程学完','course_enroll'=>'课程报名','lesson_complete'=>'完成课时','role_selected'=>'选择角色','tool_use'=>'使用工具','segment_enter'=>'进入分群','segment_exit'=>'退出分群'];
 $behavList = ['page_view','article_view','element_click','download','purchase','course_complete','course_enroll','lesson_complete','role_selected','tool_use','segment_enter','segment_exit'];
 
-admin_header('营销自动化');
+admin_header('触级 UserLoop · 营销自动化与 AI 旅程');
 ?>
 <style>
 .au-h3{font-size:14px;font-weight:800;margin:18px 0 10px;display:flex;align-items:center;gap:8px}
@@ -187,8 +195,53 @@ admin_header('营销自动化');
 <div class="admin-layout">
   <?php admin_sidebar('automation'); ?>
   <div class="main">
-    <h1>营销自动化</h1>
-    <p class="sub">自动化邮件流程 · 触发条件 → 动作（发邮件/通知/延迟/企业微信/公众号）</p>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="margin-bottom:4px">触级 UserLoop · 营销自动化与 AI 旅程</h1>
+          <span class="of-flow-banner-tag">UserLoop</span>
+        </div>
+        <p class="sub" style="margin-bottom:10px">触发器规则流与触级 UserLoop 8 阶段旅程断点、Loop 验证态机、可解释 Churn/LTV/STO、AI 风险审批深度融合</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="/cdp" class="btn btn-ghost btn-sm">CDP 数据中台 →</a>
+        <a href="/automation?edit=new" class="btn btn-primary btn-sm">新建规则流程</a>
+      </div>
+    </div>
+
+    <nav class="of-flow-tabs" data-provider="userloop-engine">
+      <a class="of-flow-tab <?=$auTab === 'flows' ? 'on' : ''?>" href="/automation?tab=flows">自动化流程 (<?=count($flows)?>)</a>
+      <a class="of-flow-tab <?=$auTab === 'journey' ? 'on' : ''?>" href="/automation?tab=journey">UserLoop 8 阶段旅程</a>
+      <a class="of-flow-tab <?=$auTab === 'loops' ? 'on' : ''?>" href="/automation?tab=loops">Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
+      <a class="of-flow-tab <?=$auTab === 'scoring' ? 'on' : ''?>" href="/automation?tab=scoring">Churn / LTV / STO</a>
+      <a class="of-flow-tab <?=$auTab === 'approvals' ? 'on' : ''?>" href="/automation?tab=approvals">AI 风险审批 (<?=$ulKpi['pending_decisions']?>)</a>
+      <a class="of-flow-tab <?=$auTab === 'identities' ? 'on' : ''?>" href="/automation?tab=identities">实名台账 (<?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?>)</a>
+      <a class="of-flow-tab <?=$auTab === 'ab' ? 'on' : ''?>" href="/automation?tab=ab">A/B z 检验</a>
+      <a class="of-flow-tab <?=$auTab === 'archive' ? 'on' : ''?>" href="/automation?tab=archive">原报文归档</a>
+      <a class="of-flow-tab <?=$auTab === 'config' ? 'on' : ''?>" href="/automation?tab=config">桥接配置</a>
+    </nav>
+
+    <?php if ($auTab !== 'flows'): ?>
+      <?php
+      userloop_render_workspace([
+          'base_url'    => '/automation',
+          'tab_param'   => 'tab',
+          'tab'         => $auTab,
+          'embedded'    => true,
+          'render_tabs' => false,
+          'render_kpis' => true,
+          'post_result' => $ulPostRes,
+      ]);
+      ?>
+    <?php else: ?>
+
+    <div class="of-flow-kpis" style="margin-bottom:16px">
+      <a class="of-flow-kpi" href="/automation?tab=identities" style="text-decoration:none;color:inherit"><div class="k-l">实名客户 / 主身份</div><div class="k-v"><?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?> <span class="k-s">/ <?=number_format((int)$ulKpi['id_stats']['canonical_profiles'])?></span></div></a>
+      <a class="of-flow-kpi" href="/automation?tab=loops" style="text-decoration:none;color:inherit"><div class="k-l">Loop 态机 / 有效率</div><div class="k-v"><?=(int)$ulKpi['loop_stats']['total']?> <span class="k-s">· <?=$ulKpi['loop_stats']['verified_rate']?>%</span></div></a>
+      <a class="of-flow-kpi" href="/automation?tab=approvals" style="text-decoration:none;color:inherit"><div class="k-l">AI 中风险待审批</div><div class="k-v"><?=$ulKpi['pending_decisions']?></div></a>
+      <a class="of-flow-kpi" href="/automation?tab=archive" style="text-decoration:none;color:inherit"><div class="k-l">原报文归档</div><div class="k-v"><?=number_format((int)$ulKpi['raw_stats']['total'])?></div></a>
+    </div>
+
     <?php if (function_exists('automation_flows_stats')): $allStats = automation_flows_stats(); ?>
     <div class="card" style="padding:16px;margin-bottom:16px">
       <h3 style="font-size:14px;font-weight:700;margin-bottom:10px">📊 流程漏斗洞察</h3>
@@ -340,6 +393,7 @@ admin_header('营销自动化');
         </tbody>
       </table>
     </div>
+    <?php endif; ?>
     <?php endif; ?>
   </div>
 </div>

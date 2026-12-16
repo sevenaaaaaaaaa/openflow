@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 /**
- * 项目档案中心（顶级入口 · /project-profiles）
+ * 项目档案中心（系统设置 · /project-profiles）
  *
- * 每个项目（nownexts.com / Lovart Global / Moodio / 自定义项目）拥有完全隔离的目录与配置：
+ * 每个项目拥有完全隔离的运行时目录（data/profiles/{project_id}/，gitignored）：
  *   - 切换档案 = 切换当前全局项目上下文（Session + Cookie）
  *   - 独立项目文档库（品牌规范 / 定位手册 / 写作 SOP，向人与外部强 Agent 开放）
  *   - 独立 CMS 配置与凭据（OpenFlow 本地 CMS 或 Sanity CMS 隔离 Token，0600 落盘）
- *   - 当项目启用 Sanity CMS 时（如 Lovart Global），直接在后台统一管理内容队列、推草稿与人工一键发布
+ *   - 当项目启用 Sanity CMS 时，直接在后台统一管理内容队列、推草稿与人工一键发布
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ProjectProfiles.php';
@@ -15,7 +15,7 @@ require_once __DIR__ . '/../lib/SanityBridge.php';
 require_once __DIR__ . '/../lib/MFlowFactory.php';
 require_login();
 
-// 顶栏快速切换项目（GET ?switch=lovart&back=/plugin-admin/mflow-geo）
+// 顶栏快速切换项目（GET ?switch={project_id}&back=/plugin-admin/mflow-geo）
 if (isset($_GET['switch']) && is_string($_GET['switch']) && $_GET['switch'] !== '') {
     $sw = project_profile_switch($_GET['switch']);
     if (!empty($sw['ok'])) {
@@ -76,8 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'dataset'     => (string)($_POST['sanity_dataset'] ?? 'production'),
                 'api_version' => (string)($_POST['sanity_api_version'] ?? '2025-01-01'),
                 'token'       => (string)($_POST['sanity_token'] ?? ''),
-                'doc_types'   => (string)($_POST['sanity_doc_types'] ?? 'blog,news,compositePage'),
-                'studio_url'  => (string)($_POST['sanity_studio_url'] ?? ''),
+                'doc_types'             => (string)($_POST['sanity_doc_types'] ?? 'blog,compositePage'),
+                'studio_url'            => (string)($_POST['sanity_studio_url'] ?? ''),
+                'forbidden_project_ids' => (string)($_POST['sanity_forbidden_ids'] ?? ''),
             ],
             'analytics'   => [
                 'ga4_id'   => trim((string)($_POST['ga4_id'] ?? '')),
@@ -96,6 +97,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $r = project_doc_save($activeId, $docSlug, $docBody);
         $msgType = !empty($r['ok']) ? 'success' : 'error';
         $msg = !empty($r['ok']) ? '项目文档已保存：' . (string)$r['slug'] . '.md' : ('保存文档失败：' . (string)($r['error'] ?? ''));
+    } elseif ($act === 'seed_playbooks') {
+        $r = project_profile_seed_playbooks($activeId, false);
+        $msgType = !empty($r['ok']) ? 'success' : 'error';
+        $msg = !empty($r['ok'])
+            ? sprintf('已为项目 %s 注入标准规范包：新增 %d 篇，保留已有 %d 篇。', $activeId, count((array)($r['created'] ?? [])), count((array)($r['skipped'] ?? [])))
+            : ('注入规范包失败：' . (string)($r['error'] ?? ''));
     } elseif ($act === 'test_sanity') {
         $prof = project_profile_active();
         $sanityTestRes = sanity_verify_connection((array)($prof['cms'] ?? []));
@@ -114,9 +121,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
         $msgType = !empty($r['ok']) ? 'success' : 'error';
         $msg = !empty($r['ok']) ? '已写入 Sanity 草稿：' . (string)$r['draft_id'] : ('推草稿失败：' . (string)($r['error'] ?? ''));
+    } elseif ($act === 'sanity_gate_check') {
+        $prof = project_profile_active();
+        $did = trim((string)($_POST['draft_id'] ?? ''));
+        $q = sanity_query((array)($prof['cms'] ?? []), '*[_id == $id][0]', ['id' => $did]);
+        if (!empty($q['ok']) && is_array($q['result'] ?? null)) {
+            $g = sanity_gate_document((array)$q['result']);
+            $msgType = !empty($g['ok']) ? 'success' : 'error';
+            $msg = !empty($g['ok'])
+                ? sprintf('门禁体检通过 (%s · weq=%d · warnings=%d)', $did, (int)($g['metrics']['weq'] ?? 0), count((array)$g['warnings']))
+                : ('门禁体检拦截 (' . $did . ')：' . implode('；', (array)$g['blocks']));
+        } else {
+            $msgType = 'error';
+            $msg = '拉取草稿失败：' . (string)($q['error'] ?? '草稿不存在');
+        }
     } elseif ($act === 'sanity_publish') {
         $prof = project_profile_active();
-        $r = sanity_publish_draft((array)($prof['cms'] ?? []), trim((string)($_POST['draft_id'] ?? '')));
+        $r = sanity_publish_draft((array)($prof['cms'] ?? []), trim((string)($_POST['draft_id'] ?? '')), null, [
+            'enforce_gate' => empty($_POST['skip_gate']),
+            'skip_gate'    => !empty($_POST['skip_gate']),
+        ]);
         $msgType = !empty($r['ok']) ? 'success' : 'error';
         $msg = !empty($r['ok']) ? '已人工审批发布到 Sanity 正式文档：' . (string)$r['published_id'] : ('发布失败：' . (string)($r['error'] ?? ''));
     } elseif ($act === 'sanity_unpublish') {
@@ -152,7 +176,7 @@ admin_header('项目档案 · ' . (string)$active['name']);
     <div class="of-flow-head">
       <div>
         <h1>项目档案中心 <span class="of-pill of-pill-accent">当前：<?=htmlspecialchars((string)$active['name'])?></span></h1>
-        <p class="sub">每个项目（nownexts.com / Lovart Global / Moodio 等）拥有完全隔离的配置、凭据、项目文档与内容队列；切换档案即切换项目。</p>
+        <p class="sub">每个项目拥有完全隔离的配置、凭据、项目文档与内容队列（全部落盘于运行时目录 <code>data/profiles/</code>，不进代码仓库）；切换档案即切换项目。</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn btn-primary btn-sm" href="/plugin-admin/mflow-geo?tab=board">打开该项目内容看板 →</a>
@@ -191,6 +215,11 @@ admin_header('项目档案 · ' . (string)$active['name']);
             <input name="doc" placeholder="新建文档 slug（如 brand-voice）" required>
             <button class="btn btn-ghost btn-sm">+ 打开/新建文档</button>
           </form>
+          <form method="post" style="margin-top:8px">
+            <?=csrf_field()?>
+            <input type="hidden" name="pp_action" value="seed_playbooks">
+            <button class="btn btn-ghost btn-sm" style="width:100%">注入 MFlow 标准规范包 (6篇)</button>
+          </form>
         </div>
         <div class="card">
           <h2>编辑文档：<code><?=htmlspecialchars($editDocSlug)?>.md</code>（项目 <code><?=htmlspecialchars($activeId)?></code> 隔离空间）</h2>
@@ -212,7 +241,7 @@ admin_header('项目档案 · ' . (string)$active['name']);
           <input type="hidden" name="pp_action" value="save_config">
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
             <div class="field"><label>项目名称</label><input name="name" value="<?=htmlspecialchars((string)$active['name'])?>" required></div>
-            <div class="field"><label>站点域名</label><input name="domain" value="<?=htmlspecialchars((string)($active['domain'] ?? ''))?>" placeholder="https://www.lovart.ai"></div>
+            <div class="field"><label>站点域名</label><input name="domain" value="<?=htmlspecialchars((string)($active['domain'] ?? ''))?>" placeholder="https://example.com"></div>
             <div class="field"><label>目标语种（逗号分隔）</label><input name="languages" value="<?=htmlspecialchars(implode(',', (array)($active['languages'] ?? ['zh','en'])))?>"></div>
             <div class="field"><label>CMS 驱动</label>
               <select name="cms_driver">
@@ -234,6 +263,7 @@ admin_header('项目档案 · ' . (string)$active['name']);
             </div>
             <div class="field"><label>Sanity API Token（带读写权限，留空保持原密钥不变）</label><input type="password" name="sanity_token" placeholder="留空表示不修改已保存 Token"></div>
             <div class="field"><label>Sanity Studio URL（可选）</label><input name="sanity_studio_url" value="<?=htmlspecialchars((string)($active['cms']['studio_url'] ?? ''))?>" placeholder="https://studio.example.com"></div>
+            <div class="field"><label>禁止写入的 Sanity Project ID（防串库护栏，逗号分隔）</label><input name="sanity_forbidden_ids" value="<?=htmlspecialchars(implode(',', (array)($active['cms']['forbidden_project_ids'] ?? [])))?>" placeholder="填写其它项目 ID 防止误写"></div>
           </fieldset>
 
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
@@ -261,7 +291,7 @@ admin_header('项目档案 · ' . (string)$active['name']);
           <form method="post"><?=csrf_field()?><input type="hidden" name="pp_action" value="test_sanity"><button class="btn btn-ghost btn-sm">检查连通性</button></form>
         </div>
         <?php if (empty($active['cms']['project_id'])): ?>
-          <?=empty_state('尚未填写该项目 Sanity Project ID 与 Token', '先在「独立隔离配置」中填入 Lovart Global（或当前项目）的 Sanity Project ID 与 API Token，保存后即可实时管理草稿与一键发布。', '前往配置 Sanity 凭据', '/project-profiles?tab=config')?>
+          <?=empty_state('尚未填写该项目 Sanity Project ID 与 Token', '先在「独立隔离配置」中填入当前项目的 Sanity Project ID 与 API Token，保存后即可实时管理草稿与一键发布。', '前往配置 Sanity 凭据', '/project-profiles?tab=config')?>
         <?php else: ?>
           <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:12px;align-items:end">
             <?=csrf_field()?>
@@ -299,7 +329,8 @@ admin_header('项目档案 · ' . (string)$active['name']);
                 <td><?=htmlspecialchars(substr($sd['updated_at'], 0, 19))?></td>
                 <td>
                   <?php if ($sd['is_draft']): ?>
-                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pp_action" value="sanity_publish"><input type="hidden" name="draft_id" value="<?=htmlspecialchars($sd['id'])?>"><button class="btn btn-primary btn-sm">审批发布</button></form>
+                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pp_action" value="sanity_gate_check"><input type="hidden" name="draft_id" value="<?=htmlspecialchars($sd['id'])?>"><button class="btn btn-ghost btn-sm">门禁体检</button></form>
+                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pp_action" value="sanity_publish"><input type="hidden" name="draft_id" value="<?=htmlspecialchars($sd['id'])?>"><button class="btn btn-primary btn-sm">过门禁发布</button></form>
                   <?php else: ?>
                     <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pp_action" value="sanity_unpublish"><input type="hidden" name="doc_id" value="<?=htmlspecialchars($sd['id'])?>"><button class="btn btn-ghost btn-sm">撤回草稿</button></form>
                   <?php endif; ?>
