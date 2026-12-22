@@ -31,8 +31,10 @@ $billingProvider = is_array($billingSlot) ? (string)($billingSlot['provider'] ??
 .cart-sum{display:flex;flex-direction:column;gap:6px;font-size:14px}
 .cart-sum .row{display:flex;justify-content:space-between}
 .cart-sum .total{font-size:18px;font-weight:800;color:var(--accent)}
+.cart-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:24px}
+@media(max-width:760px){.cart-grid{grid-template-columns:1fr}.cart-row{flex-wrap:wrap}.cart-row .nm{flex-basis:100%}}
 </style>
-<script src="/assets/inject.js?v=20261026a" defer></script>
+<script src="/assets/inject.js?v=<?=OF_SHELL_VER?>" defer></script>
 </head>
 <body data-of-main>
 <?php of_shell('cart'); ?>
@@ -41,7 +43,7 @@ $billingProvider = is_array($billingSlot) ? (string)($billingSlot['provider'] ??
   <section class="sec reveal in" data-od-anchor>
     <div class="sec-head row"><div><span class="kicker">购物车</span><h1>确认你的选择</h1></div></div>
 
-    <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px" class="cart-grid">
+    <div class="cart-grid">
       <!-- 商品列表 -->
       <div class="card" style="padding:20px">
         <h2 style="font-size:15px;margin-bottom:6px">商品（<?=count($summary['items'])?>）</h2>
@@ -49,15 +51,15 @@ $billingProvider = is_array($billingSlot) ? (string)($billingSlot['provider'] ??
         <?php if (empty($summary['items'])): ?>
           <div class="empty" style="padding:40px 0">购物车是空的。去 <a href="/courses" style="color:var(--accent)">课程</a> 或 <a href="/marketplace" style="color:var(--accent)">市场</a> 逛逛。</div>
         <?php else: foreach ($summary['items'] as $it): ?>
-          <div class="cart-row" data-id="<?=htmlspecialchars($it['item_id'])?>" data-type="<?=htmlspecialchars($it['type'])?>">
+          <div class="cart-row" data-id="<?=htmlspecialchars($it['id'])?>" data-type="<?=htmlspecialchars($it['type'])?>">
             <div class="nm"><b><?=htmlspecialchars($it['name'])?></b><div class="text-sm text-muted mono">¥<?=number_format($it['price'],2)?> × <?=$it['qty']?></div></div>
             <div class="qty">
-              <button onclick="cartQty('<?=$it['item_id']?>','<?=$it['type']?>',-1)">−</button>
+              <button onclick="cartQty(this,-1)">−</button>
               <input type="text" value="<?=$it['qty']?>" readonly>
-              <button onclick="cartQty('<?=$it['item_id']?>','<?=$it['type']?>',1)">+</button>
+              <button onclick="cartQty(this,1)">+</button>
             </div>
             <div style="min-width:80px;text-align:right;font-weight:700">¥<?=number_format($it['price'] * $it['qty'], 2)?></div>
-            <button class="btn btn-ghost btn-sm" onclick="cartRemove('<?=$it['item_id']?>','<?=$it['type']?>')" title="移除">✕</button>
+            <button class="btn btn-ghost btn-sm" onclick="cartQty(this,0)" title="移除">✕</button>
           </div>
         <?php endforeach; endif; ?>
         </div>
@@ -96,15 +98,11 @@ function cartRefresh(d){
 function cartAdd(itemId, type, name, price, qty){
   fetch('/api/cart.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'add',item_id:itemId,type:type,name:name,price:price,qty:qty||1})}).then(r=>r.json()).then(cartRefresh);
 }
-function cartQty(itemId, type, delta){
-  // 读当前 qty 再 ±1（从 DOM input）
-  var row = document.querySelector('.cart-row[data-id="'+itemId+'"][data-type="'+type+'"]');
-  var cur = row ? parseInt(row.querySelector('.qty input').value,10) : 1;
-  var next = Math.max(0, cur + delta);
+function cartQty(button, delta){
+  var row = button.closest('.cart-row');
+  var itemId = row.dataset.id, type = row.dataset.type;
+  var next = delta ? Number(row.querySelector('.qty input').value) + delta : 0;
   fetch('/api/cart.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'update',item_id:itemId,type:type,qty:next})}).then(r=>r.json()).then(cartRefresh);
-}
-function cartRemove(itemId, type){
-  fetch('/api/cart.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'remove',item_id:itemId,type:type})}).then(r=>r.json()).then(cartRefresh);
 }
 function cartCoupon(){
   var code = document.getElementById('couponCode').value.trim();
@@ -119,7 +117,7 @@ function cartCheckout(){
   fetch('/api/cart.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'checkout'})}).then(r=>r.json()).then(function(d){
     if (!d.ok) { fcToast(d.error||'结算失败'); if (btn) { btn.disabled=false; btn.textContent='去结算 →'; } return; }
     if (d.pay_url) location.href = d.pay_url;
-    else if (d.order) location.href = '/order-success?id=' + encodeURIComponent(d.order.id);
+    else if (d.order_id) location.href = '/order-success?order=' + encodeURIComponent(d.order_id);
     else location.reload();
   }).catch(function(){ if (btn) { btn.disabled=false; btn.textContent='去结算 →'; } });
 }

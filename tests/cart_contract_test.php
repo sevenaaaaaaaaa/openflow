@@ -85,6 +85,11 @@ $r = cart_apply_coupon('FAKECODE');
 ok(!$r['ok'], '无效优惠码被拒');
 
 // 10. 结算免费订单（价格为0）
+json_write(DATA_DIR . '/courses/index.json', [['id' => 'free1'], ['id' => 'paid1']]);
+json_write(DATA_DIR . '/shop/settings.json', ['course_prices' => ['free1' => 0, 'paid1' => 199]]);
+cart_clear();
+cart_add('paid1', 'course', '付费课程', 0.00);
+ok(!cart_checkout('test_member')['ok'] && !cart_is_empty(), '未按目录定价的课程不交付');
 cart_clear();
 cart_add('free1', 'course', '免费课程', 0.00, 1);
 $r = cart_checkout('test_member');

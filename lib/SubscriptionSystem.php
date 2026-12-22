@@ -188,41 +188,22 @@ function sub_attempt_renewals(): array {
         $attempts = (int)($s['renew_attempts'] ?? 0);
         if ($attempts >= $maxAttempts) continue; // 已达最大尝试次数
 
-        $attempted++;
-        $s['renew_attempts'] = $attempts + 1;
-
-        // 尝试支付
+        if (($s['pending_renewal_for'] ?? '') === $expires) continue;
         $renewResult = sub_try_renew_payment($mid, $s);
-        if ($renewResult['ok']) {
-            $succeeded++;
-            // 续费成功：延长到期日，重置尝试次数
-            $plan = sub_plan($s['plan_id'] ?? '');
-            $period = $plan['period'] ?? 'month';
-            $newExpiry = ($period === 'year')
-                ? date('Y-m-d', strtotime($expires . ' +1 year'))
-                : date('Y-m-d', strtotime($expires . ' +1 month'));
-            $s['expires_at'] = $newExpiry;
-            $s['renewed_at'] = date('Y-m-d H:i:s');
-            $s['renew_attempts'] = 0;
-            $s['status'] = 'active';
-            $s['cancel_at'] = '';
-            $s['history'][] = ['ts' => date('Y-m-d H:i:s'), 'action' => 'renewed', 'method' => $renewResult['method'] ?? '', 'expires' => $newExpiry];
-            // 发送续费确认（旁路）
-            if (function_exists('sub_send_renewal_email')) sub_send_renewal_email($mid, $s, $newExpiry);
-        } else {
-            $failed++;
-            $s['history'][] = ['ts' => date('Y-m-d H:i:s'), 'action' => 'renew_failed', 'reason' => $renewResult['error'] ?? 'payment_failed'];
-            // 达到最大尝试次数时标记待取消
-            if ($s['renew_attempts'] >= $maxAttempts) {
-                $s['status'] = 'pending_cancel';
-                $s['cancel_reason'] = '自动续费失败（已尝试 ' . $s['renew_attempts'] . ' 次）';
-                $s['cancel_at'] = $expires;
-                $s['history'][] = ['ts' => date('Y-m-d H:i:s'), 'action' => 'pending_cancel_renew_failed'];
-            }
+        if (!empty($renewResult['unavailable'])) continue;
+        $attempted++;
+        // 普通收银台只能创建待支付订单。由 shop_mark_paid 收到支付确认后延长权益。
+        if (!empty($renewResult['pending'])) {
+            $s['pending_renewal_for'] = $expires;
+            $s['history'][] = ['ts' => date('Y-m-d H:i:s'), 'action' => 'renewal_pending', 'order_id' => $renewResult['order_id']];
+            continue;
         }
+        $s['renew_attempts'] = $attempts + 1;
+        $failed++;
+        $s['history'][] = ['ts' => date('Y-m-d H:i:s'), 'action' => 'renew_failed', 'reason' => $renewResult['error']];
     }
     unset($s);
-    sub_save_state($state);
+    if ($attempted) sub_save_state($state);
     return ['ok' => true, 'attempted' => $attempted, 'succeeded' => $succeeded, 'failed' => $failed];
 }
 
@@ -237,8 +218,9 @@ function sub_try_renew_payment(string $memberId, array $sub): array {
 
     // 使用上次支付方式（或默认通道）
     $method = $sub['payment_method'] ?? '';
-    if (empty($method) || !function_exists('payment_channel_ready') || !payment_channel_ready($method)) {
-        return ['ok' => false, 'error' => '支付通道不可用'];
+    if (empty($method) || !function_exists('payment_channel_ready') || !payment_channel_ready($method)
+        || !function_exists('payment_channel_create') || !function_exists('shop_orders_file')) {
+        return ['ok' => false, 'unavailable' => true, 'error' => '支付通道不可用'];
     }
 
     // 创建订单
@@ -248,26 +230,22 @@ function sub_try_renew_payment(string $memberId, array $sub): array {
         'member_id'   => $memberId,
         'type'        => 'subscription',
         'plan_id'     => $sub['plan_id'],
+        'period'      => $plan['period'] ?? 'month',
+        'auto_renew'  => true,
+        'course_title' => '续费：' . $plan['name'],
         'amount'      => $amount,
         'currency'    => sub_settings()['currency'] ?? 'CNY',
         'status'      => 'pending',
         'payment_method' => $method,
         'created_at'  => date('Y-m-d H:i:s'),
     ];
-    if (function_exists('shop_all_orders')) {
-        $orders = shop_all_orders();
-        $orders[] = $order;
-        if (function_exists('json_write')) json_write(DATA_DIR . '/shop/orders.json', $orders);
+    if (!json_update(shop_orders_file(), static fn(array $orders) => [...$orders, $order])['ok']) {
+        return ['ok' => false, 'unavailable' => true, 'error' => '续费订单保存失败'];
     }
 
-    // 调用支付通道创建支付
-    if (function_exists('payment_channel_create')) {
-        $result = payment_channel_create($method, $order);
-        if (!empty($result['pay_url']) || !empty($result['qrcode'])) {
-            // 支付创建成功（需要用户完成支付，或自动扣款通道直接完成）
-            $sub['order_id'] = $orderId;
-            return ['ok' => true, 'method' => $method, 'order_id' => $orderId, 'pay_url' => $result['pay_url'] ?? ''];
-        }
+    $result = payment_channel_create($method, $order);
+    if (!empty($result['ok']) && (!empty($result['pay_url']) || !empty($result['qrcode']))) {
+        return ['ok' => false, 'pending' => true, 'order_id' => $orderId];
     }
     return ['ok' => false, 'error' => '支付创建失败'];
 }

@@ -169,6 +169,58 @@ check('加密货币 USDT ¥0.01 真实 HMAC-SHA256 回调验签 + 交付 + 自�
 $badAli = pf_alipay_handle_notify(['app_id' => '2026', 'out_trade_no' => 'FAKE', 'trade_status' => 'TRADE_SUCCESS', 'sign' => 'bad'], ['app_id' => '2026', 'alipay_public_key' => '']);
 check('支付宝伪造签名回调被严格 401 拒绝', empty($badAli['ok']) && ($badAli['status'] ?? 0) === 401);
 
+require_once __DIR__ . '/../lib/CartSystem.php';
+require_once __DIR__ . '/../lib/MemberSystem.php';
+require_once __DIR__ . '/../lib/ShopSystem.php';
+FamilyBridge::saveConfig('payflow-commerce', ['native_checkout_enabled' => true]);
+json_write(DATA_DIR . '/courses/index.json', [['id' => 'rbe-bootcamp']]);
+json_write(shop_settings_file(), ['course_prices' => ['rbe-bootcamp' => 128.50]]);
+cart_clear();
+cart_add('rbe-bootcamp', 'course', '实战营', 128.50);
+$checkout = cart_checkout('mem_b3_1', 'alipay');
+$id = $checkout['order_id'];
+$native = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$id])[0];
+check('购物车保留真实会员、SKU、金额、通道和会员订单链接', $native['email'] === 'buyer@example.com'
+    && $native['product_slug'] === 'rbe-bootcamp' && $native['channel'] === 'alipay_rsa2'
+    && $checkout['pay_url'] === '/order-success?order=' . $id);
+check('未支付不能退款', !pf_order_refund($id)['ok']);
+$before = pf_revenue_summary();
+$key = openssl_pkey_new(['private_key_bits' => 2048]);
+openssl_pkey_export($key, $private);
+$config = ['alipay_public_key' => openssl_pkey_get_details($key)['key']];
+$notify = static function (string $amount) use ($id, $private, $config): array {
+    $post = ['out_trade_no' => $id, 'trade_status' => 'TRADE_SUCCESS', 'total_amount' => $amount];
+    $post['sign'] = pf_alipay_sign($post, $private);
+    return pf_alipay_handle_notify($post, $config);
+};
+check('签名正确但差一分、通道不符及旧商城通知均不能入账', !$notify('128.49')['ok']
+    && !pf_confirm_payment($id, 'wechat_v3', 12850)['ok'] && !shop_mark_paid($id, 'xfpay')
+    && pf_revenue_summary() === $before);
+Database::execute("CREATE TEMP TRIGGER fail_delivery BEFORE INSERT ON pf_deliveries BEGIN SELECT RAISE(ABORT, 'delivery unavailable'); END");
+$rolledBack = false;
+try {
+    $notify('128.50');
+} catch (PDOException $e) {
+    $rolledBack = str_contains($e->getMessage(), 'delivery unavailable');
+} finally {
+    Database::execute('DROP TRIGGER fail_delivery');
+}
+check('发货失败回滚双方订单和权益，支付回调可重试', $rolledBack && pf_revenue_summary() === $before
+    && shop_orders_for_member('mem_b3_1', 'pending')[0]['id'] === $id
+    && pf_entitlement_get('buyer@example.com')['order_no'] === $ord['order']['order_no']);
+check('重复回调只入账一次，商城与学籍可查同一订单', $notify('128.50')['ok'] && !empty($notify('128.50')['deduped'])
+    && pf_revenue_summary()['gross_revenue'] === $before['gross_revenue'] + 128.50
+    && in_array('rbe-bootcamp', shop_course_ids_for_member('mem_b3_1'), true)
+    && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['order_no'] === $id);
+check('旧单退款不影响新单会员和学籍', pf_order_refund($ord['order']['order_no'])['ok']
+    && pf_entitlement_get('buyer@example.com')['active']
+    && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['status'] === 'active');
+check('部分退款不能误触发全额撤权', !shop_refund_order($id, '', 1.0)['ok'] && pf_entitlement_get('buyer@example.com')['active']);
+check('商城全额退款同步撤课，迟到的支付不能复活订单', shop_refund_order($id)['ok']
+    && !empty(pf_order_refund($id)['deduped']) && !$notify('128.50')['ok']
+    && !shop_course_ids_for_member('mem_b3_1')
+    && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['status'] === 'revoked');
+
 // 清理
 $rm = function (string $d) use (&$rm): void {
     if (!is_dir($d)) return;

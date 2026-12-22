@@ -120,12 +120,20 @@ ok($remResult['ok'], '提醒函数执行成功');
 // 无邮件函数时仍计数（旁路设计：失败不影响主逻辑，但计数器仍递增）
 ok($remResult['sent'] >= 0, '提醒计数正确（无邮件函数时计数器仍工作）');
 
-// 15. 自动续费（无支付通道时会尝试但失败）
+// 15. 支付链接不等于已收款。
+function payment_channel_ready(string $method): bool { return $method === 'test'; }
+function payment_channel_create(string $method, array $order): array { return ['ok' => true, 'pay_url' => 'https://example.com/pay']; }
+function shop_orders_file(): string { return DATA_DIR . '/shop/orders.json'; }
+function json_update(string $path, callable $fn): array { return ['ok' => json_write($path, $fn(json_read($path)))]; }
+$expires = date('Y-m-d', strtotime('+1 day'));
+foreach (['test', 'unavailable'] as $method) {
+    sub_set_member($method, ['plan_id' => 'monthly', 'status' => 'active', 'auto_renew' => true, 'payment_method' => $method, 'expires_at' => $expires]);
+}
 $renewResult = sub_attempt_renewals();
-ok($renewResult['ok'], '续费函数执行成功');
-// 无支付通道时会尝试续费，但支付创建失败
-ok($renewResult['attempted'] >= 0, '续费尝试计数正确');
-ok($renewResult['failed'] >= 0, '续费失败计数正确');
+ok($renewResult['succeeded'] === 0 && sub_get_member('test')['expires_at'] === $expires, '收到付款链接不提前续期');
+sub_attempt_renewals();
+ok(count(json_read(shop_orders_file())) === 1 && json_read(shop_orders_file())[0]['status'] === 'pending', '重复心跳只保留一张待支付单');
+ok(empty(sub_get_member('unavailable')['renew_attempts']), '支付通道未就绪不累计失败');
 
 // 16. 设置保存
 $subSettings['reminder_days'] = '14,7,3,1';

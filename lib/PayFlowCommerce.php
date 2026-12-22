@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/Txn.php';
 
 if (!defined('PF_PAYMENT_CHANNELS')) {
     define('PF_PAYMENT_CHANNELS', [
@@ -397,6 +398,34 @@ if (!function_exists('pf_commerce_ensure')) {
         return $rows;
     }
 
+    // PayFlow 决定状态；购物车文件只保留商品明细和供旧读取方使用的投影。
+    function pf_project_cart(array $order, string $status, string $now, string $reason = ''): void {
+        if (!str_starts_with($order['order_no'], 'cart_')) return;
+        $result = json_update(DATA_DIR . '/shop/orders.json', static function (array $orders) use ($order, $status, $now, $reason) {
+            foreach ($orders as &$cart) {
+                if ($cart['id'] !== $order['order_no']) continue;
+                if (($cart['email'] ?? '') !== $order['email'] || ($cart['product_slug'] ?? '') !== $order['product_slug']
+                    || (float)$cart['total'] !== (float)$order['amount']) {
+                    throw new RuntimeException('购物车与 PayFlow 订单不一致，请核账');
+                }
+                $cart['status'] = $status;
+                $cart[$status . '_at'] = $now;
+                $cart['payment_method'] = $order['channel'];
+                if ($status === 'refunded') {
+                    $cart['refund_amount'] = $cart['total'];
+                    $cart['refund_reason'] = $reason;
+                } elseif (!empty($cart['coupon'])) {
+                    require_once __DIR__ . '/CouponSystem.php';
+                    $coupon = coupon_by_code($cart['coupon']);
+                    if ($coupon) coupon_mark_used($coupon['id'], $cart['member_id'], $cart['id']);
+                }
+                return $orders;
+            }
+            throw new RuntimeException('购物车订单不存在');
+        });
+        if (!$result['ok']) throw new RuntimeException('购物车订单更新失败');
+    }
+
     /**
      * 标记订单已支付（幂等）→ 激活权益 + 虚拟货自动发货 + 生成冻结佣金 + 广播 commerce.order.paid（触发 LearnFlow 开课与 UserLoop 实名归因）
      *
@@ -405,17 +434,29 @@ if (!function_exists('pf_commerce_ensure')) {
      */
     function pf_order_mark_paid(string $orderNo, array $opts = []): array {
         pf_commerce_ensure();
-        $rows = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
-        if (!$rows) return ['ok' => false, 'error' => 'order_not_found'];
-        $order = $rows[0];
-        if ((string)$order['status'] === 'paid') {
-            return ['ok' => true, 'deduped' => true, 'order' => $order];
-        }
+        return pf_transition_order($orderNo, 'paid', $opts);
+    }
 
-        $now = date('c');
-        Database::execute("UPDATE pf_orders SET status = 'paid', paid_at = ?, updated_at = ? WHERE order_no = ?", [$now, $now, $orderNo]);
-        $order['status'] = 'paid';
-        $order['paid_at'] = $now;
+    function pf_transition_order(string $orderNo, string $status, array $opts): array {
+        return txn_run(static function () use ($orderNo, $status, $opts) {
+            $now = date('c');
+            $changed = $status === 'paid'
+                ? Database::execute("UPDATE pf_orders SET status='paid', paid_at=?, updated_at=? WHERE order_no=? AND status='pending'", [$now, $now, $orderNo])
+                : Database::execute("UPDATE pf_orders SET status='refunded', refunded_at=?, updated_at=? WHERE order_no=? AND status='paid'", [$now, $now, $orderNo]);
+            $order = Database::query('SELECT * FROM pf_orders WHERE order_no=?', [$orderNo])[0] ?? null;
+            if (!$order) return ['ok' => false, 'error' => 'order_not_found'];
+            if (!$changed) {
+                return $order['status'] === $status ? ['ok' => true, 'deduped' => true, 'order' => $order]
+                    : ['ok' => false, 'error' => 'invalid_order_transition'];
+            }
+            pf_project_cart($order, $status, $now, $opts['reason'] ?? '');
+            return $status === 'paid' ? pf_fulfill_order($order, $opts) : pf_revoke_order($order, $opts['reason']);
+        }, str_starts_with($orderNo, 'cart_') ? [DATA_DIR . '/shop/orders.json'] : []);
+    }
+
+    function pf_fulfill_order(array $order, array $opts): array {
+        $orderNo = $order['order_no'];
+        $now = $order['paid_at'];
 
         $level = trim((string)($opts['level'] ?? 'pro')) ?: 'pro';
         pf_entitlement_put([
@@ -479,26 +520,14 @@ if (!function_exists('pf_commerce_ensure')) {
      */
     function pf_order_refund(string $orderNo, string $reason = ''): array {
         pf_commerce_ensure();
-        $rows = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
-        if (!$rows) return ['ok' => false, 'error' => 'order_not_found'];
-        $order = $rows[0];
-        if ((string)$order['status'] === 'refunded') {
-            return ['ok' => true, 'deduped' => true, 'order' => $order];
-        }
+        return pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
+    }
 
-        $now = date('c');
-        Database::execute("UPDATE pf_orders SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE order_no = ?", [$now, $now, $orderNo]);
-
-        pf_entitlement_put([
-            'email'      => (string)$order['email'],
-            'active'     => false,
-            'level'      => 'free',
-            'product'    => (string)$order['product_slug'],
-            'order_no'   => $orderNo,
-            'last_event' => 'order.refunded',
-            'expires_at' => '',
-            'updated_at' => $now,
-        ]);
+    function pf_revoke_order(array $order, string $reason): array {
+        $orderNo = $order['order_no'];
+        $now = $order['refunded_at'];
+        Database::execute("UPDATE pf_entitlements SET active=0, level='free', last_event='order.refunded', expires_at='', updated_at=? WHERE email=? AND order_no=?",
+            [$now, $order['email'], $orderNo]);
 
         // 回扣尚未提现的佣金（frozen / available → clawed_back）
         Database::execute(
@@ -588,22 +617,25 @@ if (!function_exists('pf_commerce_ensure')) {
             $retryAtTs = !empty($sub['next_retry_at']) ? (strtotime((string)$sub['next_retry_at']) ?: 0) : 0;
             $graceTs = !empty($sub['grace_until']) ? (strtotime((string)$sub['grace_until']) ?: 0) : 0;
 
-            // 1. 宽限期已过 → 强制降级并回收权益
+            $charger = $chargeFn;
+            if ($charger === null && class_exists('PluginSystem')) {
+                $charger = PluginSystem::apply_filters('payflow_subscription_charger', null, $sub);
+            }
+            // 旧版可能在未代扣时已误入宽限期，不继续自动撤权。
             if ($status === 'grace' && $graceTs > 0 && $now >= $graceTs) {
-                Database::execute(
-                    "UPDATE pf_subscriptions SET status = 'downgraded', updated_at = ? WHERE id = ?",
-                    [$nowIso, (string)$sub['id']]
-                );
-                pf_entitlement_put([
-                    'email'      => (string)$sub['email'],
-                    'active'     => false,
-                    'level'      => 'free',
-                    'product'    => (string)$sub['product_slug'],
-                    'order_no'   => (string)$sub['id'],
-                    'last_event' => 'subscription.expired',
-                    'expires_at' => '',
-                    'updated_at' => $nowIso,
-                ]);
+                if (!is_callable($charger)) {
+                    $details[] = ['id' => $sub['id'], 'action' => 'charge_unavailable'];
+                    continue;
+                }
+                $changed = txn_run(static function () use ($sub, $nowIso) {
+                    if (!Database::execute("UPDATE pf_subscriptions SET status='downgraded', updated_at=? WHERE id=? AND status='grace' AND grace_until=?",
+                        [$nowIso, $sub['id'], $sub['grace_until']])) return false;
+                    Database::execute("UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.expired', expires_at='', updated_at=?
+                        WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
+                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]);
+                    return true;
+                });
+                if (!$changed) continue;
                 if (class_exists('EventBus')) {
                     EventBus::publish('commerce.subscription.updated', [
                         'subscription_id' => (string)$sub['id'],
@@ -623,23 +655,33 @@ if (!function_exists('pf_commerce_ensure')) {
                 || ($status === 'past_due' && $retryAtTs > 0 && $now >= $retryAtTs);
             if (!$shouldCharge) continue;
 
-            $ok = $chargeFn !== null ? (bool)$chargeFn($sub) : false;
+            // 处理器必须按此键幂等代扣。未配置、等待确认和明确拒付是不同的结果。
+            $sub['idempotency_key'] = 'renew:' . $sub['id'] . ':' . $sub['current_period_end'] . ':' . $sub['retry_count'];
+            try {
+                $ok = is_callable($charger) ? $charger($sub) : null;
+            } catch (Throwable $e) {
+                $details[] = ['id' => $sub['id'], 'action' => 'charge_unknown'];
+                continue;
+            }
+            if (!is_bool($ok)) {
+                $details[] = ['id' => $sub['id'], 'action' => 'charge_unavailable'];
+                continue;
+            }
             if ($ok) {
                 $newEnd = gmdate('Y-m-d\TH:i:s\Z', $now + max(1, (int)$sub['plan_days']) * 86400);
-                Database::execute(
-                    "UPDATE pf_subscriptions SET status = 'active', current_period_end = ?, retry_count = 0, next_retry_at = '', grace_until = '', updated_at = ? WHERE id = ?",
-                    [$newEnd, $nowIso, (string)$sub['id']]
-                );
-                // 生成续费单并标记已支付
-                $renewOrderNo = 'RNW-' . substr((string)$sub['id'], 4) . '-' . gmdate('YmdHis', $now);
-                pf_order_create([
-                    'order_no'     => $renewOrderNo,
-                    'email'        => (string)$sub['email'],
-                    'product_slug' => (string)$sub['product_slug'],
-                    'amount'       => (float)$sub['amount'],
-                    'channel'      => (string)$sub['channel'],
-                ]);
-                pf_order_mark_paid($renewOrderNo, ['expires_at' => $newEnd]);
+                $renewOrderNo = 'RNW-' . $sub['id'] . '-' . $endTs;
+                $changed = txn_run(static function () use ($sub, $newEnd, $nowIso, $renewOrderNo) {
+                    if (!Database::execute("UPDATE pf_subscriptions SET status='active', current_period_end=?, retry_count=0, next_retry_at='', grace_until='', updated_at=?
+                        WHERE id=? AND current_period_end=? AND status=? AND retry_count=?",
+                        [$newEnd, $nowIso, $sub['id'], $sub['current_period_end'], $sub['status'], $sub['retry_count']])) return false;
+                    $created = pf_order_create(['order_no' => $renewOrderNo, 'email' => $sub['email'],
+                        'product_slug' => $sub['product_slug'], 'amount' => $sub['amount'], 'channel' => $sub['channel']]);
+                    if (!$created['ok'] || !pf_order_mark_paid($renewOrderNo, ['expires_at' => $newEnd])['ok']) {
+                        throw new RuntimeException('续费入账失败');
+                    }
+                    return true;
+                });
+                if (!$changed) continue;
                 $renewed++;
                 $details[] = ['id' => (string)$sub['id'], 'action' => 'renewed', 'order_no' => $renewOrderNo, 'next_end' => $newEnd];
             } else {
@@ -647,19 +689,19 @@ if (!function_exists('pf_commerce_ensure')) {
                 if (isset(PF_RETRY_SCHEDULE_DAYS[$nextRetryNum])) {
                     $waitDays = PF_RETRY_SCHEDULE_DAYS[$nextRetryNum];
                     $nextRetryAt = gmdate('Y-m-d\TH:i:s\Z', $now + $waitDays * 86400);
-                    Database::execute(
-                        "UPDATE pf_subscriptions SET status = 'past_due', retry_count = ?, next_retry_at = ?, updated_at = ? WHERE id = ?",
-                        [$nextRetryNum, $nextRetryAt, $nowIso, (string)$sub['id']]
-                    );
+                    if (!Database::execute(
+                        "UPDATE pf_subscriptions SET status = 'past_due', retry_count = ?, next_retry_at = ?, updated_at = ? WHERE id = ? AND current_period_end=? AND retry_count=? AND status=?",
+                        [$nextRetryNum, $nextRetryAt, $nowIso, $sub['id'], $sub['current_period_end'], $sub['retry_count'], $status]
+                    )) continue;
                     $retried++;
                     $details[] = ['id' => (string)$sub['id'], 'action' => 'retry_scheduled', 'attempt' => $nextRetryNum, 'wait_days' => $waitDays, 'next_retry_at' => $nextRetryAt];
                 } else {
                     // 3 次重试（1/3/5 天）全部失败 → 进入宽限期，宽限期满即自动降级
                     $graceUntil = gmdate('Y-m-d\TH:i:s\Z', $now + max(1, $graceDays) * 86400);
-                    Database::execute(
-                        "UPDATE pf_subscriptions SET status = 'grace', retry_count = ?, next_retry_at = '', grace_until = ?, updated_at = ? WHERE id = ?",
-                        [$nextRetryNum, $graceUntil, $nowIso, (string)$sub['id']]
-                    );
+                    if (!Database::execute(
+                        "UPDATE pf_subscriptions SET status = 'grace', retry_count = ?, next_retry_at = '', grace_until = ?, updated_at = ? WHERE id = ? AND current_period_end=? AND retry_count=? AND status=?",
+                        [$nextRetryNum, $graceUntil, $nowIso, $sub['id'], $sub['current_period_end'], $sub['retry_count'], $status]
+                    )) continue;
                     $retried++;
                     $details[] = ['id' => (string)$sub['id'], 'action' => 'entered_grace', 'grace_until' => $graceUntil];
                 }

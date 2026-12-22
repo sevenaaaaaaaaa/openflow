@@ -193,7 +193,7 @@ if (!function_exists('pf_channels_file')) {
      */
     function pf_alipay_handle_notify(array $post, array $cfg): array {
         $appId = (string)($post['app_id'] ?? '');
-        if (!empty($cfg['app_id']) && $appId !== '' && $appId !== (string)$cfg['app_id']) {
+        if (!empty($cfg['app_id']) && $appId !== (string)$cfg['app_id']) {
             return ['ok' => false, 'status' => 400, 'error' => 'app_id_mismatch'];
         }
         if (!pf_alipay_verify($post, (string)($cfg['alipay_public_key'] ?? ''))) {
@@ -204,8 +204,20 @@ if (!function_exists('pf_channels_file')) {
         if (!in_array($tradeStatus, ['TRADE_SUCCESS', 'TRADE_FINISHED'], true)) {
             return ['ok' => true, 'status' => 200, 'ignored' => true, 'trade_status' => $tradeStatus];
         }
+        $amount = (string)($post['total_amount'] ?? '');
+        if (!preg_match('/^\d+(\.\d{1,2})?$/D', $amount)) return ['ok' => false, 'status' => 400, 'error' => 'invalid_amount'];
+        return pf_confirm_payment($orderNo, 'alipay_rsa2', (int)round((float)$amount * 100));
+    }
+
+    function pf_confirm_payment(string $orderNo, string $channel, int $cents): array {
+        pf_commerce_ensure();
+        $order = Database::query('SELECT amount, currency, channel FROM pf_orders WHERE order_no=?', [$orderNo])[0] ?? null;
+        if (!$order) return ['ok' => false, 'status' => 404, 'error' => 'order_not_found'];
+        if ($order['channel'] !== $channel || $order['currency'] !== 'CNY' || $cents <= 0 || $cents !== (int)round($order['amount'] * 100)) {
+            return ['ok' => false, 'status' => 400, 'error' => 'payment_mismatch'];
+        }
         $paid = pf_order_mark_paid($orderNo);
-        return array_merge(['status' => !empty($paid['ok']) ? 200 : 404, 'channel' => 'alipay_rsa2'], $paid);
+        return ['status' => $paid['ok'] ? 200 : 409, 'channel' => $channel] + $paid;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -339,8 +351,13 @@ if (!function_exists('pf_channels_file')) {
         if (!is_array($tx) || ($tx['trade_state'] ?? '') !== 'SUCCESS') {
             return ['ok' => true, 'status' => 200, 'ignored' => true, 'trade_state' => (string)($tx['trade_state'] ?? '')];
         }
-        $paid = pf_order_mark_paid((string)($tx['out_trade_no'] ?? ''));
-        return array_merge(['status' => !empty($paid['ok']) ? 200 : 404, 'channel' => 'wechat_v3', 'transaction_id' => (string)($tx['transaction_id'] ?? '')], $paid);
+        if ((!empty($cfg['mch_id']) && ($tx['mchid'] ?? '') !== $cfg['mch_id'])
+            || (!empty($cfg['app_id']) && ($tx['appid'] ?? '') !== $cfg['app_id'])
+            || ($tx['amount']['currency'] ?? 'CNY') !== 'CNY' || !is_int($tx['amount']['total'] ?? null)) {
+            return ['ok' => false, 'status' => 400, 'error' => 'payment_mismatch'];
+        }
+        return pf_confirm_payment((string)($tx['out_trade_no'] ?? ''), 'wechat_v3', $tx['amount']['total'])
+            + ['transaction_id' => (string)($tx['transaction_id'] ?? '')];
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -393,8 +410,11 @@ if (!function_exists('pf_channels_file')) {
         if (!hash_equals($expect, $sign)) {
             return ['ok' => false, 'status' => 401, 'error' => 'crypto_signature_invalid'];
         }
-        $paid = pf_order_mark_paid($orderNo);
-        return array_merge(['status' => !empty($paid['ok']) ? 200 : 404, 'channel' => 'crypto', 'txid' => $txid], $paid);
+        if ($currency !== ($cfg['currency'] ?? 'USDT-TRC20') || !is_numeric($amount)) {
+            return ['ok' => false, 'status' => 400, 'error' => 'payment_mismatch'];
+        }
+        $rate = max(0.01, (float)($cfg['rate_cny'] ?? 7.20));
+        return pf_confirm_payment($orderNo, 'crypto', (int)round((float)$amount * $rate * 100)) + ['txid' => $txid];
     }
 
     // ═══════════════════════════════════════════════════════════════════════

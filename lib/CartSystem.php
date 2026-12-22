@@ -171,6 +171,29 @@ function cart_summary(?array $member = null): array {
     ];
 }
 
+// 购物车来自浏览器；交付前按目录重新核价，价格变动需买家重新确认。
+function cart_catalog_price(array $item): ?float {
+    if ($item['type'] === 'course') {
+        require_once __DIR__ . '/ShopSystem.php';
+        $settings = shop_settings();
+        $id = $item['id'];
+        if (!in_array($id, array_column(json_read(DATA_DIR . '/courses/index.json'), 'id'), true)) return null;
+        $price = $settings['course_prices'][$id] ?? null;
+        $promo = $settings['course_promos'][$id] ?? [];
+        if (empty($promo['price'])) $promo = [];
+    } else {
+        require_once __DIR__ . '/CommerceSystem.php';
+        $product = CommerceSystem::getProduct($item['id']);
+        if (!$product || $product['status'] !== 'published') return null;
+        if ($item['type'] !== 'product' && $item['type'] !== $product['type']) return null;
+        $price = $product['pricing']['price'] ?? null;
+        $promo = $product['promo'] ?? [];
+    }
+    if (isset($promo['price']) && (empty($promo['start']) || strtotime($promo['start']) <= time())
+        && (empty($promo['end']) || strtotime($promo['end']) >= time())) $price = $promo['price'];
+    return is_numeric($price) && $price >= 0 ? round((float)$price, 2) : null;
+}
+
 // ─── 结算（创建订单） ───
 
 /**
@@ -181,16 +204,30 @@ function cart_summary(?array $member = null): array {
 function cart_checkout(string $memberId, string $method = ''): array {
     $cart = cart_get();
     if (empty($cart['items'])) return ['ok' => false, 'error' => '购物车为空'];
+    foreach ($cart['items'] as $item) {
+        if ($item['qty'] < 1 || cart_catalog_price($item) !== (float)$item['price']) {
+            return ['ok' => false, 'error' => '商品已下架或价格已变，请重新加入购物车'];
+        }
+    }
 
     $member = function_exists('member_get') ? member_get($memberId) : null;
     $total = cart_total($cart, $member);
     if ($total < 0) return ['ok' => false, 'error' => '订单金额异常'];
 
     // 创建订单（复用 ShopSystem 的订单格式）
-    $orderId = 'cart_' . $memberId . '_' . date('YmdHis') . '_' . substr(bin2hex(random_bytes(3)), 0, 6);
+    // 微信 out_trade_no 上限为 32 字符，会员身份单独保存在订单内。
+    $orderId = 'cart_' . bin2hex(random_bytes(12));
+    $single = count($cart['items']) === 1 ? $cart['items'][0] : null;
+    $email = strtolower(trim((string)($member['email'] ?? '')));
+    if ($total > 0 && $member && $email === '') return ['ok' => false, 'error' => '请先补充会员邮箱'];
+    $sku = $single['id'] ?? $orderId;
     $order = [
         'id'              => $orderId,
         'member_id'       => $memberId,
+        'email'           => $email,
+        'product_slug'    => $sku,
+        'amount'          => $total,
+        'goods_title'     => $single['name'] ?? '购物车订单',
         'type'            => 'cart',
         'items'           => $cart['items'],
         'subtotal'        => cart_subtotal($cart),
@@ -205,16 +242,18 @@ function cart_checkout(string $memberId, string $method = ''): array {
 
     // 持久化订单
     $ordersFile = DATA_DIR . '/shop/orders.json';
-    $orders = json_read($ordersFile);
-    $orders[] = $order;
-    if (!is_dir(dirname($ordersFile))) @mkdir(dirname($ordersFile), 0755, true);
-    json_write($ordersFile, $orders);
+    if (!json_update($ordersFile, static fn(array $orders) => [...$orders, $order])['ok']) {
+        return ['ok' => false, 'error' => '订单保存失败'];
+    }
 
     // 优先走 Platform v3 billing 能力槽（如已启用 PayFlow 插件；未配置/离线自动回退原生渠道）
     if ($total > 0 && class_exists('CapabilityProvider') && CapabilityProvider::has('billing')) {
         $bill = CapabilityProvider::dispatch('billing', 'checkout', [
             'order_id'  => $orderId,
             'member_id' => $memberId,
+            'email'     => $email,
+            'product_slug' => $sku,
+            'channel'   => ['alipay' => 'alipay_rsa2', 'wechat' => 'wechat_v3'][$method] ?? $method,
             'amount'    => $total,
             'title'     => count($cart['items']) === 1 ? (string)($cart['items'][0]['name'] ?? '购物车订单') : ('购物车订单（' . count($cart['items']) . '件）'),
             'items'     => $cart['items'],
@@ -223,15 +262,19 @@ function cart_checkout(string $memberId, string $method = ''): array {
         $billData = is_array($bill['data'] ?? null) ? $bill['data'] : [];
         $payUrl = (string)($billData['pay_url'] ?? $billData['url'] ?? '');
         if (!empty($bill['ok']) && $payUrl !== '') {
+            if (($billData['order']['order_no'] ?? '') === $orderId && $bill['provider'] === 'payflow-commerce') {
+                $payUrl = '/order-success?order=' . rawurlencode($orderId);
+            }
             cart_clear();
             return ['ok' => true, 'order_id' => $orderId, 'pay_url' => $payUrl, 'total' => $total, 'provider' => $bill['provider']];
         }
     }
 
     // 发起支付（复用 ShopSystem 的支付通道）
-    if ($method && function_exists('payment_channel_create')) {
+    if ($total > 0 && $method && function_exists('payment_channel_create')) {
         $payResult = payment_channel_create($method, $order);
         if (!empty($payResult['pay_url'])) {
+            cart_clear();
             return ['ok' => true, 'order_id' => $orderId, 'pay_url' => $payResult['pay_url'], 'total' => $total];
         }
     }

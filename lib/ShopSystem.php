@@ -85,6 +85,12 @@ function shop_get_order(string $id): ?array {
     return $results[0] ?? null;
 }
 
+function shop_native_cart(string $orderId): bool {
+    require_once __DIR__ . '/PayFlowCommerce.php';
+    pf_commerce_ensure();
+    return (bool)Database::query('SELECT 1 FROM pf_orders WHERE order_no = ?', [$orderId]);
+}
+
 // 统一订单读取：SQLite 主 + JSON 兜底（合并历史遗留 data/shop/orders.json，按 id 去重）
 function shop_all_orders(): array {
     $map = [];
@@ -116,6 +122,12 @@ function shop_orders_for_member(string $memberId, string $status = ''): array {
 function shop_course_ids_for_member(string $memberId): array {
     $ids = [];
     foreach (shop_orders_for_member($memberId, 'paid') as $o) {
+        if (($o['type'] ?? '') === 'cart' && isset($o['product_slug'])) {
+            foreach ($o['items'] as $item) {
+                if ($item['type'] === 'course') $ids[] = $item['id'];
+            }
+            continue;
+        }
         $cid = $o['course_id'] ?? ($o['goods_id'] ?? '');
         if ($cid && ($o['goods_type'] ?? '') !== 'skill') $ids[] = $cid;
     }
@@ -250,6 +262,10 @@ function shop_mark_paid(string $orderId, string $method = ''): bool {
                 if (($j['id'] ?? '') === $orderId) { $order = $j; $inJson = true; break; }
             }
         }
+    }
+    if (($order['type'] ?? '') === 'cart' && shop_native_cart($orderId)) {
+        // 原生订单只接受 PayFlow 的渠道回调，不能再走商城通用通知入账。
+        return false;
     }
     if (!$order || ($order['status'] ?? '') !== 'pending') return false;
 
@@ -472,6 +488,13 @@ function shop_refund_order(string $orderId, string $reason = '', float $amount =
         }
     }
     if (!$order)                                  return ['ok'=>false,'error'=>'订单不存在','amount'=>0];
+    if (($order['type'] ?? '') === 'cart' && shop_native_cart($orderId)) {
+        if ($amount > 0 && round($amount, 2) !== (float)$order['amount']) {
+            return ['ok' => false, 'error' => 'PayFlow 订单仅支持全额退款', 'amount' => 0];
+        }
+        $result = pf_order_refund($orderId, $reason);
+        return $result + ['amount' => $result['ok'] ? (float)$order['amount'] : 0];
+    }
     if (($order['status'] ?? '') === 'refunded')  return ['ok'=>false,'error'=>'该订单已退款','amount'=>0];
     if (($order['status'] ?? '') !== 'paid')      return ['ok'=>false,'error'=>'只有已支付订单可退款','amount'=>0];
 
@@ -604,4 +627,3 @@ function shop_refund_order(string $orderId, string $reason = '', float $amount =
 
     return ['ok'=>true, 'error'=>'', 'amount'=>$refund];
 }
-

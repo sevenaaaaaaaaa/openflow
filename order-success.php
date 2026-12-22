@@ -35,6 +35,8 @@ $fromLive = (($_GET['from'] ?? '') === 'live') || $liveRoom !== '';
 $paid = $order && (($order['status'] ?? '') === 'paid');
 $title = $order['course_title'] ?? $order['goods_title'] ?? '订单';
 $courseId = (string)($order['course_id'] ?? '');
+$isCart = ($order['type'] ?? '') === 'cart';
+$refunded = ($order['status'] ?? '') === 'refunded';
 ?><!doctype html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -64,10 +66,18 @@ $courseId = (string)($order['course_id'] ?? '');
     <h1>订单不存在</h1>
     <p class="muted">链接可能有误，或订单不属于当前登录账号。</p>
     <div class="os-actions"><a class="btn primary" href="/">返回首页</a></div>
+  <?php elseif ($refunded): ?>
+    <div class="os-icon wait">↩</div>
+    <h1>订单已标记退款</h1>
+    <p class="muted"><?=htmlspecialchars($title)?> · 到账时间以支付渠道为准。</p>
+    <div class="os-actions"><a class="btn primary" href="/member.php?view=orders">查看我的订单</a></div>
   <?php elseif (!$paid): ?>
     <div class="os-icon wait">⏳</div>
-    <h1>支付确认中…</h1>
-    <p class="muted">支付网关正在回调，通常 3 秒内完成。本页会自动刷新状态。</p>
+    <h1>等待付款确认</h1>
+    <p class="muted">订单已创建，确认收款后本页会自动更新。</p>
+    <?php if ($isCart && empty($order['payment_method'])): ?>
+    <p class="muted">请联系商家确认付款方式，并提供订单号：<br><?=htmlspecialchars($orderId)?></p>
+    <?php endif; ?>
     <div class="os-amount">¥<?=number_format((float)($order['amount'] ?? 0), 2)?></div>
     <p class="muted"><?=htmlspecialchars($title)?></p>
   <?php else: ?>
@@ -76,7 +86,12 @@ $courseId = (string)($order['course_id'] ?? '');
     <div class="os-amount">¥<?=number_format((float)($order['amount'] ?? 0), 2)?></div>
     <p class="muted"><?=htmlspecialchars($title)?></p>
     <div class="os-actions">
-      <?php if ($kind === 'course' && $courseId !== ''): ?>
+      <?php if ($isCart): ?>
+      <?php foreach ($order['items'] as $item): if ($item['type'] !== 'course') continue; ?>
+      <a class="btn primary" href="/courses/<?=rawurlencode($item['id'])?>">开始学习 · <?=htmlspecialchars($item['name'])?></a>
+      <?php endforeach; ?>
+      <a class="btn" href="/member.php?view=orders">查看我的订单</a>
+      <?php elseif ($kind === 'course' && $courseId !== ''): ?>
       <a class="btn primary" href="/courses/<?=urlencode($courseId)?>">🎓 立即开始学习</a>
       <?php elseif ($kind === 'product'): ?>
       <a class="btn primary" href="/member.php?view=orders">📦 查看我的交付（下载 / 密钥）</a>
@@ -95,11 +110,11 @@ $courseId = (string)($order['course_id'] ?? '');
 <script>
 (function(){
   // 待支付 → 轮询订单状态，到账自动刷新
-  <?php if ($order && !$paid && $orderId !== ''): ?>
+  <?php if ($order && !$paid && !$refunded && $orderId !== ''): ?>
   var t = setInterval(function(){
     var body = new FormData(); body.append('order_id', <?=json_encode($orderId)?>);
     fetch('/api/shop.php?action=order_status', {method:'POST', body:body}).then(function(r){return r.json()}).then(function(d){
-      if (d.status === 'paid') { clearInterval(t); location.reload(); }
+      if (d.status === 'paid' || d.status === 'refunded') { clearInterval(t); location.reload(); }
     }).catch(function(){});
   }, 3000);
   setTimeout(function(){ clearInterval(t); }, 60000);

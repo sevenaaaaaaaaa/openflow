@@ -55,8 +55,10 @@ Database::execute("UPDATE lf_enrollments SET updated_at = ? WHERE email = ?", [g
 
 // 首轮执行：4 项任务全部触发
 $r1 = flow_cron_run(['now_ts' => $t0]);
-check('PayFlow 订阅到期重试自动执行（retried=1）',
-    ($r1['payflow_subscriptions']['status'] ?? '') === 'done' && ($r1['payflow_subscriptions']['result']['retried'] ?? 0) === 1);
+check('未配置代扣时保留权益，不消耗重试次数',
+    ($r1['payflow_subscriptions']['result']['details'][0]['action'] ?? '') === 'charge_unavailable'
+    && Database::query('SELECT status FROM pf_subscriptions')[0]['status'] === 'active'
+    && pf_entitlement_get('cron.sub@example.com')['active']);
 check('PayFlow 到期佣金自动解冻（unfrozen=1）',
     ($r1['payflow_commissions']['status'] ?? '') === 'done' && ($r1['payflow_commissions']['unfrozen'] ?? 0) === 1);
 check('UserLoop 验证态机自动命中 goal_event 结案（verified=1）',
@@ -75,7 +77,21 @@ check('5 分钟内重复心跳全部按周期节流 skipped',
     && ($r2['learnflow_health']['status'] ?? '') === 'skipped');
 
 // 20 分钟后再次触发：15 分钟档（订阅/Loop）再次运行，60 分钟档（佣金）与每日档（学院体检）保持 skipped
+PluginSystem::add_filter('payflow_subscription_charger', static fn() => static fn(array $sub) => false);
 $r3 = flow_cron_run(['now_ts' => $t0 + 1200]);
+check('明确扣款失败才安排首次重试', ($r3['payflow_subscriptions']['result']['retried'] ?? 0) === 1);
+// 同一笔代扣超时后再次核实，沿用渠道幂等键，不能当作第二次拒付。
+$attemptKey = '';
+$unknown = pf_subscription_process_due($t0 + 1200 + 86400, static function (array $sub) use (&$attemptKey) {
+    $attemptKey = $sub['idempotency_key'];
+    throw new RuntimeException('timeout');
+});
+check('扣款超时保留原重试计划', $unknown['details'][0]['action'] === 'charge_unknown' && $unknown['retried'] === 0);
+PluginSystem::add_filter('payflow_subscription_charger', static fn() => static fn(array $sub) => $attemptKey !== '' && $sub['idempotency_key'] === $attemptKey);
+$next = flow_cron_run(['now_ts' => $t0 + 1200 + 86400]);
+check('次日代扣成功，重复心跳不重复出单', ($next['payflow_subscriptions']['result']['renewed'] ?? 0) === 1
+    && flow_cron_run(['now_ts' => $t0 + 2400 + 86400])['payflow_subscriptions']['result']['renewed'] === 0
+    && pf_revenue_summary()['gross_revenue'] === 99.0);
 check('20 分钟后 15m 档运行，60m 档与每日档仍节流',
     ($r3['payflow_subscriptions']['status'] ?? '') === 'done'
     && ($r3['userloop_loops']['status'] ?? '') === 'done'

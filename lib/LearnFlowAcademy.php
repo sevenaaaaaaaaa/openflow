@@ -118,6 +118,10 @@ if (!function_exists('lf_academy_ensure')) {
         $key = $email . '::' . $courseSlug;
         $prevRows = Database::query("SELECT * FROM lf_enrollments WHERE enroll_key = ? LIMIT 1", [$key]);
         $prev = $prevRows ? $prevRows[0] : [];
+        if ($status === 'revoked' && !empty($meta['order_no']) && !empty($prev['order_no'])
+            && $meta['order_no'] !== $prev['order_no']) {
+            return ['ok' => true, 'ignored' => true];
+        }
 
         $now = date('c');
         $progress = isset($meta['progress']) ? max(0, min(100, (int)$meta['progress'])) : (int)($prev['progress'] ?? 0);

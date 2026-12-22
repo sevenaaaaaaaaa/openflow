@@ -80,6 +80,8 @@ FamilyBridge::saveConfig('payflow-commerce', [
     'sku_level_map'  => ['ai-camp' => 'vip'],
 ]);
 cart_clear();
+json_write(DATA_DIR . '/courses/index.json', [['id' => 'ai-camp']]);
+json_write(DATA_DIR . '/shop/settings.json', ['course_prices' => ['ai-camp' => 299]]);
 cart_add('ai-camp', 'course', 'AI 增长实战营', 299.0, 1);
 $co = cart_checkout('mem_cut_1');
 check('cart_checkout 自动切流至 PayFlow 收银台', !empty($co['ok'])
