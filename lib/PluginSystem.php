@@ -863,6 +863,11 @@ class PluginApiResponse {
     }
     public function send(): void {
         if (!headers_sent()) http_response_code($this->status);
+        if ($this->isRaw && is_string($this->data)) {
+            if (!headers_sent()) header('Content-Type: text/plain; charset=utf-8');
+            echo $this->data;
+            return;
+        }
         if ($this->isRaw) { echo json_encode($this->data, JSON_UNESCAPED_UNICODE); return; }
         if ($this->isError) echo json_encode(['ok' => false, 'error' => $this->data['error'] ?? 'error'], JSON_UNESCAPED_UNICODE);
         else echo json_encode(['ok' => true, 'data' => $this->data], JSON_UNESCAPED_UNICODE);

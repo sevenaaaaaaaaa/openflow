@@ -88,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['req_action'])) {
             require_once __DIR__ . '/../lib/ShopSystem.php';
             $res = shop_refund_order($r['order_id'], '用户申请：' . ($r['reason'] ?? ''));
             if ($res['ok'] ?? false) { $r['status'] = 'approved'; $r['handled_at'] = date('Y-m-d H:i:s'); flash('success', '已同意并退款'); }
+            elseif (!empty($res['processing'])) { $r['status'] = 'processing'; flash('success', $res['error']); }
             else { flash('error', '退款失败：' . ($res['error'] ?? '未知错误')); }
         } else {
             $r['status'] = 'rejected'; $r['handled_at'] = date('Y-m-d H:i:s');

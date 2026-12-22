@@ -37,6 +37,27 @@ $title = $order['course_title'] ?? $order['goods_title'] ?? '订单';
 $courseId = (string)($order['course_id'] ?? '');
 $isCart = ($order['type'] ?? '') === 'cart';
 $refunded = ($order['status'] ?? '') === 'refunded';
+$choices = [];
+$scan = null;
+$processing = false;
+if ($isCart && !$refunded && function_exists('pf_start_scan') && shop_native_cart($orderId)) {
+    header('Cache-Control: private, no-store');
+    $processing = in_array(pf_gateway_op($orderId, 'refund')['state'] ?? '', ['processing', 'review'], true);
+    if (!$paid) {
+        $channel = Database::query('SELECT channel FROM pf_orders WHERE order_no=?', [$orderId])[0]['channel'];
+        foreach (pf_online_channels() as $name => $config) {
+            if (empty($config['sandbox']) && ($channel === 'manual' || $channel === $name)) {
+                $choices[$name] = $name === 'alipay_rsa2' ? '支付宝' : '微信支付';
+            }
+        }
+        $selected = (string)($_POST['scan'] ?? '');
+        if (isset($choices[$selected])) {
+            csrf_verify();
+            $scan = pf_start_scan($orderId, $selected);
+            $choices = [$selected => $choices[$selected]];
+        }
+    }
+}
 ?><!doctype html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -55,6 +76,7 @@ $refunded = ($order['status'] ?? '') === 'refunded';
 .os-amount{font-family:var(--font-display);font-size:34px;font-weight:800;margin:14px 0 4px}
 .os-actions{display:grid;gap:10px;margin-top:26px}
 .os-actions .btn{height:48px;font-size:15px;justify-content:center}
+#payment-code svg{display:block;margin:16px auto;max-width:100%;height:auto}
 .os-back{display:inline-flex;align-items:center;gap:6px;margin-top:16px;font-size:14px;color:var(--accent);text-decoration:none;font-weight:600}
 </style>
 </head>
@@ -73,16 +95,33 @@ $refunded = ($order['status'] ?? '') === 'refunded';
     <div class="os-actions"><a class="btn primary" href="/member.php?view=orders">查看我的订单</a></div>
   <?php elseif (!$paid): ?>
     <div class="os-icon wait">⏳</div>
-    <h1>等待付款确认</h1>
+    <h1><?=$choices ? '订单付款' : '等待付款确认'?></h1>
     <p class="muted">订单已创建，确认收款后本页会自动更新。</p>
-    <?php if ($isCart && empty($order['payment_method'])): ?>
+    <?php if ($isCart && !$choices && empty($order['payment_method'])): ?>
     <p class="muted">请联系商家确认付款方式，并提供订单号：<br><?=htmlspecialchars($orderId)?></p>
     <?php endif; ?>
     <div class="os-amount">¥<?=number_format((float)($order['amount'] ?? 0), 2)?></div>
     <p class="muted"><?=htmlspecialchars($title)?></p>
+    <?php if (!empty($scan['ok'])): ?>
+    <div id="payment-code" aria-label="付款二维码"></div>
+    <script src="/assets/vendor/qrcode-generator-1.4.4.min.js"></script>
+    <script>
+    const code = qrcode(0,'M'); code.addData(<?=json_encode($scan['qr_code'], JSON_HEX_TAG)?>); code.make();
+    document.getElementById('payment-code').innerHTML = code.createSvgTag(5, 20);
+    </script>
+    <p class="muted">请使用<?=$choices[$selected]?>扫码付款。已付款请勿重复支付。</p>
+    <a class="os-back" href="/order-success?order=<?=rawurlencode($orderId)?>">刷新订单状态</a>
+    <?php elseif ($choices): ?>
+    <?php if ($scan): ?><p role="alert"><?=htmlspecialchars($scan['error'])?></p><?php endif; ?>
+    <form class="os-actions" method="post"><?=csrf_field()?>
+      <?php foreach ($choices as $name => $label): ?>
+      <button class="btn primary" name="scan" value="<?=$name?>"><?=$label?>扫码付款</button>
+      <?php endforeach; ?>
+    </form>
+    <?php endif; ?>
   <?php else: ?>
-    <div class="os-icon ok">✓</div>
-    <h1>支付成功</h1>
+    <?php if ($processing): ?><div class="os-icon wait">↩</div><?php else: ?><div class="os-icon ok">✓</div><?php endif; ?>
+    <h1><?=$processing ? '退款处理中' : '支付成功'?></h1>
     <div class="os-amount">¥<?=number_format((float)($order['amount'] ?? 0), 2)?></div>
     <p class="muted"><?=htmlspecialchars($title)?></p>
     <div class="os-actions">
@@ -114,10 +153,10 @@ $refunded = ($order['status'] ?? '') === 'refunded';
   var t = setInterval(function(){
     var body = new FormData(); body.append('order_id', <?=json_encode($orderId)?>);
     fetch('/api/shop.php?action=order_status', {method:'POST', body:body}).then(function(r){return r.json()}).then(function(d){
-      if (d.status === 'paid' || d.status === 'refunded') { clearInterval(t); location.reload(); }
+      if (d.status === 'paid' || d.status === 'refunded') { clearInterval(t); location.replace(location.href); }
     }).catch(function(){});
   }, 3000);
-  setTimeout(function(){ clearInterval(t); }, 60000);
+  setTimeout(function(){ clearInterval(t); }, 300000);
   <?php endif; ?>
   // 返回直播间：在直播浮层 iframe 内 → 通知父页收起；否则直接跳转
   var btn = document.getElementById('backLive');

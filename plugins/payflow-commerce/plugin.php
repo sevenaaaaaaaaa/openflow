@@ -47,6 +47,7 @@ function payflow_receive_order(string $event, string $key, string $no, string $e
                 ? ['ok' => true, 'status' => 200, 'event' => $event, 'deduped' => true] : $conflict;
         }
         $order = Database::query('SELECT * FROM pf_orders WHERE order_no=?', [$no])[0] ?? null;
+        if (pf_gateway_op($no, 'payment')) return $conflict;
         $paid = $event === 'order.paid';
         $expected = $order;
         if (!$order) {
@@ -71,6 +72,9 @@ function payflow_receive_order(string $event, string $key, string $no, string $e
         $result = $paid ? pf_order_mark_paid($no, ['level' => $level, 'expires_at' => $data['expires_at'] ?? ''])
             : pf_order_refund($no, (string)($data['reason'] ?? ''));
         if (!$result['ok']) throw new RuntimeException($result['error']);
+        if ($paid && !$result['deduped']) {
+            Database::execute("INSERT INTO pf_gateway_ops(order_no, kind, merchant, state) VALUES (?, 'external', 'payflow', 'confirmed')", [$no]);
+        }
         $state = pf_entitlement_get($email);
         if ($paid && !$result['deduped']) payflow_mirror_member($state);
         return ['ok' => true, 'status' => 200, 'event' => $event, 'deduped' => $result['deduped'], 'entitlement' => $state];
@@ -328,9 +332,7 @@ PluginSystem::register_api_route($PID, 'POST', 'notify/alipay', function () {
     $chCfg = pf_channels_config()['alipay_rsa2'];
     $res = pf_alipay_handle_notify($_POST, $chCfg);
     if (!empty($res['ok'])) {
-        header('Content-Type: text/plain; charset=utf-8');
-        echo 'success';
-        return null;
+        return new PluginApiResponse('success', isRaw: true);
     }
     return PluginApiResponse::error((string)($res['error'] ?? 'alipay notify failed'), (int)($res['status'] ?? 400));
 }, ['auth' => 'none']);
@@ -339,7 +341,7 @@ PluginSystem::register_api_route($PID, 'POST', 'notify/wechat', function (array 
     $chCfg = pf_channels_config()['wechat_v3'];
     $res = pf_wechat_handle_notify((string)($req['raw'] ?? ''), $_SERVER, $chCfg);
     if (!empty($res['ok'])) {
-        return PluginApiResponse::json(['code' => 'SUCCESS', 'message' => '成功']);
+        return PluginApiResponse::raw(['code' => 'SUCCESS', 'message' => '成功']);
     }
     return PluginApiResponse::error((string)($res['error'] ?? 'wechat notify failed'), (int)($res['status'] ?? 400));
 }, ['auth' => 'none']);
@@ -435,11 +437,14 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
             $msgType = !empty($r['ok']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '订单已创建：' . (string)($r['order']['order_no'] ?? '') : ('创建失败：' . (string)($r['error'] ?? ''));
         } elseif ($act === 'mark_paid') {
-            $r = pf_order_mark_paid(trim((string)($_POST['order_no'] ?? '')));
+            pf_commerce_ensure();
+            $no = trim((string)($_POST['order_no'] ?? ''));
+            $r = pf_gateway_op($no, 'payment') ? ['ok' => false, 'error' => '线上订单请等待渠道确认'] : pf_order_mark_paid($no);
             $msg = !empty($r['ok']) ? '已确认收款，自动完成权益激活、虚拟货发货并广播开课/CDP 归因。' : ('确认失败：' . (string)($r['error'] ?? ''));
         } elseif ($act === 'refund_order') {
-            $r = pf_order_refund(trim((string)($_POST['order_no'] ?? '')), 'admin_refund');
-            $msg = !empty($r['ok']) ? '已执行退款、权益回收、佣金回扣并通知学院自动撤权。' : ('退款失败：' . (string)($r['error'] ?? ''));
+            $r = pf_request_refund(trim((string)($_POST['order_no'] ?? '')), 'admin_refund');
+            $msgType = $r['ok'] || !empty($r['processing']) ? 'success' : 'error';
+            $msg = $r['ok'] ? '已登记退款并回收权益。人工收款需另行核实资金退回。' : $r['error'];
         } elseif ($act === 'save_coupon') {
             $r = pf_coupon_save([
                 'code'       => (string)($_POST['code'] ?? ''),
@@ -537,7 +542,9 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     pf_commerce_ensure();
     $tab = (string)($_GET['tab'] ?? 'orders');
     $rev = pf_revenue_summary();
-    $orders = $tab === 'orders' ? Database::query("SELECT * FROM pf_orders ORDER BY created_at DESC LIMIT 100") : [];
+    $orders = $tab === 'orders' ? Database::query("SELECT o.*, p.state AS payment_state, r.state AS refund_state FROM pf_orders o
+        LEFT JOIN pf_gateway_ops p ON o.order_no=p.order_no AND p.kind='payment'
+        LEFT JOIN pf_gateway_ops r ON o.order_no=r.order_no AND r.kind='refund' ORDER BY o.created_at DESC LIMIT 100") : [];
     $subs = $tab === 'subscriptions' ? Database::query("SELECT * FROM pf_subscriptions ORDER BY updated_at DESC LIMIT 100") : [];
     $coupons = $tab === 'coupons' ? Database::query("SELECT * FROM pf_coupons ORDER BY created_at DESC LIMIT 100") : [];
     $comms = $tab === 'commissions' ? Database::query("SELECT * FROM pf_commissions ORDER BY created_at DESC LIMIT 100") : [];
@@ -603,7 +610,13 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
                 <td>¥<?=number_format((float)$o['amount'], 2)?> · <?=htmlspecialchars((string)$o['channel'])?></td>
                 <td><strong><?=htmlspecialchars((string)$o['status'])?></strong></td>
                 <td>
-                  <?php if ($o['status'] === 'pending'): ?>
+                  <?php if ($o['refund_state'] === 'review'): ?>
+                    <span class="muted">退款异常，请核账</span>
+                  <?php elseif ($o['refund_state'] === 'processing'): ?>
+                    <span class="muted">退款处理中</span>
+                  <?php elseif ($o['payment_state'] === 'pending'): ?>
+                    <span class="muted">等待渠道确认</span>
+                  <?php elseif ($o['status'] === 'pending'): ?>
                     <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="mark_paid"><input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>"><button class="btn btn-primary btn-sm">确认收款并自动发货</button></form>
                   <?php elseif ($o['status'] === 'paid'): ?>
                     <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="refund_order"><input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>"><button class="btn btn-ghost btn-sm">退款撤权</button></form>

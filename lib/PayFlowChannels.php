@@ -13,6 +13,9 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/PayFlowCommerce.php';
+require_once __DIR__ . '/PayFlowGateway.php';
+require_once __DIR__ . '/PayFlowSettlement.php';
+require_once __DIR__ . '/PayFlowMandate.php';
 
 if (!function_exists('pf_channels_file')) {
 
@@ -99,8 +102,9 @@ if (!function_exists('pf_channels_file')) {
     // ═══════════════════════════════════════════════════════════════════════
 
     /** @param array<string,mixed> $params */
-    function pf_alipay_build_content(array $params): string {
-        unset($params['sign'], $params['sign_type']);
+    function pf_alipay_build_content(array $params, bool $request = false): string {
+        unset($params['sign']);
+        if (!$request) unset($params['sign_type']);
         $filtered = [];
         foreach ($params as $k => $v) {
             if ($v === '' || $v === null) continue;
@@ -113,9 +117,9 @@ if (!function_exists('pf_channels_file')) {
     }
 
     /** @param array<string,mixed> $params */
-    function pf_alipay_sign(array $params, string $privateKey): string {
+    function pf_alipay_sign(array $params, string $privateKey, bool $request = false): string {
         $sig = '';
-        $ok = openssl_sign(pf_alipay_build_content($params), $sig, pf_normalize_pem($privateKey, 'PRIVATE'), OPENSSL_ALGO_SHA256);
+        $ok = openssl_sign(pf_alipay_build_content($params, $request), $sig, pf_normalize_pem($privateKey, 'PRIVATE'), OPENSSL_ALGO_SHA256);
         if (!$ok) throw new \RuntimeException('支付宝 RSA2 签名失败（请检查应用私钥格式）');
         return base64_encode($sig);
     }
@@ -140,45 +144,14 @@ if (!function_exists('pf_channels_file')) {
         if (empty($cfg['app_id']) || empty($cfg['private_key'])) {
             return ['ok' => false, 'error' => '支付宝 app_id 或应用私钥未配置'];
         }
-        $gateway = !empty($cfg['sandbox'])
-            ? 'https://openapi-sandbox.dl.alipaydev.com/gateway.do'
-            : 'https://openapi.alipay.com/gateway.do';
-
         $biz = [
             'out_trade_no'    => (string)($order['order_no'] ?? ''),
             'total_amount'    => number_format((float)($order['amount'] ?? 0), 2, '.', ''),
             'subject'         => mb_substr((string)($order['product_slug'] ?? 'OpenFlow 订单'), 0, 120),
             'timeout_express' => '30m',
         ];
-        $params = [
-            'app_id'      => (string)$cfg['app_id'],
-            'method'      => 'alipay.trade.precreate',
-            'format'      => 'JSON',
-            'charset'     => 'utf-8',
-            'sign_type'   => 'RSA2',
-            'timestamp'   => date('Y-m-d H:i:s'),
-            'version'     => '1.0',
-            'notify_url'  => (string)($cfg['notify_url'] ?? ''),
-            'biz_content' => json_encode($biz, JSON_UNESCAPED_UNICODE),
-        ];
-        $params['sign'] = pf_alipay_sign($params, (string)$cfg['private_key']);
-
-        $ch = curl_init($gateway);
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => http_build_query($params),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 15,
-        ]);
-        $raw = curl_exec($ch);
-        $err = curl_error($ch);
-        curl_close($ch);
-        if (!is_string($raw) || $raw === '') {
-            return ['ok' => false, 'error' => '支付宝网关请求失败: ' . $err];
-        }
-        $json = json_decode($raw, true);
-        $resp = is_array($json['alipay_trade_precreate_response'] ?? null) ? $json['alipay_trade_precreate_response'] : [];
-        if (($resp['code'] ?? '') !== '10000' || empty($resp['qr_code'])) {
+        $resp = pf_alipay_call('alipay.trade.precreate', $biz, $cfg);
+        if (($resp['code'] ?? '') !== '10000' || ($resp['out_trade_no'] ?? '') !== $biz['out_trade_no'] || empty($resp['qr_code'])) {
             return ['ok' => false, 'error' => (string)($resp['sub_msg'] ?? $resp['msg'] ?? '支付宝下单失败'), 'raw' => $resp];
         }
         return ['ok' => true, 'channel' => 'alipay_rsa2', 'qr_code' => (string)$resp['qr_code'], 'order_no' => $biz['out_trade_no'], 'sandbox' => !empty($cfg['sandbox'])];
@@ -199,6 +172,9 @@ if (!function_exists('pf_channels_file')) {
         if (!pf_alipay_verify($post, (string)($cfg['alipay_public_key'] ?? ''))) {
             return ['ok' => false, 'status' => 401, 'error' => 'alipay_signature_invalid'];
         }
+        if (in_array($post['notify_type'] ?? '', ['dut_user_sign', 'dut_user_unsign'], true)) {
+            return pf_mandate_notify($post, $cfg);
+        }
         $tradeStatus = (string)($post['trade_status'] ?? '');
         $orderNo = (string)($post['out_trade_no'] ?? '');
         if (!in_array($tradeStatus, ['TRADE_SUCCESS', 'TRADE_FINISHED'], true)) {
@@ -206,17 +182,27 @@ if (!function_exists('pf_channels_file')) {
         }
         $amount = (string)($post['total_amount'] ?? '');
         if (!preg_match('/^\d+(\.\d{1,2})?$/D', $amount)) return ['ok' => false, 'status' => 400, 'error' => 'invalid_amount'];
-        return pf_confirm_payment($orderNo, 'alipay_rsa2', (int)round((float)$amount * 100));
+        return pf_confirm_payment($orderNo, 'alipay_rsa2', (int)round((float)$amount * 100), (string)($post['trade_no'] ?? ''), $cfg);
     }
 
-    function pf_confirm_payment(string $orderNo, string $channel, int $cents): array {
+    function pf_confirm_payment(string $orderNo, string $channel, int $cents, string $trade = '', array $cfg = []): array {
         pf_commerce_ensure();
         $order = Database::query('SELECT amount, currency, channel FROM pf_orders WHERE order_no=?', [$orderNo])[0] ?? null;
         if (!$order) return ['ok' => false, 'status' => 404, 'error' => 'order_not_found'];
         if ($order['channel'] !== $channel || $order['currency'] !== 'CNY' || $cents <= 0 || $cents !== (int)round($order['amount'] * 100)) {
             return ['ok' => false, 'status' => 400, 'error' => 'payment_mismatch'];
         }
-        $paid = pf_order_mark_paid($orderNo);
+        $op = pf_gateway_op($orderNo, 'payment');
+        if ($op && ($trade === '' || $op['merchant'] !== pf_merchant($cfg) || ($op['remote_id'] !== '' && $trade !== $op['remote_id']))) {
+            return ['ok' => false, 'status' => 409, 'error' => 'transaction_mismatch'];
+        }
+        $paid = txn_run(static function () use ($orderNo, $op, $trade) {
+            if ($op && !Database::execute("UPDATE OR IGNORE pf_gateway_ops SET state='confirmed', remote_id=?
+                WHERE order_no=? AND kind='payment' AND (remote_id='' OR remote_id=?)", [$trade, $orderNo, $trade])) {
+                return ['ok' => false, 'error' => 'transaction_mismatch'];
+            }
+            return pf_order_mark_paid($orderNo);
+        });
         return ['status' => $paid['ok'] ? 200 : 409, 'channel' => $channel] + $paid;
     }
 
@@ -288,27 +274,7 @@ if (!function_exists('pf_channels_file')) {
             'notify_url'   => (string)($cfg['notify_url'] ?? ''),
             'amount'       => ['total' => (int)round((float)($order['amount'] ?? 0) * 100), 'currency' => 'CNY'],
         ];
-        $body = json_encode($payload, JSON_UNESCAPED_UNICODE) ?: '{}';
-        $auth = pf_wechat_authorization('POST', $path, $body, (string)$cfg['mch_id'], (string)$cfg['serial_no'], (string)$cfg['private_key']);
-
-        $ch = curl_init('https://api.mch.weixin.qq.com' . $path);
-        curl_setopt_array($ch, [
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => $body,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_HTTPHEADER     => [
-                'Content-Type: application/json',
-                'Accept: application/json',
-                'User-Agent: OpenFlow-PayFlow/3.0',
-                'Authorization: ' . $auth,
-            ],
-        ]);
-        $raw = curl_exec($ch);
-        $err = curl_error($ch);
-        curl_close($ch);
-        if (!is_string($raw) || $raw === '') return ['ok' => false, 'error' => '微信支付请求失败: ' . $err];
-        $json = json_decode($raw, true);
+        $json = pf_wechat_call($path, $payload, $cfg);
         if (!is_array($json) || empty($json['code_url'])) {
             return ['ok' => false, 'error' => (string)($json['message'] ?? '微信下单失败'), 'raw' => $json];
         }
@@ -327,10 +293,8 @@ if (!function_exists('pf_channels_file')) {
         $nonce = (string)($headers['Wechatpay-Nonce'] ?? $headers['HTTP_WECHATPAY_NONCE'] ?? '');
         $sig = (string)($headers['Wechatpay-Signature'] ?? $headers['HTTP_WECHATPAY_SIGNATURE'] ?? '');
 
-        if (!empty($cfg['platform_cert'])) {
-            if (!pf_wechat_verify_notify($ts, $nonce, $rawBody, $sig, (string)$cfg['platform_cert'])) {
-                return ['ok' => false, 'status' => 401, 'error' => 'wechat_signature_invalid'];
-            }
+        if (!pf_wechat_verify_notify($ts, $nonce, $rawBody, $sig, (string)($cfg['platform_cert'] ?? ''))) {
+            return ['ok' => false, 'status' => 401, 'error' => 'wechat_signature_invalid'];
         }
         $payload = json_decode($rawBody, true);
         $res = is_array($payload['resource'] ?? null) ? $payload['resource'] : null;
@@ -356,7 +320,7 @@ if (!function_exists('pf_channels_file')) {
             || ($tx['amount']['currency'] ?? 'CNY') !== 'CNY' || !is_int($tx['amount']['total'] ?? null)) {
             return ['ok' => false, 'status' => 400, 'error' => 'payment_mismatch'];
         }
-        return pf_confirm_payment((string)($tx['out_trade_no'] ?? ''), 'wechat_v3', $tx['amount']['total'])
+        return pf_confirm_payment((string)($tx['out_trade_no'] ?? ''), 'wechat_v3', $tx['amount']['total'], (string)($tx['transaction_id'] ?? ''), $cfg)
             + ['transaction_id' => (string)($tx['transaction_id'] ?? '')];
     }
 

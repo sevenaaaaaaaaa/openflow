@@ -492,7 +492,8 @@ function shop_refund_order(string $orderId, string $reason = '', float $amount =
         if ($amount > 0 && round($amount, 2) !== (float)$order['amount']) {
             return ['ok' => false, 'error' => 'PayFlow 订单仅支持全额退款', 'amount' => 0];
         }
-        $result = pf_order_refund($orderId, $reason);
+        require_once __DIR__ . '/PayFlowChannels.php';
+        $result = pf_request_refund($orderId, $reason);
         return $result + ['amount' => $result['ok'] ? (float)$order['amount'] : 0];
     }
     if (($order['status'] ?? '') === 'refunded')  return ['ok'=>false,'error'=>'该订单已退款','amount'=>0];

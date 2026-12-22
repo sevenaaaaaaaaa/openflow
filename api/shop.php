@@ -161,12 +161,17 @@ switch ($action) {
         $reason = trim($_POST['reason'] ?? '');
         if ($orderId === '') { http_response_code(400); echo json_encode(['ok'=>false,'error'=>'参数缺失']); break; }
         $order = shop_get_order($orderId);
+        if (!$order && str_starts_with($orderId, 'cart_')) {
+            foreach (shop_orders_for_member($member['id']) as $cart) {
+                if ($cart['id'] === $orderId) { $order = $cart; break; }
+            }
+        }
         if (!$order || ($order['member_id'] ?? '') !== $member['id']) { http_response_code(404); echo json_encode(['ok'=>false,'error'=>'订单不存在']); break; }
         if (($order['status'] ?? '') !== 'paid') { echo json_encode(['ok'=>false,'error'=>'仅已支付订单可申请退款']); break; }
         $reqFile = DATA_DIR . '/refund-requests.json';
         $reqs = json_read($reqFile);
         foreach ((array)$reqs as $r) {
-            if (($r['order_id'] ?? '') === $orderId && ($r['status'] ?? '') === 'pending') {
+            if (($r['order_id'] ?? '') === $orderId && in_array($r['status'] ?? '', ['pending', 'processing'], true)) {
                 echo json_encode(['ok'=>false,'error'=>'该订单已有待处理的退款申请']); break 2;
             }
         }

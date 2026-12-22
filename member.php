@@ -32,6 +32,14 @@ if ($member && in_array($view, ['login', 'register'], true)) {
     exit;
 }
 
+if ($view === 'subscribe' && isset($_POST['mandate']) && function_exists('pf_mandate_url')) {
+    csrf_verify();
+    $url = pf_mandate_url((string)$_POST['mandate'], (string)($member['email'] ?? ''));
+    if ($url) {
+        header('Location: ' . $url, true, 303);
+        exit;
+    }
+}
 $orders = shop_all_orders();
 $myOrders = $member ? array_values(array_filter($orders, fn($o) => ($o['member_id'] ?? '') === $member['id'])) : [];
 
@@ -219,13 +227,9 @@ function acct_tile(string $n, string $label, string $tone = ''): string {
     </div>
   </main>
 </div>
-<script src="/assets/inject.js?v=20261026a" defer></script>
-</body>
-</html>
-<?php
-  /* 认证视图已输出完整 HTML,提前结束;个人中心(登录态)在下方,仍走全站外壳 */
-  if (!$member) return;
-?>
+<?php else: ?>
+<?php require_once __DIR__ . '/includes/site-nav.php'; of_shell('member'); ?>
+<main id="main" data-od-id="main">
   <!-- 个人中心 -->
   <section id="top" class="sec reveal in" data-od-anchor data-od-id="acct-main">
     <div class="g-main-aside aside-left acct">
@@ -334,11 +338,11 @@ function acct_tile(string $n, string $label, string $tone = ''): string {
       </div>
     </div>
   </section>
-<?php endif; ?>
 
 <?php require_once __DIR__ . '/includes/site-footer.php'; of_footer(); ?>
 </main>
 <button id="backtop" data-od-id="back-to-top" aria-label="回到顶部"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+<?php endif; ?>
 
 <script>
 function msgHtml(html, ok) { return '<div class="msg ' + (ok ? 'ok' : 'err') + '">' + html + '</div>'; }
@@ -521,11 +525,30 @@ function include_member_subscribe($member): void {
     $mySub = sub_get_member($member['id']);
     $active = sub_is_active($member['id']);
     echo '<div class="card panel"><div class="ph"><div><h2>付费订阅</h2></div></div>';
+    $payflowPlans = [];
+    if (function_exists('pf_mandate_url') && !empty($member['email']) && getenv('OF_ALIPAY_SIGN_SCENE')) {
+        pf_commerce_ensure();
+        $alipay = pf_online_channels()['alipay_rsa2'] ?? null;
+        $payflowPlans = Database::query("SELECT s.*, m.state FROM pf_subscriptions s LEFT JOIN pf_mandates m ON s.id=m.subscription_id
+            WHERE s.email=? AND s.channel='alipay_rsa2' AND s.status='active' AND s.amount>0 AND s.amount<=100 AND s.plan_days>=7",
+            [strtolower($member['email'])]);
+        foreach ($payflowPlans as $plan) {
+            $end = strtotime($plan['current_period_end']);
+            echo '<div class="box"><strong>' . htmlspecialchars($plan['product_slug']) . '</strong>每 ' . (int)$plan['plan_days'] . ' 天 ¥' . number_format($plan['amount'], 2) .
+                '<p>本期到期日：' . gmdate('Y-m-d', $end + 28800) . '（北京时间）</p>';
+            if ($plan['state'] === 'active') echo '已签约。可在支付宝「支付设置 → 免密支付/自动扣款」解约。';
+            elseif ($plan['state'] === 'cancelled') echo '已解约，不再自动扣款。';
+            elseif ($end > time() && $alipay && !$alipay['sandbox']) {
+                echo '<form method="post">' . csrf_field() . '<button class="btn primary sm" name="mandate" value="' . htmlspecialchars($plan['id']) . '">前往支付宝签约自动续费</button></form>';
+            } else echo '暂时无法签约。';
+            echo '</div>';
+        }
+    }
     if ($active) {
         echo '<div class="box ok">你已是订阅会员，有效期至 <strong>' . htmlspecialchars($mySub['expires_at'] ?? '') . '</strong></div>';
     }
     if (empty($settings['enabled'])) {
-        echo '<div class="empty">订阅暂未开放，敬请期待。</div>';
+        if (!$payflowPlans) echo '<div class="empty">订阅暂未开放，敬请期待。</div>';
     } elseif (empty($plans)) {
         echo '<div class="empty">暂无可订阅计划。</div>';
     } else {
@@ -559,9 +582,14 @@ function include_member_orders(array $orders): void {
             $tagCls = $o['status']==='paid'?'green':($o['status']==='pending'?'orange':'gray');
             $oid = htmlspecialchars($o['id']);
             $op = '<span class="mu">—</span>';
+            if ($o['status'] === 'pending' && ($o['type'] ?? '') === 'cart' && shop_native_cart($o['id'])) {
+                $op = '<a class="btn primary sm" href="/order-success?order=' . rawurlencode($o['id']) . '">继续付款</a>';
+            }
+            $o['course_title'] ??= $o['goods_title'] ?? '订单';
             if ($o['status'] === 'paid') {
                 $rr = $refundReqs[$o['id']] ?? '';
                 if ($rr === 'pending') $op = '<span class="mu" style="font-size:12px">退款审核中</span>';
+                elseif ($rr === 'processing') $op = '<span class="mu">退款处理中</span>';
                 elseif ($rr === 'rejected') $op = '<span class="mu" style="font-size:12px">退款已驳回</span>';
                 else $op = '<button type="button" class="btn ghost sm" data-refund="' . $oid . '" data-title="' . htmlspecialchars($o['course_title'] ?? '') . '">申请退款</button>';
                 $op .= ' <a class="btn ghost sm" href="/receipt?order=' . $oid . '">收据</a>';

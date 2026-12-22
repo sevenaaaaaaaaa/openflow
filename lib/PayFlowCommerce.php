@@ -42,6 +42,16 @@ if (!function_exists('pf_commerce_ensure')) {
         $conn->exec('CREATE TABLE IF NOT EXISTS pf_order_receipts (
             event_key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
         )');
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_gateway_ops (
+            order_no TEXT NOT NULL, kind TEXT NOT NULL, merchant TEXT NOT NULL,
+            state TEXT NOT NULL, remote_id TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+            checked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(order_no, kind)
+        )");
+        $conn->exec("CREATE UNIQUE INDEX IF NOT EXISTS pf_gateway_remote ON pf_gateway_ops(merchant, kind, remote_id) WHERE remote_id <> ''");
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_mandates (
+            subscription_id TEXT PRIMARY KEY, external_no TEXT UNIQUE NOT NULL, merchant TEXT NOT NULL,
+            scene TEXT NOT NULL, terms TEXT NOT NULL, state TEXT NOT NULL, agreement_no TEXT UNIQUE
+        )");
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_orders (
             order_no              TEXT PRIMARY KEY,
             email                 TEXT NOT NULL DEFAULT '',
@@ -310,7 +320,7 @@ if (!function_exists('pf_commerce_ensure')) {
         $kind = (string)($order['delivery_type'] ?? 'license');
         $hash = strtoupper(hash('sha256', $orderNo . '|' . $email . '|' . pf_signing_secret()));
         $licenseKey = 'OF-LIC-' . substr($hash, 0, 4) . '-' . substr($hash, 4, 4) . '-' . substr($hash, 8, 4);
-        $invoiceNo = 'INV-' . date('Ymd') . '-' . substr($hash, 12, 6);
+        $invoiceNo = $order['invoice_no'] ?: 'INV-' . date('Ymd') . '-' . substr($hash, 12, 6);
 
         $ttl = max(300, (int)($opts['download_ttl'] ?? 86400));
         $expTs = time() + $ttl;
@@ -661,6 +671,9 @@ if (!function_exists('pf_commerce_ensure')) {
             $shouldCharge = ($status === 'active' && $endTs > 0 && $now >= $endTs)
                 || ($status === 'past_due' && $retryAtTs > 0 && $now >= $retryAtTs);
             if (!$shouldCharge) continue;
+            if ($charger === null && function_exists('pf_alipay_charger')) {
+                $charger = pf_alipay_charger($sub, $now);
+            }
 
             // 处理器必须按此键幂等代扣。未配置、等待确认和明确拒付是不同的结果。
             $sub['idempotency_key'] = 'renew:' . $sub['id'] . ':' . $sub['current_period_end'] . ':' . $sub['retry_count'];
@@ -675,8 +688,9 @@ if (!function_exists('pf_commerce_ensure')) {
                 continue;
             }
             if ($ok) {
-                $newEnd = gmdate('Y-m-d\TH:i:s\Z', $now + max(1, (int)$sub['plan_days']) * 86400);
                 $renewOrderNo = 'RNW-' . $sub['id'] . '-' . $endTs;
+                $anchor = function_exists('pf_gateway_op') && pf_gateway_op($renewOrderNo, 'payment') ? $endTs : $now;
+                $newEnd = gmdate('Y-m-d\TH:i:s\Z', $anchor + max(1, (int)$sub['plan_days']) * 86400);
                 $changed = txn_run(static function () use ($sub, $newEnd, $nowIso, $renewOrderNo) {
                     if (!Database::execute("UPDATE pf_subscriptions SET status='active', current_period_end=?, retry_count=0, next_retry_at='', grace_until='', updated_at=?
                         WHERE id=? AND current_period_end=? AND status=? AND retry_count=?",

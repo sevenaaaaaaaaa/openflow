@@ -44,8 +44,9 @@ if (!function_exists('flow_cron_state_file')) {
         $lastSubTs = (int)($state['payflow_subscriptions']['ts'] ?? 0);
         if ($force || ($now - $lastSubTs) >= 900) {
             try {
-                require_once __DIR__ . '/PayFlowCommerce.php';
+                require_once __DIR__ . '/PayFlowChannels.php';
                 $res = pf_subscription_process_due($now);
+                $res['reconciliation'] = pf_reconcile();
                 $out['payflow_subscriptions'] = ['status' => 'done', 'result' => $res];
                 $state['payflow_subscriptions'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'result' => $res];
                 $dirty = true;

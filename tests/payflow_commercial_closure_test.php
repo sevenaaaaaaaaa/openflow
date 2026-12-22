@@ -187,9 +187,43 @@ check('未支付不能退款', !pf_order_refund($id)['ok']);
 $before = pf_revenue_summary();
 $key = openssl_pkey_new(['private_key_bits' => 2048]);
 openssl_pkey_export($key, $private);
-$config = ['alipay_public_key' => openssl_pkey_get_details($key)['key']];
+$config = ['enabled' => true, 'sandbox' => false, 'app_id' => 'fixture', 'notify_url' => 'https://example.test/notify',
+    'private_key' => $private, 'alipay_public_key' => openssl_pkey_get_details($key)['key']];
+$wechat = ['enabled' => true, 'app_id' => 'wx', 'mch_id' => 'm1', 'serial_no' => 's1', 'api_v3_key' => str_repeat('0', 32),
+    'private_key' => $private, 'platform_cert' => $config['alipay_public_key'], 'notify_url' => 'https://example.test/wx'];
+pf_channels_save(['alipay_rsa2' => $config, 'wechat_v3' => $wechat]);
+$calls = [];
+$reply = [];
+$transport = static function ($url, $body, $headers) use ($key, &$calls, &$reply): array {
+    if (str_contains($url, 'weixin.qq.com')) {
+        $calls[] = [$url, json_decode($body ?? '', true)];
+        $raw = json_encode($reply);
+        $ts = (string)time();
+        openssl_sign("$ts\nfixture\n$raw\n", $sig, $key, OPENSSL_ALGO_SHA256);
+        return [$raw, ['wechatpay-timestamp' => $ts, 'wechatpay-nonce' => 'fixture', 'wechatpay-signature' => base64_encode($sig)]];
+    }
+    parse_str($body, $params);
+    $sign = base64_decode($params['sign']);
+    unset($params['sign']);
+    ksort($params);
+    $pairs = [];
+    foreach ($params as $k => $v) $pairs[] = "$k=$v";
+    if (openssl_verify(implode('&', $pairs), $sign, openssl_pkey_get_details($key)['key'], OPENSSL_ALGO_SHA256) !== 1) throw new LogicException('请求签名不匹配');
+    $method = $params['method'];
+    $biz = json_decode($params['biz_content'], true);
+    $calls[] = [$method, $biz];
+    $data = is_callable($reply) ? $reply($method, $biz) : $reply;
+    if (!$data) return ['', []];
+    $raw = json_encode($data, JSON_UNESCAPED_SLASHES);
+    openssl_sign($raw, $sig, $key, OPENSSL_ALGO_SHA256);
+    return ['{"' . str_replace('.', '_', $method) . '_response":' . $raw . ',"sign":"' . base64_encode($sig) . '"}', []];
+};
+PluginSystem::add_filter('payflow_http_transport', static fn() => $transport);
+$reply = ['code' => '10000', 'out_trade_no' => $id, 'qr_code' => 'https://example.test/qr'];
+check('扫码订单按目录金额签名，选定通道后不能重复跨渠道收款', pf_start_scan($id, 'alipay_rsa2')['ok']
+    && $calls[0][1]['total_amount'] === '128.50' && !pf_start_scan($id, 'wechat_v3')['ok']);
 $notify = static function (string $amount) use ($id, $private, $config): array {
-    $post = ['out_trade_no' => $id, 'trade_status' => 'TRADE_SUCCESS', 'total_amount' => $amount];
+    $post = ['out_trade_no' => $id, 'trade_status' => 'TRADE_SUCCESS', 'total_amount' => $amount, 'app_id' => 'fixture', 'trade_no' => 'ALI1'];
     $post['sign'] = pf_alipay_sign($post, $private);
     return pf_alipay_handle_notify($post, $config);
 };
@@ -216,7 +250,14 @@ check('旧单退款不影响新单会员和学籍', pf_order_refund($ord['order'
     && pf_entitlement_get('buyer@example.com')['active']
     && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['status'] === 'active');
 check('部分退款不能误触发全额撤权', !shop_refund_order($id, '', 1.0)['ok'] && pf_entitlement_get('buyer@example.com')['active']);
-check('商城全额退款同步撤课，迟到的支付不能复活订单', shop_refund_order($id)['ok']
+$reply = [];
+check('退款超时不撤课，重复申请只查原单', !empty(shop_refund_order($id)['processing']) && !empty(shop_refund_order($id)['processing'])
+    && count(array_filter($calls, fn($c) => $c[0] === 'alipay.trade.refund')) === 1 && shop_course_ids_for_member('mem_b3_1'));
+$reply = ['code' => '10000', 'out_trade_no' => $id, 'trade_no' => 'ALI1', 'out_request_no' => $calls[1][1]['out_request_no'],
+    'refund_status' => 'REFUND_SUCCESS', 'refund_amount' => '128.49'];
+check('退款差一分不回收权益', pf_reconcile()['unresolved'] === 1 && pf_entitlement_get('buyer@example.com')['active']);
+$reply['refund_amount'] = '128.50';
+check('商城全额退款同步撤课，迟到的支付不能复活订单', pf_reconcile()['confirmed'] === 1 && shop_refund_order($id)['ok']
     && !empty(pf_order_refund($id)['deduped']) && !$notify('128.50')['ok']
     && !shop_course_ids_for_member('mem_b3_1')
     && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['status'] === 'revoked');
@@ -280,9 +321,64 @@ try {
 check('外部交付失败回滚新订单和商品授权，同键重试可完成付款', $rolledBack && !shop_native_cart($remoteId)
     && !CommerceSystem::owns('mem_b3_1', 'theme1') && $send('order.paid', 'remote', $details)['ok']
     && CommerceSystem::owns('mem_b3_1', 'theme1') && pf_revenue_summary()['gross_revenue'] === $baseline + 10);
-check('外部支付后由商城退款，会员镜像与商品权益同步撤回', member_get('mem_b3_1')['level'] === 'pro'
-    && shop_refund_order($remoteId)['ok'] && member_get('mem_b3_1')['level'] === 'free'
+check('外部订单不能本地假退款，收到签名退款通知后会员镜像与商品权益同步撤回', member_get('mem_b3_1')['level'] === 'pro'
+    && !shop_refund_order($remoteId)['ok'] && CommerceSystem::owns('mem_b3_1', 'theme1')
+    && $send('order.refunded', 'remote-refund', $details)['ok'] && member_get('mem_b3_1')['level'] === 'free'
     && !CommerceSystem::owns('mem_b3_1', 'theme1'));
+
+// 微信交易未收到异步通知，自动查单补付，再确认异步退款。
+$wxNo = pf_order_create(['email' => 'wx@example.com', 'amount' => 6.23, 'product_slug' => 'wx-course'])['order']['order_no'];
+$reply = ['code_url' => 'weixin://fixture'];
+check('微信 Native 下单使用分', pf_start_scan($wxNo, 'wechat_v3')['ok'] && end($calls)[1]['amount']['total'] === 623);
+$reply = ['out_trade_no' => $wxNo, 'amount' => ['total' => 623, 'currency' => 'CNY'], 'mchid' => 'other', 'appid' => 'wx', 'trade_state' => 'SUCCESS', 'transaction_id' => 'WX1'];
+check('微信不同商户的查单响应不能入账', pf_reconcile()['unresolved'] === 1);
+$reply['mchid'] = 'm1';
+check('微信漏通知自动查单补付一次', pf_reconcile()['confirmed'] === 1 && pf_reconcile()['confirmed'] === 0 && pf_entitlement_get('wx@example.com')['active']);
+$beforeRepair = pf_revenue_summary();
+Database::execute('DELETE FROM pf_deliveries WHERE order_no=?', [$wxNo]);
+check('已付订单缺少许可证时仅补发一次，不重复入账', pf_reconcile()['deliveries_repaired'] === 1
+    && pf_reconcile()['deliveries_repaired'] === 0 && pf_revenue_summary() === $beforeRepair);
+$reply = ['status' => 'PROCESSING'];
+check('微信受理不等于退款成功', !empty(pf_request_refund($wxNo)['processing']) && pf_entitlement_get('wx@example.com')['active']);
+$reply = end($calls)[1] + ['status' => 'ABNORMAL', 'transaction_id' => 'WX1', 'refund_id' => 'WXR1'];
+check('微信退款异常转人工核账，不提前撤权', pf_reconcile()['unresolved'] === 1 && pf_gateway_op($wxNo, 'refund')['state'] === 'review'
+    && pf_entitlement_get('wx@example.com')['active']);
+$reply['status'] = 'SUCCESS';
+check('微信原单原金额确认后撤权', pf_reconcile()['confirmed'] === 1 && !pf_entitlement_get('wx@example.com')['active']);
+
+putenv('OF_ALIPAY_SIGN_SCENE=TEST');
+$due = time() + 7 * 86400;
+pf_subscription_create(['id' => 'cycle', 'email' => 'cycle@example.com', 'channel' => 'alipay_rsa2', 'product_slug' => 'pro',
+    'amount' => 19.95, 'plan_days' => 30, 'current_period_end' => gmdate('c', $due)]);
+$url = pf_mandate_url('cycle', 'cycle@example.com');
+parse_str(parse_url($url, PHP_URL_QUERY), $signParams);
+$terms = json_decode($signParams['biz_content'], true);
+check('签约限定本人、金额和周期', !pf_mandate_url('cycle', 'other@example.com') && $terms['period_rule_params']['period'] === 30
+    && $terms['period_rule_params']['single_amount'] === '19.95');
+$post = ['app_id' => 'fixture', 'external_agreement_no' => $terms['external_agreement_no'], 'agreement_no' => 'agr1',
+    'notify_type' => 'dut_user_sign', 'status' => 'NORMAL', 'sign_scene' => 'TEST', 'personal_product_code' => 'CYCLE_PAY_AUTH_P'];
+$post['sign'] = pf_alipay_sign($post, $private);
+check('未签约不扣款', pf_subscription_process_due($due)['renewed'] === 0);
+$_POST = $post;
+ob_start();
+PluginSystem::dispatch_api_route('payflow-commerce', 'POST', 'notify/alipay');
+$ack = ob_get_clean();
+$_POST = [];
+check('签约回调验签后只返回支付宝要求的纯文本', $ack === 'success');
+$reply = static fn($method, $biz) => match ($method) {
+    'alipay.user.agreement.query' => ['code' => '10000'] + $post,
+    'alipay.trade.query' => ['code' => '10000', 'out_trade_no' => $biz['out_trade_no'], 'trade_status' => 'TRADE_SUCCESS', 'trade_no' => 'RN1', 'total_amount' => '19.95'],
+    default => [],
+};
+check('代扣超时先查单，只扣一次且续期不漂移', pf_subscription_process_due($due)['renewed'] === 0
+    && pf_subscription_process_due($due + 900)['renewed'] === 1 && pf_subscription_process_due($due + 1800)['renewed'] === 0
+    && count(array_filter($calls, fn($c) => $c[0] === 'alipay.trade.pay')) === 1
+    && strtotime(pf_entitlement_get('cycle@example.com')['expires_at']) === $due + 30 * 86400);
+$cancel = ['notify_type' => 'dut_user_unsign', 'status' => 'UNSIGN'] + $post;
+$cancel['sign'] = pf_alipay_sign($cancel, $private);
+$count = count($calls);
+check('解约后旧通知不能恢复代扣', pf_alipay_handle_notify($cancel, $config)['ok'] && pf_alipay_handle_notify($post, $config)['ok']
+    && pf_subscription_process_due($due + 30 * 86400)['renewed'] === 0 && count($calls) === $count);
 
 // 清理
 $rm = function (string $d) use (&$rm): void {
