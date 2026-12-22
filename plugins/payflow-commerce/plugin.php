@@ -29,6 +29,54 @@ function payflow_entitlements_file(): string {
     return DATA_DIR . '/plugins/payflow-commerce/entitlements.json';
 }
 
+function payflow_receive_order(string $event, string $key, string $no, string $email, string $sku, array $data, string $level, string $ref): array {
+    $currency = strtoupper(trim((string)($data['currency'] ?? 'CNY')));
+    $amount = $data['amount'] ?? null;
+    if (!$no || trim($no) !== $no || !filter_var($email, FILTER_VALIDATE_EMAIL) || trim($sku) === '' || trim($sku) !== $sku
+        || !is_numeric($amount) || !preg_match('/^\d+(?:\.\d{1,2})?$/D', (string)$amount) || !is_finite((float)$amount)) {
+        return ['ok' => false, 'status' => 400, 'error' => 'invalid_order_data'];
+    }
+    $amount = (float)$amount;
+    $fingerprint = hash('sha256', json_encode([$event, $no, $email, $sku, $amount, $currency]));
+    pf_commerce_ensure();
+    return txn_run(static function () use ($event, $key, $fingerprint, $no, $email, $sku, $amount, $currency, $level, $ref, $data) {
+        $conflict = ['ok' => false, 'status' => 409, 'error' => 'order_conflict'];
+        $receipt = Database::query('SELECT fingerprint FROM pf_order_receipts WHERE event_key=?', [$key])[0] ?? null;
+        if ($receipt) {
+            return $receipt['fingerprint'] === $fingerprint
+                ? ['ok' => true, 'status' => 200, 'event' => $event, 'deduped' => true] : $conflict;
+        }
+        $order = Database::query('SELECT * FROM pf_orders WHERE order_no=?', [$no])[0] ?? null;
+        $paid = $event === 'order.paid';
+        $expected = $order;
+        if (!$order) {
+            if (!$paid || $currency !== 'CNY') return $conflict;
+            // 外部收银台只在商城留有购物车快照，不能把它当独立上游订单。
+            if (str_starts_with($no, 'cart_')) {
+                foreach (json_read(DATA_DIR . '/shop/orders.json') as $cart) {
+                    if (($cart['id'] ?? '') === $no) { $expected = $cart; break; }
+                }
+                if (($expected['status'] ?? '') !== 'pending') return $conflict;
+            }
+        }
+        if ($expected && ($expected['email'] !== $email || $expected['product_slug'] !== $sku
+            || (float)($expected['total'] ?? $expected['amount']) !== $amount || $expected['currency'] !== $currency
+            || !in_array($expected['status'], $paid ? ['pending', 'paid'] : ['paid', 'refunded'], true))) return $conflict;
+
+        // 与订单同一事务，交付异常时连同回执一起回滚。
+        Database::execute('INSERT INTO pf_order_receipts(event_key, fingerprint) VALUES (?, ?)', [$key, $fingerprint]);
+        if (!$order) {
+            pf_order_create(['order_no' => $no, 'email' => $email, 'product_slug' => $sku, 'amount' => $amount, 'ref_code' => $ref]);
+        }
+        $result = $paid ? pf_order_mark_paid($no, ['level' => $level, 'expires_at' => $data['expires_at'] ?? ''])
+            : pf_order_refund($no, (string)($data['reason'] ?? ''));
+        if (!$result['ok']) throw new RuntimeException($result['error']);
+        $state = pf_entitlement_get($email);
+        if ($paid && !$result['deduped']) payflow_mirror_member($state);
+        return ['ok' => true, 'status' => 200, 'event' => $event, 'deduped' => $result['deduped'], 'entitlement' => $state];
+    });
+}
+
 /**
  * 校验 PayFlow Webhook HMAC 签名并执行权益状态机更新（SQLite 真源 + 兼容镜像 + EventBus）
  *
@@ -64,6 +112,13 @@ function payflow_handle_webhook(string $rawBody, string $signatureHeader, string
     $skuMap = is_array($cfg['sku_level_map'] ?? null) ? $cfg['sku_level_map'] : [];
     $mappedLevel = (string)($skuMap[$product] ?? 'pro');
 
+    if (in_array($eventType, ['order.paid', 'order.refunded'], true)) {
+        if (!isset($data['product_slug']) && !isset($data['product_id']) && !isset($data['product'])) {
+            return ['ok' => false, 'status' => 400, 'error' => 'missing_product'];
+        }
+        return payflow_receive_order($eventType, $idemKey, $orderNo, $email, $product, $data, $mappedLevel, $refCode);
+    }
+
     // ① 幂等去重 + 写入兼容台账
     $isDup = false;
     json_update(payflow_ledger_file(), function (array $ledger) use ($idemKey, $eventType, $orderNo, $email, $product, $amount, &$isDup): array {
@@ -89,8 +144,8 @@ function payflow_handle_webhook(string $rawBody, string $signatureHeader, string
     }
 
     // ② 权益状态机：同步写入 SQLite pf_entitlements / pf_orders（真源）+ 兼容镜像 + members/index.json
-    $grantEvents  = ['order.paid', 'subscription.created', 'subscription.renewed', 'subscription.active'];
-    $revokeEvents = ['order.refunded', 'subscription.canceled', 'subscription.expired'];
+    $grantEvents  = ['subscription.created', 'subscription.renewed', 'subscription.active'];
+    $revokeEvents = ['subscription.canceled', 'subscription.expired'];
 
     $entState = null;
     if ($email !== '' && (in_array($eventType, $grantEvents, true) || in_array($eventType, $revokeEvents, true))) {
@@ -108,49 +163,11 @@ function payflow_handle_webhook(string $rawBody, string $signatureHeader, string
         ];
         pf_entitlement_put($entState);
 
-        // 同步订单与虚拟货发货 / 冻结佣金到 SQLite 真源
-        if ($orderNo !== '' && $eventType === 'order.paid') {
-            $now = date('c');
-            Database::execute(
-                "INSERT OR IGNORE INTO pf_orders
-                 (order_no, email, product_slug, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
-                 VALUES (?,?,?,?,?,0,'CNY','manual','',?,'paid','license',?,'',?,'',?,?)",
-                [$orderNo, $email, $product, $amount, $amount, $refCode, $idemKey, $now, $now, $now]
-            );
-            pf_auto_deliver(['order_no' => $orderNo, 'email' => $email, 'product_slug' => $product, 'delivery_type' => 'license']);
-            if ($refCode !== '' && $amount > 0.0) {
-                pf_commission_record($refCode, '', $orderNo, $email, $amount);
-            }
-        } elseif ($orderNo !== '' && $eventType === 'order.refunded') {
-            $now = date('c');
-            Database::execute("UPDATE pf_orders SET status = 'refunded', refunded_at = ?, updated_at = ? WHERE order_no = ?", [$now, $now, $orderNo]);
-            Database::execute("UPDATE pf_commissions SET status = 'clawed_back', updated_at = ? WHERE order_no = ? AND status IN ('frozen','available')", [$now, $orderNo]);
-        }
-
-        json_update(payflow_entitlements_file(), function (array $map) use ($email, $entState): array {
-            $map[$email] = $entState;
-            return $map;
-        });
-
-        $memFile = DATA_DIR . '/members/index.json';
-        if (is_file($memFile)) {
-            json_update($memFile, function (array $members) use ($email, $newLevel): array {
-                foreach ($members as $i => $m) {
-                    if (is_array($m) && strtolower((string)($m['email'] ?? '')) === $email) {
-                        $members[$i]['level'] = $newLevel;
-                        $members[$i]['updated_at'] = date('Y-m-d H:i:s');
-                        break;
-                    }
-                }
-                return $members;
-            });
-        }
+        payflow_mirror_member($entState);
     }
 
     // ③ 向 EventBus 广播标准化 CloudEvents 事件
     $busType = match ($eventType) {
-        'order.paid'                                                => 'commerce.order.paid',
-        'order.refunded'                                            => 'commerce.refunded',
         'subscription.created', 'subscription.renewed', 'subscription.active',
         'subscription.canceled', 'subscription.expired'             => 'commerce.subscription.updated',
         default                                                     => 'commerce.' . preg_replace('/[^a-z0-9._-]/i', '_', $eventType),
@@ -167,6 +184,35 @@ function payflow_handle_webhook(string $rawBody, string $signatureHeader, string
 
     return ['ok' => true, 'status' => 200, 'deduped' => false, 'event' => $eventType, 'entitlement' => $entState ?? []];
 }
+
+function payflow_mirror_member(array $state): void {
+    json_update(payflow_entitlements_file(), static function (array $map) use ($state): array {
+        $map[$state['email']] = $state;
+        return $map;
+    });
+    $file = DATA_DIR . '/members/index.json';
+    if (!is_file($file)) return;
+    json_update($file, static function (array $members) use ($state): array {
+        foreach ($members as &$member) {
+            if (strtolower((string)($member['email'] ?? '')) === $state['email']) {
+                $member['level'] = $state['level'];
+                $member['updated_at'] = date('Y-m-d H:i:s');
+                break;
+            }
+        }
+        return $members;
+    });
+}
+
+// 外部付款也可能由商城后台退款，只有原授权仍属于该订单才同步降级。
+EventBus::subscribe('commerce.refunded', static function (array $event): void {
+    $data = $event['data'];
+    if (empty($data['email']) || empty($data['order_no'])) return;
+    $mirror = json_read(payflow_entitlements_file())[$data['email']] ?? [];
+    if (($mirror['order_no'] ?? '') !== $data['order_no']) return;
+    $state = pf_entitlement_get($data['email']);
+    if (($state['order_no'] ?? '') === $data['order_no'] && !$state['active']) payflow_mirror_member($state);
+}, 'payflow-commerce');
 
 PluginSystem::register_admin_menu([
     'id'    => $PID,
@@ -185,11 +231,9 @@ CapabilityProvider::register('billing', $PID, function (string $action, array $p
     }
     if ($action === 'ledger') {
         $limit = max(1, min(200, (int)($payload['limit'] ?? 50)));
-        $ledger = json_read(payflow_ledger_file());
-        if (!$ledger) {
-            pf_commerce_ensure();
-            $ledger = Database::query("SELECT order_no, email, product_slug AS product, amount, status AS event, updated_at AS received_at FROM pf_orders ORDER BY updated_at DESC LIMIT {$limit}");
-        }
+        pf_commerce_ensure();
+        $ledger = Database::query("SELECT order_no, email, product_slug AS product, amount, status AS event, updated_at AS received_at FROM pf_orders ORDER BY updated_at DESC LIMIT {$limit}");
+        if (!$ledger) $ledger = json_read(payflow_ledger_file());
         return ['ok' => true, 'data' => array_slice($ledger, 0, $limit)];
     }
     if ($action === 'entitlements') {
@@ -215,6 +259,7 @@ CapabilityProvider::register('billing', $PID, function (string $action, array $p
         if ($publicUrl !== '') {
             $qs = http_build_query(array_filter([
                 'order_id' => (string)($payload['order_id'] ?? ''),
+                'product_slug' => (string)($payload['product_slug'] ?? ''),
                 'amount'   => isset($payload['amount']) ? (string)$payload['amount'] : '',
                 'title'    => (string)($payload['title'] ?? ''),
                 'email'    => (string)($payload['email'] ?? ''),
@@ -235,7 +280,8 @@ CapabilityProvider::register('billing', $PID, function (string $action, array $p
             ]);
             if (!empty($ord['ok'])) {
                 $ono = (string)($ord['order']['order_no'] ?? '');
-                return ['ok' => true, 'pay_url' => '/order-success?order_no=' . urlencode($ono), 'url' => '/order-success?order_no=' . urlencode($ono), 'order' => $ord['order']];
+                $url = '/order-success?order=' . rawurlencode($ono);
+                return ['ok' => true, 'pay_url' => $url, 'url' => $url, 'order' => $ord['order']];
             }
         }
         return ['fallback' => true, 'error' => 'PayFlow upstream/public_url 未配置'];

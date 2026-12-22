@@ -39,6 +39,9 @@ if (!function_exists('pf_commerce_ensure')) {
         $cid = spl_object_id($conn);
         if ($readyConnId === $cid) return;
 
+        $conn->exec('CREATE TABLE IF NOT EXISTS pf_order_receipts (
+            event_key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
+        )');
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_orders (
             order_no              TEXT PRIMARY KEY,
             email                 TEXT NOT NULL DEFAULT '',
@@ -399,15 +402,17 @@ if (!function_exists('pf_commerce_ensure')) {
     }
 
     // PayFlow 决定状态；购物车文件只保留商品明细和供旧读取方使用的投影。
-    function pf_project_cart(array $order, string $status, string $now, string $reason = ''): void {
-        if (!str_starts_with($order['order_no'], 'cart_')) return;
-        $result = json_update(DATA_DIR . '/shop/orders.json', static function (array $orders) use ($order, $status, $now, $reason) {
+    function pf_project_cart(array $order, string $status, string $now, string $reason = ''): array {
+        if (!str_starts_with($order['order_no'], 'cart_')) return [];
+        $products = [];
+        $result = json_update(DATA_DIR . '/shop/orders.json', static function (array $orders) use ($order, $status, $now, $reason, &$products) {
             foreach ($orders as &$cart) {
                 if ($cart['id'] !== $order['order_no']) continue;
                 if (($cart['email'] ?? '') !== $order['email'] || ($cart['product_slug'] ?? '') !== $order['product_slug']
                     || (float)$cart['total'] !== (float)$order['amount']) {
                     throw new RuntimeException('购物车与 PayFlow 订单不一致，请核账');
                 }
+                $products = array_column($cart['items'], 'id');
                 $cart['status'] = $status;
                 $cart[$status . '_at'] = $now;
                 $cart['payment_method'] = $order['channel'];
@@ -424,6 +429,7 @@ if (!function_exists('pf_commerce_ensure')) {
             throw new RuntimeException('购物车订单不存在');
         });
         if (!$result['ok']) throw new RuntimeException('购物车订单更新失败');
+        return $products;
     }
 
     /**
@@ -449,7 +455,7 @@ if (!function_exists('pf_commerce_ensure')) {
                 return $order['status'] === $status ? ['ok' => true, 'deduped' => true, 'order' => $order]
                     : ['ok' => false, 'error' => 'invalid_order_transition'];
             }
-            pf_project_cart($order, $status, $now, $opts['reason'] ?? '');
+            $opts['products'] = pf_project_cart($order, $status, $now, $opts['reason'] ?? '');
             return $status === 'paid' ? pf_fulfill_order($order, $opts) : pf_revoke_order($order, $opts['reason']);
         }, str_starts_with($orderNo, 'cart_') ? [DATA_DIR . '/shop/orders.json'] : []);
     }
@@ -500,6 +506,7 @@ if (!function_exists('pf_commerce_ensure')) {
                 'level'    => $level,
                 'ref_code' => (string)$order['ref_code'],
                 'raw_type' => 'order.paid',
+                'products' => $opts['products'] ?: [$order['product_slug']],
             ], 'plugin:payflow-commerce', 'pf_native_paid:' . $orderNo);
         }
 

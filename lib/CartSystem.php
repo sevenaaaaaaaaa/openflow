@@ -172,7 +172,8 @@ function cart_summary(?array $member = null): array {
 }
 
 // 购物车来自浏览器；交付前按目录重新核价，价格变动需买家重新确认。
-function cart_catalog_price(array $item): ?float {
+function cart_catalog_price(array &$item): ?float {
+    unset($item['grant']);
     if ($item['type'] === 'course') {
         require_once __DIR__ . '/ShopSystem.php';
         $settings = shop_settings();
@@ -186,6 +187,11 @@ function cart_catalog_price(array $item): ?float {
         $product = CommerceSystem::getProduct($item['id']);
         if (!$product || $product['status'] !== 'published') return null;
         if ($item['type'] !== 'product' && $item['type'] !== $product['type']) return null;
+        // 只保存交付所需的目录字段，后续改价、下架不改变已购期限。
+        $item['grant'] = [
+            'type' => $product['type'], 'asset_id' => $product['asset_id'] ?? '',
+            'pricing' => array_intersect_key($product['pricing'] ?? [], ['mode' => true, 'period' => true]),
+        ];
         $price = $product['pricing']['price'] ?? null;
         $promo = $product['promo'] ?? [];
     }
@@ -204,11 +210,12 @@ function cart_catalog_price(array $item): ?float {
 function cart_checkout(string $memberId, string $method = ''): array {
     $cart = cart_get();
     if (empty($cart['items'])) return ['ok' => false, 'error' => '购物车为空'];
-    foreach ($cart['items'] as $item) {
+    foreach ($cart['items'] as &$item) {
         if ($item['qty'] < 1 || cart_catalog_price($item) !== (float)$item['price']) {
             return ['ok' => false, 'error' => '商品已下架或价格已变，请重新加入购物车'];
         }
     }
+    unset($item);
 
     $member = function_exists('member_get') ? member_get($memberId) : null;
     $total = cart_total($cart, $member);
@@ -262,9 +269,6 @@ function cart_checkout(string $memberId, string $method = ''): array {
         $billData = is_array($bill['data'] ?? null) ? $bill['data'] : [];
         $payUrl = (string)($billData['pay_url'] ?? $billData['url'] ?? '');
         if (!empty($bill['ok']) && $payUrl !== '') {
-            if (($billData['order']['order_no'] ?? '') === $orderId && $bill['provider'] === 'payflow-commerce') {
-                $payUrl = '/order-success?order=' . rawurlencode($orderId);
-            }
             cart_clear();
             return ['ok' => true, 'order_id' => $orderId, 'pay_url' => $payUrl, 'total' => $total, 'provider' => $bill['provider']];
         }

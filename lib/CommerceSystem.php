@@ -427,11 +427,11 @@ class CommerceSystem {
         return $out;
     }
 
-    private static function expiryFor(array $product): string {
+    private static function expiryFor(array $product, ?int $start = null): string {
         $pricing = $product['pricing'] ?? [];
         if (($pricing['mode'] ?? 'one_time') === 'one_time') return '';
         $period = $pricing['period'] ?? 'month';
-        return date('Y-m-d H:i:s', strtotime('+' . ($period === 'year' ? '1 year' : '1 month')));
+        return date('Y-m-d H:i:s', strtotime('+' . ($period === 'year' ? '1 year' : '1 month'), $start));
     }
 
     /**
@@ -475,17 +475,28 @@ class CommerceSystem {
     }
 
     public static function owns(string $memberId, string $productId): bool {
-        $ents = json_read(self::$entitlementsFile);
-        $key = $memberId . ':' . $productId;
-        if (!isset($ents[$key])) return false;
-        $e = $ents[$key];
-        if (!empty($e['expires_at']) && strtotime($e['expires_at']) < time()) return false;
-        return true;
+        foreach (self::memberEntitlements($memberId) as $e) {
+            if ($e['product_id'] === $productId && (empty($e['expires_at']) || strtotime($e['expires_at']) >= time())) return true;
+        }
+        return false;
     }
 
     public static function memberEntitlements(string $memberId): array {
-        $ents = json_read(self::$entitlementsFile);
-        return array_values(array_filter($ents, fn($e) => $e['member_id'] === $memberId));
+        $ents = array_filter(json_read(self::$entitlementsFile), fn($e) => $e['member_id'] === $memberId);
+        // 按订单派生，退款只移除该笔授权，不影响其他购买或赠送。
+        foreach (json_read(shop_orders_file()) as $order) {
+            if (($order['member_id'] ?? '') !== $memberId || ($order['status'] ?? '') !== 'paid' || ($order['type'] ?? '') !== 'cart') continue;
+            foreach ($order['items'] as $item) {
+                if (!isset($item['grant'])) continue;
+                $grant = $item['grant'];
+                $ents[] = [
+                    'member_id' => $memberId, 'product_id' => $item['id'], 'order_id' => $order['id'],
+                    'type' => $grant['type'], 'asset_id' => $grant['asset_id'], 'method' => 'cart',
+                    'granted_at' => $order['paid_at'], 'expires_at' => self::expiryFor($grant, strtotime($order['paid_at'])),
+                ];
+            }
+        }
+        return array_values($ents);
     }
 
     public static function stats(): array {

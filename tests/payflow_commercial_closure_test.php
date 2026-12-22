@@ -221,6 +221,69 @@ check('商城全额退款同步撤课，迟到的支付不能复活订单', shop
     && !shop_course_ids_for_member('mem_b3_1')
     && lf_enrollment_list('buyer@example.com', 'rbe-camp')[0]['status'] === 'revoked');
 
+// 同一购物车从外部 Webhook 入账，金额只计一次，各商品分别交付。
+require_once __DIR__ . '/../lib/CommerceSystem.php';
+CommerceSystem::saveProducts([['id' => 'theme1', 'type' => 'theme', 'status' => 'published', 'pricing' => ['price' => 10]]]);
+json_write(DATA_DIR . '/courses/index.json', [['id' => 'courseA'], ['id' => 'courseB']]);
+json_write(shop_settings_file(), ['course_prices' => ['courseA' => 30, 'courseB' => 60]]);
+FamilyBridge::saveConfig('learnflow-academy', ['sku_course_map' => ['courseA' => 'alpha', 'courseB' => 'beta']]);
+cart_add('courseA', 'course', '课程 A', 30);
+cart_add('courseB', 'course', '课程 B', 60);
+cart_add('theme1', 'product', '主题', 10);
+$cartId = cart_checkout('mem_b3_1')['order_id'];
+$send = static function (string $type, string $key, array $patch = []) use ($cartId): array {
+    $raw = json_encode(['type' => $type, 'idempotency_key' => $key,
+        'data' => $patch + ['email' => 'buyer@example.com', 'order_no' => $cartId, 'product_slug' => $cartId, 'amount' => 100]]);
+    return payflow_handle_webhook($raw, hash_hmac('sha256', $raw, 'fixture'), 'fixture');
+};
+$baseline = pf_revenue_summary()['gross_revenue'];
+check('拒绝错人、错商品、错金额、未知退款，不提前消耗回调键',
+    !$send('order.paid', 'ext', ['email' => 'other@example.com'])['ok']
+    && !$send('order.paid', 'ext', ['product_slug' => 'other'])['ok']
+    && !$send('order.paid', 'ext', ['amount' => 99.99])['ok']
+    && !$send('order.refunded', 'missing', ['order_no' => 'unknown'])['ok']);
+$external = $send('order.paid', 'ext');
+check('已存在的待支付订单由 Webhook 入账一次，异键重放也不重复发货', $external['ok'] && !$external['deduped']
+    && !empty($send('order.paid', 'ext-retry')['deduped']) && !empty(pf_order_mark_paid($cartId)['deduped'])
+    && pf_revenue_summary()['gross_revenue'] === $baseline + 100);
+check('一次结算两门课和主题分别生效', (lf_enrollment_list('buyer@example.com', 'alpha')[0]['status'] ?? '') === 'active'
+    && (lf_enrollment_list('buyer@example.com', 'beta')[0]['status'] ?? '') === 'active' && CommerceSystem::owns('mem_b3_1', 'theme1'));
+check('拒绝重复使用支付键退款和部分金额退款', !$send('order.refunded', 'ext')['ok']
+    && !$send('order.refunded', 'ext-ref', ['amount' => 10])['ok']);
+FamilyBridge::saveConfig('learnflow-academy', ['sku_course_map' => []]);
+check('SKU 配置变更后按原订单撤课，迟到的支付不能恢复权益', $send('order.refunded', 'ext-ref')['ok']
+    && !empty($send('order.refunded', 'ext-ref')['deduped']) && !$send('order.paid', 'late')['ok']
+    && (lf_enrollment_list('buyer@example.com', 'alpha')[0]['status'] ?? '') === 'revoked'
+    && (lf_enrollment_list('buyer@example.com', 'beta')[0]['status'] ?? '') === 'revoked'
+    && !CommerceSystem::owns('mem_b3_1', 'theme1') && !shop_course_ids_for_member('mem_b3_1')
+    && pf_revenue_summary()['gross_revenue'] === $baseline);
+
+FamilyBridge::saveConfig('payflow-commerce', ['public_url' => 'https://checkout.example.test']);
+cart_add('theme1', 'product', '主题', 10);
+$remote = cart_checkout('mem_b3_1');
+$remoteId = $remote['order_id'];
+$details = ['order_no' => $remoteId, 'product_slug' => 'theme1', 'amount' => 10];
+parse_str(parse_url($remote['pay_url'], PHP_URL_QUERY), $params);
+check('外部结算链接携带 SKU，金额或币种异常不能凭空创建本地单', $params['product_slug'] === 'theme1'
+    && $params['order_id'] === $remoteId && !$send('order.paid', 'remote', ['amount' => 10.001] + $details)['ok']
+    && !$send('order.paid', 'remote', ['currency' => 'USD'] + $details)['ok']
+    && !$send('order.paid', 'remote', ['amount' => 9.99] + $details)['ok'] && !shop_native_cart($remoteId));
+Database::execute("CREATE TEMP TRIGGER fail_remote BEFORE INSERT ON pf_deliveries BEGIN SELECT RAISE(ABORT, 'remote unavailable'); END");
+$rolledBack = false;
+try {
+    $send('order.paid', 'remote', $details);
+} catch (PDOException $e) {
+    $rolledBack = str_contains($e->getMessage(), 'remote unavailable');
+} finally {
+    Database::execute('DROP TRIGGER fail_remote');
+}
+check('外部交付失败回滚新订单和商品授权，同键重试可完成付款', $rolledBack && !shop_native_cart($remoteId)
+    && !CommerceSystem::owns('mem_b3_1', 'theme1') && $send('order.paid', 'remote', $details)['ok']
+    && CommerceSystem::owns('mem_b3_1', 'theme1') && pf_revenue_summary()['gross_revenue'] === $baseline + 10);
+check('外部支付后由商城退款，会员镜像与商品权益同步撤回', member_get('mem_b3_1')['level'] === 'pro'
+    && shop_refund_order($remoteId)['ok'] && member_get('mem_b3_1')['level'] === 'free'
+    && !CommerceSystem::owns('mem_b3_1', 'theme1'));
+
 // 清理
 $rm = function (string $d) use (&$rm): void {
     if (!is_dir($d)) return;

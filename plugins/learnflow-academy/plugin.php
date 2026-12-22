@@ -122,9 +122,12 @@ CapabilityProvider::register('courses', $PID, function (string $action, array $p
 EventBus::subscribe('commerce.order.paid', function (array $ev): void {
     $d = is_array($ev['data'] ?? null) ? $ev['data'] : [];
     $email = (string)($d['email'] ?? '');
-    $product = (string)($d['product'] ?? '');
-    $courseSlug = learnflow_resolve_course($product);
-    if ($email !== '' && $courseSlug !== '') {
+    if ($email === '') return;
+    $seen = [];
+    foreach ($d['products'] ?? [$d['product'] ?? ''] as $product) {
+        $courseSlug = learnflow_resolve_course((string)$product);
+        if ($courseSlug === '' || isset($seen[$courseSlug])) continue;
+        $seen[$courseSlug] = true;
         learnflow_upsert_enrollment($email, $courseSlug, 'active', [
             'order_no' => (string)($d['order_no'] ?? ''),
             'product'  => $product,
@@ -136,12 +139,13 @@ EventBus::subscribe('commerce.order.paid', function (array $ev): void {
 EventBus::subscribe('commerce.refunded', function (array $ev): void {
     $d = is_array($ev['data'] ?? null) ? $ev['data'] : [];
     $email = (string)($d['email'] ?? '');
-    $product = (string)($d['product'] ?? '');
-    $courseSlug = learnflow_resolve_course($product);
-    if ($email !== '' && $courseSlug !== '') {
-        learnflow_upsert_enrollment($email, $courseSlug, 'revoked', [
-            'order_no' => (string)($d['order_no'] ?? ''),
-            'product'  => $product,
+    $orderNo = (string)($d['order_no'] ?? '');
+    if ($email === '' || $orderNo === '') return;
+    lf_academy_ensure();
+    foreach (Database::query('SELECT course_slug, product FROM lf_enrollments WHERE email=? AND order_no=?', [strtolower($email), $orderNo]) as $row) {
+        learnflow_upsert_enrollment($email, $row['course_slug'], 'revoked', [
+            'order_no' => $orderNo,
+            'product'  => $row['product'],
             'source'   => 'payflow:order.refunded',
         ]);
     }

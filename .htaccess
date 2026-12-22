@@ -144,13 +144,15 @@ RewriteRule ^product/conflow/?$    front-builder.php?slug=conflow    [L,QSA]
 RewriteRule ^product/linkto/?$     front-builder.php?slug=linkto    [L,QSA]
 RewriteRule ^product/zerozen/?$    front-builder.php?slug=zerozen    [L,QSA]
 # Flow 家族五件已全部原生并入 OpenFlow（Batch 1-3 切流收口）：统一 301 到对应 TIPS 入口（未登录自动带 redirect 登录回跳）
-RewriteRule ^learnflow(/.*)?$ /manage-courses [R=301,L,NE]
-RewriteRule ^payflow(/.*)?$   /commerce [R=301,L,NE]
-RewriteRule ^userloop(/.*)?$  /cdp [R=301,L,NE]
+# Tunnel 到 Apache 是 HTTP；主站固定使用公开 HTTPS 地址，私有部署沿用本站协议和域名。
+RewriteCond %{HTTP_HOST} ^(www\.)?nownexts\.com(:443)?$ [NC]
+RewriteRule ^(learnflow|payflow|userloop|mflow|webs?flow)(/|$) - [E=FLOW_ORIGIN:https://nownexts.com]
+RewriteRule ^learnflow(/.*)?$ %{ENV:FLOW_ORIGIN}/manage-courses [R=301,L,NE]
+RewriteRule ^payflow(/.*)?$   %{ENV:FLOW_ORIGIN}/commerce [R=301,L,NE]
+RewriteRule ^userloop(/.*)?$  %{ENV:FLOW_ORIGIN}/cdp [R=301,L,NE]
 RewriteRule ^inflow(/.*)?$    - [L]
-RewriteRule ^mflow(/.*)?$     /content-hub [R=301,L,NE]
-RewriteRule ^webflow(/.*)?$   /landing-pages [R=301,L,NE]
-RewriteRule ^websflow(/.*)?$  /landing-pages [R=301,L,NE]
+RewriteRule ^mflow(/.*)?$     %{ENV:FLOW_ORIGIN}/content-hub [R=301,L,NE]
+RewriteRule ^webs?flow(/.*)?$ %{ENV:FLOW_ORIGIN}/landing-pages [R=301,L,NE]
 # 兼容旧链接：营销页短路径 301 到二级产品介绍页
 RewriteRule ^webs-flow/?$  /product/webs-flow  [R=301,L,NE]
 # 能力：/capability → 能力全景（新）；/capability/openflow 保留老能力页原文
