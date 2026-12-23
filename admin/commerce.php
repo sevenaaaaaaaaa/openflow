@@ -109,13 +109,14 @@ admin_header('商业中心');
     <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce')): ?>
     <div class="of-flow-banner">
       <span class="of-flow-banner-tag">PayFlow 芭乐 Pay</span>
-      <span class="of-flow-banner-title">四通道收款 · 1/3/5 天续费重试 · 分销提现与虚拟货发货</span>
+      <span class="of-flow-banner-title">四通道收款 · 统一订阅 · 异常核账 · 财务看板与上线验收</span>
       <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/payflow-commerce?tab=orders">四通道订单</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=subscriptions">订阅重试</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=coupons">优惠券/兑换券</a>
+        <a class="btn btn-primary btn-sm" href="/plugin-admin/payflow-commerce?tab=finance">财务看板</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=orders">四通道订单</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=exceptions">异常订单中心</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=subscriptions">统一订阅</a>
         <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=commissions">佣金与提现</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=deliveries">虚拟货发货</a>
+        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=readiness">上线验收</a>
         <a class="btn btn-ghost btn-sm" href="/partner" target="_blank">/partner 业绩页 ↗</a>
       </div>
     </div>

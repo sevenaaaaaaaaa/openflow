@@ -47,7 +47,16 @@ function sub_save_settings(array $s): bool {
     return json_write(sub_settings_file(), $s);
 }
 
-// ─── 订阅状态（member_id => 订阅信息）───
+// ─── 订阅状态（统一真源：SQLite pf_subscriptions 优先，state.json 兼容镜像）───
+function sub_unified_bridge_loaded(): bool {
+    if (!class_exists('Database') || !defined('DATA_DIR')) return false;
+    if (!function_exists('pf_sub_sync_from_legacy')) {
+        $file = __DIR__ . '/PayFlowUnifiedSub.php';
+        if (is_file($file)) require_once $file;
+    }
+    return function_exists('pf_sub_sync_from_legacy');
+}
+
 function sub_get_state(): array { return json_read(sub_state_file()); }
 function sub_save_state(array $state): bool {
     if (!is_dir(dirname(sub_state_file()))) mkdir(dirname(sub_state_file()), 0755, true);
@@ -55,9 +64,27 @@ function sub_save_state(array $state): bool {
 }
 function sub_get_member(string $memberId): ?array {
     $state = sub_get_state();
-    return $state[$memberId] ?? null;
+    $legacy = $state[$memberId] ?? null;
+    if (sub_unified_bridge_loaded()) {
+        try {
+            $pf = pf_sub_find_for_member($memberId);
+            if ($pf) {
+                $view = pf_sub_to_legacy_view($pf);
+                return is_array($legacy) ? array_merge($legacy, $view) : $view;
+            }
+        } catch (\Throwable $e) {}
+    }
+    return is_array($legacy) ? $legacy : null;
 }
 function sub_set_member(string $memberId, array $info): void {
+    if (sub_unified_bridge_loaded()) {
+        try {
+            $synced = pf_sub_sync_from_legacy($memberId, $info);
+            if ($synced && !empty($synced['id'])) {
+                $info['pf_subscription_id'] = (string)$synced['id'];
+            }
+        } catch (\Throwable $e) {}
+    }
     $state = sub_get_state();
     $state[$memberId] = $info;
     sub_save_state($state);
@@ -104,11 +131,17 @@ function sub_create(string $memberId, string $planId, array $opts = []): array {
     return ['ok' => true, 'subscription' => $sub];
 }
 
-// 当前会员是否有活跃订阅
+// 当前会员是否有活跃订阅（兼容 active / pending_cancel / past_due / grace）
 function sub_is_active(string $memberId): bool {
     $s = sub_get_member($memberId);
     if (!$s) return false;
     $status = $s['status'] ?? '';
+    if (in_array($status, ['past_due', 'grace'], true)) {
+        if ($status === 'grace' && !empty($s['grace_until']) && strtotime((string)$s['grace_until']) < time()) {
+            return false;
+        }
+        return true;
+    }
     if ($status !== 'active' && $status !== 'pending_cancel') return false;
     if (!empty($s['expires_at']) && $s['expires_at'] < date('Y-m-d')) return false;
     return true;
@@ -171,6 +204,10 @@ function sub_resume(string $memberId): array {
  * @return array ['ok'=>bool, 'attempted'=>int, 'succeeded'=>int, 'failed'=>int]
  */
 function sub_attempt_renewals(): array {
+    // 消除双轨续费：启用 PayFlow 时由 FlowCron -> pf_subscription_process_due() 唯一负责到期续费与重试
+    if (sub_unified_bridge_loaded() && class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce')) {
+        return ['ok' => true, 'attempted' => 0, 'succeeded' => 0, 'failed' => 0, 'delegated' => 'payflow'];
+    }
     $settings = sub_settings();
     $maxAttempts = (int)($settings['max_renew_attempts'] ?? 3);
     $state = sub_get_state();
@@ -313,6 +350,13 @@ function sub_expire_check(): void {
     unset($s);
     if ($changed) {
         sub_save_state($state);
+        if (sub_unified_bridge_loaded()) {
+            foreach ($changedMembers as $mid) {
+                try {
+                    if (isset($state[$mid])) pf_sub_sync_from_legacy((string)$mid, $state[$mid]);
+                } catch (\Throwable $e) {}
+            }
+        }
         // 同步会员等级
         foreach ($changedMembers as $mid) {
             if (function_exists('mem_sync_from_subscription')) mem_sync_from_subscription($mid);
@@ -325,6 +369,22 @@ function sub_expire_check(): void {
 function sub_stats(): array {
     $state = sub_get_state();
     $stats = ['active' => 0, 'pending_cancel' => 0, 'expired' => 0, 'cancelled' => 0, 'total' => 0];
+    if (sub_unified_bridge_loaded()) {
+        try {
+            $u = pf_sub_unified_stats();
+            if (($u['total'] ?? 0) > 0) {
+                $stats['active'] = (int)$u['active'] + (int)$u['past_due'] + (int)$u['grace'];
+                $stats['pending_cancel'] = (int)$u['pending_cancel'];
+                $stats['expired'] = (int)$u['expired'] + (int)$u['downgraded'];
+                $stats['cancelled'] = (int)$u['cancelled'];
+                $stats['past_due'] = (int)$u['past_due'];
+                $stats['grace'] = (int)$u['grace'];
+                $stats['mandate_active'] = (int)$u['mandate_active'];
+                $stats['total'] = (int)$u['total'];
+                return $stats;
+            }
+        } catch (\Throwable $e) {}
+    }
     foreach ($state as $s) {
         $st = $s['status'] ?? 'unknown';
         $stats[$st] = ($stats[$st] ?? 0) + 1;

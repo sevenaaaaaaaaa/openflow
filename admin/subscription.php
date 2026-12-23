@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/SubscriptionSystem.php';
+require_once __DIR__ . '/../lib/PayFlowUnifiedSub.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 require_login();
@@ -48,23 +49,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_settings'])) {
     $message = '订阅设置已保存';
 }
 
-// 手动续期/调整
+// 一键迁移旧订阅至 PayFlow 统一真源
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['migrate_legacy_subs'])) {
+    csrf_verify();
+    $mig = pf_sub_migrate_legacy();
+    $message = !empty($mig['ok'])
+        ? "旧订阅迁移对齐完成：新增 {$mig['migrated']} 条，更新 {$mig['updated']} 条，已对齐 {$mig['already_synced']} 条。"
+        : ('迁移失败：' . (string)($mig['error'] ?? 'unknown'));
+    $state = sub_get_state();
+}
+
+// 手动续期/调整（统一写入 pf_subscriptions 并同步兼容镜像）
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['manual_extend'])) {
     csrf_verify();
-    $mid = $_POST['member_id'] ?? '';
-    $months = (int)($_POST['months'] ?? 1);
-    $s = sub_get_member($mid);
-    $base = ($s && ($s['status'] ?? '') === 'active' && !empty($s['expires_at'])) ? $s['expires_at'] : date('Y-m-d');
-    sub_set_member($mid, [
+    $mid = trim((string)($_POST['member_id'] ?? ''));
+    $subId = trim((string)($_POST['sub_id'] ?? ''));
+    $months = max(1, (int)($_POST['months'] ?? 1));
+    $ext = pf_sub_extend($subId !== '' ? $subId : $mid, $months, [
         'member_id' => $mid,
-        'member_name' => $_POST['member_name'] ?? '',
-        'plan_id' => $_POST['plan_id'] ?? '',
-        'status' => 'active',
-        'expires_at' => date('Y-m-d', strtotime($base . ' +' . $months . ' month')),
-        'updated_at' => date('Y-m-d H:i:s'),
+        'plan_id'   => trim((string)($_POST['plan_id'] ?? '')),
     ]);
-    $message = '订阅已续期 ' . $months . ' 个月';
+    if (!empty($ext['ok'])) {
+        $message = '订阅已续期 ' . $months . ' 个月（已写入统一订阅真源）';
+        $state = sub_get_state();
+    } else {
+        $error = '续期失败：' . (string)($ext['error'] ?? 'unknown');
+    }
 }
+
+$unifiedSubs = pf_sub_unified_list(['limit' => 200]);
+$legacyDrift = pf_sub_legacy_drift();
+$unifiedStats = pf_sub_unified_stats();
 
 // 到期判断（7 天内）
 $soon = [];
@@ -96,7 +111,22 @@ admin_header('付费订阅');
         <span class="badge <?=$expiredCount>0?'badge-yellow':'badge-gray'?>"><?=count($state)?> 订阅用户</span>
       </div>
     </div>
-    <p class="sub">Newsletter 付费订阅 · 国内版自研（虎皮椒支付）+ 海外版 Ghost CMS</p>
+    <p class="sub">统一订阅中心（PayFlow SQLite 真源 · 消除旧订阅双轨）+ 海外版 Ghost CMS</p>
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap">
+      <div>
+        <span class="badge badge-green">统一订阅真源</span>
+        PayFlow SQLite 共 <strong><?=(int)$unifiedStats['total']?></strong> 条订阅（活跃 <?=(int)$unifiedStats['active']?> · 重试/宽限 <?=(int)$unifiedStats['past_due'] + (int)$unifiedStats['grace']?> · 已签约代扣 <?=(int)$unifiedStats['mandate_active']?>）
+        <?php if (($legacyDrift['unmigrated'] + $legacyDrift['drifted']) > 0): ?>
+          · <span class="badge badge-yellow">检测到 <?=$legacyDrift['unmigrated']?> 未迁移 / <?=$legacyDrift['drifted']?> 漂移</span>
+        <?php endif; ?>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <?php if (($legacyDrift['unmigrated'] + $legacyDrift['drifted']) > 0): ?>
+          <form method="post" style="display:inline"><?=csrf_field()?><button type="submit" name="migrate_legacy_subs" value="1" class="btn btn-primary btn-sm">一键迁移对齐旧订阅</button></form>
+        <?php endif; ?>
+        <a href="/plugin-admin/payflow-commerce?tab=subscriptions" class="btn btn-ghost btn-sm">前往 PayFlow 订阅控制台 →</a>
+      </div>
+    </div>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 
@@ -185,32 +215,36 @@ admin_header('付费订阅');
 
     <?php if ($tab === 'users'): ?>
     <div class="card" style="padding:0;overflow:auto">
-      <h2 style="padding:20px 20px 0">👥 订阅用户</h2>
+      <h2 style="padding:20px 20px 0">👥 统一订阅用户（PayFlow 真源 · <?=count($unifiedSubs)?>）</h2>
       <table>
-        <thead><tr><th>用户</th><th>计划</th><th>状态</th><th>到期</th><th>操作</th></tr></thead>
+        <thead><tr><th>订阅 / 用户</th><th>计划 / 金额</th><th>通道与代扣</th><th>状态</th><th>到期</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($state)): ?><tr><td colspan="5" class="empty"><?=empty_state('还没有订阅用户', '用户在前台购买订阅后会出现这里。', '去看计划管理', '/subscription?tab=plans')?></td></tr><?php endif; ?>
-          <?php foreach ($state as $mid => $s):
-            $days = null;
-            if (($s['status'] ?? '') === 'active' && !empty($s['expires_at'])) $days = (int)ceil((strtotime($s['expires_at']) - time()) / 86400);
+          <?php if (empty($unifiedSubs)): ?><tr><td colspan="6" class="empty"><?=empty_state('还没有统一订阅记录', '用户在前台购买订阅、或点击上方「一键迁移对齐旧订阅」后会出现在这里。', '去看计划管理', '/subscription?tab=plans')?></td></tr><?php endif; ?>
+          <?php foreach ($unifiedSubs as $us):
+            $expDate = pf_sub_iso_to_date((string)$us['current_period_end']);
+            $days = ($expDate !== '' && in_array($us['status'], ['active', 'pending_cancel'], true)) ? (int)ceil((strtotime($expDate) - time()) / 86400) : null;
           ?>
           <tr>
-            <td><strong><?=htmlspecialchars($s['member_name'] ?? $mid)?></strong></td>
-            <td class="text-sm text-muted"><?=htmlspecialchars($planNames[$s['plan_id']] ?? $s['plan_id'] ?? '')?></td>
+            <td><strong><?=htmlspecialchars((string)($us['email'] ?: $us['member_id']))?></strong><div class="text-sm text-muted"><code><?=htmlspecialchars((string)$us['id'])?></code><?=!empty($us['member_id']) ? ' · ' . htmlspecialchars((string)$us['member_id']) : ''?></div></td>
+            <td class="text-sm"><?=htmlspecialchars($planNames[$us['plan_id']] ?? ($us['plan_id'] ?: $us['product_slug']))?> · ¥<?=number_format((float)$us['amount'], 2)?>/<?=(int)$us['plan_days']?>天</td>
+            <td class="text-sm text-muted"><?=htmlspecialchars((string)$us['channel'])?><?=!empty($us['mandate_state']) ? ' · 代扣:' . htmlspecialchars((string)$us['mandate_state']) : ''?></td>
             <td>
-              <?php if (($s['status']??'') === 'active'): ?>
+              <?php if ($us['status'] === 'active'): ?>
                 <span class="badge badge-green">活跃</span>
                 <?php if ($days !== null && $days <= 7): ?><span class="badge badge-yellow"><?=$days?>天</span><?php endif; ?>
-              <?php elseif (($s['status']??'') === 'expired'): ?><span class="badge badge-gray">已过期</span>
-              <?php else: ?><span class="badge badge-yellow"><?=$s['status']??'?'?></span><?php endif; ?>
+              <?php elseif (in_array($us['status'], ['past_due', 'grace'], true)): ?>
+                <span class="badge badge-yellow"><?=htmlspecialchars((string)$us['status'])?> (重试<?=(int)$us['retry_count']?>)</span>
+              <?php elseif (in_array($us['status'], ['expired', 'downgraded', 'cancelled'], true)): ?>
+                <span class="badge badge-gray"><?=htmlspecialchars((string)$us['status'])?></span>
+              <?php else: ?><span class="badge badge-yellow"><?=htmlspecialchars((string)$us['status'])?></span><?php endif; ?>
             </td>
-            <td class="text-sm text-muted"><?=htmlspecialchars($s['expires_at'] ?? '—')?></td>
+            <td class="text-sm text-muted"><?=htmlspecialchars($expDate ?: '—')?></td>
             <td style="white-space:nowrap">
               <form method="post" style="display:inline-flex;gap:6px">
                 <?= csrf_field() ?>
-                <input type="hidden" name="member_id" value="<?=htmlspecialchars($mid)?>">
-                <input type="hidden" name="member_name" value="<?=htmlspecialchars($s['member_name'] ?? '')?>">
-                <input type="hidden" name="plan_id" value="<?=htmlspecialchars($s['plan_id'] ?? '')?>">
+                <input type="hidden" name="sub_id" value="<?=htmlspecialchars((string)$us['id'])?>">
+                <input type="hidden" name="member_id" value="<?=htmlspecialchars((string)$us['member_id'])?>">
+                <input type="hidden" name="plan_id" value="<?=htmlspecialchars((string)($us['plan_id'] ?: $us['product_slug']))?>">
                 <input type="number" name="months" value="1" min="1" max="24" style="width:60px;padding:4px;border:1.5px solid var(--border);border-radius:6px">
                 <button type="submit" name="manual_extend" class="btn btn-ghost btn-sm">续期(月)</button>
               </form>

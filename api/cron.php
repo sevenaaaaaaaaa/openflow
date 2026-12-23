@@ -251,9 +251,11 @@ foreach ($wxMass as $task) {
 }
 if (count($wxMass) > 0) json_write($wxMassFile, $wxMassRemaining);
 
-// 订阅过期检查 + 自动续费 + 到期提醒
+// 订阅过期检查 + 自动续费 + 到期提醒（启用 PayFlow 时统一由 FlowCron 负责续费，避免双轨重复出单）
 sub_expire_check();
-if (function_exists('sub_attempt_renewals')) sub_attempt_renewals();
+if (function_exists('sub_attempt_renewals') && !(class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce'))) {
+    sub_attempt_renewals();
+}
 if (function_exists('sub_send_reminders')) sub_send_reminders();
 
 // CAPI 回传 worker：把待发送的转化事件回传广告平台（此前 conversion_events.json 只进不出）

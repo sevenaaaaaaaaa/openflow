@@ -17,6 +17,10 @@ require_once __DIR__ . '/../../lib/EventBus.php';
 require_once __DIR__ . '/../../lib/CapabilityProvider.php';
 require_once __DIR__ . '/../../lib/PayFlowCommerce.php';
 require_once __DIR__ . '/../../lib/PayFlowChannels.php';
+require_once __DIR__ . '/../../lib/PayFlowUnifiedSub.php';
+require_once __DIR__ . '/../../lib/PayFlowExceptions.php';
+require_once __DIR__ . '/../../lib/PayFlowFinance.php';
+require_once __DIR__ . '/../../lib/PayFlowReadiness.php';
 
 $PID = 'payflow-commerce';
 
@@ -319,6 +323,32 @@ PluginSystem::register_api_route($PID, 'GET', 'entitlements', function () {
     return PluginApiResponse::json(['entitlements' => pf_entitlement_list(200)]);
 }, ['auth' => 'admin']);
 
+PluginSystem::register_api_route($PID, 'GET', 'finance', function () {
+    $days = isset($_GET['days']) ? max(0, (int)$_GET['days']) : 30;
+    return PluginApiResponse::json(pf_finance_dashboard(['days' => $days]));
+}, ['auth' => 'admin']);
+
+PluginSystem::register_api_route($PID, 'GET', 'finance-csv', function () {
+    $days = isset($_GET['days']) ? max(0, (int)$_GET['days']) : 30;
+    $csv = pf_finance_export_csv(['days' => $days]);
+    if (!headers_sent()) {
+        header('Content-Disposition: attachment; filename="payflow-finance-' . date('Ymd') . '.csv"');
+    }
+    return new PluginApiResponse($csv, isRaw: true);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_api_route($PID, 'GET', 'exceptions', function () {
+    $status = trim((string)($_GET['status'] ?? 'active'));
+    return PluginApiResponse::json([
+        'summary' => pf_exceptions_summary(),
+        'cases'   => pf_exceptions_list(['status' => $status, 'limit' => 100]),
+    ]);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_api_route($PID, 'GET', 'readiness', function () {
+    return PluginApiResponse::json(pf_readiness_check(['scan_exceptions' => false]));
+}, ['auth' => 'admin']);
+
 PluginSystem::register_api_route($PID, 'GET', 'verify-license', function () use ($PID) {
     $cfg = FamilyBridge::config($PID);
     $apiKey = trim((string)($_SERVER['HTTP_X_API_KEY'] ?? ($_GET['api_key'] ?? 'public')));
@@ -413,6 +443,33 @@ PluginSystem::register_mcp_tool(
     fn(array $args): array => pf_verify_license((string)($args['license_key'] ?? ''))
 );
 
+PluginSystem::register_mcp_tool(
+    $PID,
+    'payflow_exceptions_summary',
+    '查询支付异常订单中心的待核账/超时/缺口工单统计与最近异常列表',
+    ['type' => 'object', 'properties' => ['scan' => ['type' => 'boolean', 'description' => '是否先执行一次异常扫描']]],
+    function (array $args): array {
+        if (!empty($args['scan'])) pf_exceptions_scan();
+        return ['summary' => pf_exceptions_summary(), 'cases' => pf_exceptions_list(['status' => 'active', 'limit' => 20])];
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'payflow_finance_dashboard',
+    '查询统一财务看板：收款、退款、净收入、MRR/ARR 续费健康、佣金负债与按渠道拆解（自动去重）',
+    ['type' => 'object', 'properties' => ['days' => ['type' => 'integer', 'description' => '统计窗口天数（默认 30，0 表示全量）']]],
+    fn(array $args): array => pf_finance_dashboard(['days' => isset($args['days']) ? (int)$args['days'] : 30])
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'payflow_readiness_check',
+    '执行商户配置检查与上线前全面验收（只读内存自检，绝不发起真实扣款或退款）',
+    ['type' => 'object', 'properties' => []],
+    fn(): array => pf_readiness_check()
+);
+
 // ── 后台全原生 6 页签商业收口控制台 ──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $cfg = FamilyBridge::config($PID);
@@ -462,6 +519,49 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
             $r = pf_withdrawal_decide(trim((string)($_POST['wd_id'] ?? '')), trim((string)($_POST['decision'] ?? 'approved')), $operator);
             $msgType = !empty($r['ok']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '提现审批状态已更新。' : ('审批失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'migrate_legacy_subs') {
+            $r = pf_sub_migrate_legacy();
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? "旧订阅迁移完成：新增 {$r['migrated']} 条，更新 {$r['updated']} 条，已对齐 {$r['already_synced']} 条。"
+                : ('迁移失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'sub_cancel') {
+            $r = pf_sub_cancel(trim((string)($_POST['sub_id'] ?? '')), trim((string)($_POST['reason'] ?? 'admin_cancel')), !empty($_POST['immediate']));
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? ('订阅状态已更新为 ' . (string)$r['status']) : ('操作失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'sub_resume') {
+            $r = pf_sub_resume(trim((string)($_POST['sub_id'] ?? '')));
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '已恢复该订阅为 active。' : ('恢复失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'sub_extend') {
+            $r = pf_sub_extend(trim((string)($_POST['sub_id'] ?? '')), max(1, (int)($_POST['months'] ?? 1)));
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '已为该订阅人工续期。' : ('续期失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'scan_exceptions') {
+            $r = pf_exceptions_scan();
+            $msg = "异常扫描完成：检出 {$r['detected']} 项，新开/重开 {$r['opened']} 笔，自动结案 {$r['auto_resolved']} 笔，当前待处理 {$r['open_total']} 笔。";
+        } elseif ($act === 'open_exception') {
+            $r = pf_exception_open(
+                trim((string)($_POST['order_no'] ?? '')),
+                'manual_flagged',
+                trim((string)($_POST['summary'] ?? '人工发起核账')),
+                trim((string)($_POST['severity'] ?? 'medium')),
+                $operator
+            );
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '已登记人工核账工单：' . (string)($r['case']['id'] ?? '') : ('登记失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'exception_act') {
+            $r = pf_exception_act(
+                trim((string)($_POST['case_id'] ?? '')),
+                trim((string)($_POST['exc_action'] ?? 'add_note')),
+                $operator,
+                [
+                    'remote_id' => trim((string)($_POST['remote_id'] ?? '')),
+                    'note'      => trim((string)($_POST['note'] ?? '')),
+                ]
+            );
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? (string)($r['message'] ?? '处理完成') : ('处理失败：' . (string)($r['error'] ?? ''));
         } elseif ($act === 'run_penny_test') {
             $ch = (string)($_POST['test_channel'] ?? 'alipay_rsa2');
             $em = trim((string)($_POST['test_email'] ?? 'penny-test@nownexts.com')) ?: 'penny-test@nownexts.com';
@@ -542,10 +642,18 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     pf_commerce_ensure();
     $tab = (string)($_GET['tab'] ?? 'orders');
     $rev = pf_revenue_summary();
+    $excSum = pf_exceptions_summary();
+    $excOpenCount = (int)($excSum['open'] ?? 0) + (int)($excSum['investigating'] ?? 0);
     $orders = $tab === 'orders' ? Database::query("SELECT o.*, p.state AS payment_state, r.state AS refund_state FROM pf_orders o
         LEFT JOIN pf_gateway_ops p ON o.order_no=p.order_no AND p.kind='payment'
         LEFT JOIN pf_gateway_ops r ON o.order_no=r.order_no AND r.kind='refund' ORDER BY o.created_at DESC LIMIT 100") : [];
-    $subs = $tab === 'subscriptions' ? Database::query("SELECT * FROM pf_subscriptions ORDER BY updated_at DESC LIMIT 100") : [];
+    $subs = $tab === 'subscriptions' ? pf_sub_unified_list(['limit' => 150]) : [];
+    $subDrift = $tab === 'subscriptions' ? pf_sub_legacy_drift() : null;
+    $finDays = isset($_GET['days']) ? max(0, (int)$_GET['days']) : 30;
+    $finance = $tab === 'finance' ? pf_finance_dashboard(['days' => $finDays]) : null;
+    $excFilterStatus = (string)($_GET['exc_status'] ?? 'active');
+    $excCases = $tab === 'exceptions' ? pf_exceptions_list(['status' => $excFilterStatus, 'limit' => 100]) : [];
+    $readiness = $tab === 'readiness' ? pf_readiness_check(['scan_exceptions' => false]) : null;
     $coupons = $tab === 'coupons' ? Database::query("SELECT * FROM pf_coupons ORDER BY created_at DESC LIMIT 100") : [];
     $comms = $tab === 'commissions' ? Database::query("SELECT * FROM pf_commissions ORDER BY created_at DESC LIMIT 100") : [];
     $wds = $tab === 'commissions' ? Database::query("SELECT * FROM pf_withdrawals ORDER BY created_at DESC LIMIT 50") : [];
@@ -556,7 +664,7 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="of-flow-head">
       <div>
         <h1>芭乐 Pay PayFlow · 原生收款与商业收口中心</h1>
-        <p class="sub">四通道收款 · 1/3/5 天订阅续费重试与宽限期降级 · 优惠券/兑换券 · 佣金冻结/解冻提现与 <a href="/partner" target="_blank"><code>/partner</code> 业绩页</a> · 虚拟货自动发货。</p>
+        <p class="sub">四通道收款 · 统一订阅与 1/3/5 天重试 · 异常核账补偿 · 财务看板 · 商户上线验收与 <a href="/partner" target="_blank"><code>/partner</code> 业绩页</a>。</p>
       </div>
       <a class="btn btn-ghost btn-sm" href="/commerce">← 返回商业中心</a>
     </div>
@@ -565,21 +673,258 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
     <div class="of-flow-kpis">
       <div class="of-flow-kpi"><div class="k-l">成交订单 / 总额</div><div class="k-v"><?=$rev['paid_orders']?> <span class="k-s">· ¥<?=number_format($rev['gross_revenue'], 2)?></span></div></div>
       <div class="of-flow-kpi"><div class="k-l">有效付费权益</div><div class="k-v"><?=$rev['active_entitlements']?></div></div>
-      <div class="of-flow-kpi"><div class="k-l">待审提现</div><div class="k-v"><?=$rev['pending_withdrawals']?> <span class="k-s">· ¥<?=number_format($rev['pending_wd_amount'], 2)?></span></div></div>
-      <div class="of-flow-kpi"><div class="k-l">退款笔数</div><div class="k-v"><?=$rev['refunded_orders']?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">待处理异常单</div><div class="k-v" style="<?=$excOpenCount > 0 ? 'color:var(--danger)' : ''?>"><?=$excOpenCount?> <span class="k-s">· 高危 <?=(int)$excSum['critical_open'] + (int)$excSum['high_open']?></span></div></div>
+      <div class="of-flow-kpi"><div class="k-l">待审提现 / 退款</div><div class="k-v"><?=$rev['pending_withdrawals']?> <span class="k-s">· 退 <?=$rev['refunded_orders']?> 笔</span></div></div>
     </div>
 
     <nav class="of-flow-tabs">
-      <a class="of-flow-tab <?=$tab === 'orders' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=orders">四通道订单与确认</a>
-      <a class="of-flow-tab <?=$tab === 'subscriptions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=subscriptions">订阅与 1/3/5 天重试</a>
+      <a class="of-flow-tab <?=$tab === 'finance' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=finance">财务看板</a>
+      <a class="of-flow-tab <?=$tab === 'orders' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=orders">四通道订单</a>
+      <a class="of-flow-tab <?=$tab === 'exceptions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=exceptions">异常订单中心<?=$excOpenCount > 0 ? " ({$excOpenCount})" : ''?></a>
+      <a class="of-flow-tab <?=$tab === 'subscriptions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=subscriptions">统一订阅与重试</a>
       <a class="of-flow-tab <?=$tab === 'coupons' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=coupons">优惠券与兑换券</a>
-      <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=commissions">分销佣金与提现 (<?=$rev['pending_withdrawals']?>)</a>
-      <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=deliveries">虚拟货自动发货</a>
-      <a class="of-flow-tab <?=$tab === 'sandbox' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=sandbox">¥0.01 通道联调与密钥</a>
-      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 与 Webhook 配置</a>
+      <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=commissions">佣金与提现 (<?=$rev['pending_withdrawals']?>)</a>
+      <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=deliveries">虚拟货发货</a>
+      <a class="of-flow-tab <?=$tab === 'readiness' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=readiness">上线验收自检</a>
+      <a class="of-flow-tab <?=$tab === 'sandbox' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=sandbox">¥0.01 联调与密钥</a>
+      <a class="of-flow-tab <?=$tab === 'config' ? 'on' : ''?>" href="/plugin-admin/<?=$PID?>?tab=config">SKU 与 Webhook</a>
     </nav>
 
-    <?php if ($tab === 'orders'): ?>
+    <?php if ($tab === 'finance' && is_array($finance)):
+      $fr = $finance['revenue']; $fs = $finance['subscriptions']; $fc = $finance['commissions'];
+    ?>
+      <div class="card mb-4">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0">统一财务看板（收入 · 退款 · 续费 · 佣金）</h2>
+            <p class="sub" style="margin:4px 0 0">窗口：<?=$finDays > 0 ? "近 {$finDays} 天（{$finance['window']['from']} ~ {$finance['window']['to']}）" : '全部历史'?> · 已自动去重 <?=(int)$fr['deduped_legacy']?> 条旧商城镜像单，避免重复记账。</p>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <?php foreach ([7 => '7天', 30 => '30天', 90 => '90天', 0 => '全部'] as $dk => $dl): ?>
+              <a class="btn <?=$finDays === $dk ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/plugin-admin/<?=$PID?>?tab=finance&days=<?=$dk?>"><?=$dl?></a>
+            <?php endforeach; ?>
+            <a class="btn btn-ghost btn-sm" href="/api/plugin/<?=$PID?>/finance-csv?days=<?=$finDays?>">⬇ 导出 CSV 对账单</a>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px">
+          <div class="of-flow-kpi"><div class="k-l">总收款（<?=$fr['collected_orders']?> 笔）</div><div class="k-v">¥<?=number_format((float)$fr['gross_collected'], 2)?></div><div class="k-s">客单 ¥<?=number_format((float)$fr['avg_order_value'], 2)?> · 优惠 ¥<?=number_format((float)$fr['discount_total'], 2)?></div></div>
+          <div class="of-flow-kpi"><div class="k-l">退款总额（<?=$fr['refunded_orders']?> 笔）</div><div class="k-v" style="color:var(--danger)">¥<?=number_format((float)$fr['refunded_amount'], 2)?></div><div class="k-s">退款率 <?=$fr['refund_rate']?>%</div></div>
+          <div class="of-flow-kpi"><div class="k-l">净收入 / 扣佣留存</div><div class="k-v" style="color:var(--ok)">¥<?=number_format((float)$fr['net_revenue'], 2)?></div><div class="k-s">扣佣留存 ¥<?=number_format((float)$finance['net_retained_revenue'], 2)?></div></div>
+          <div class="of-flow-kpi"><div class="k-l">订阅 MRR / ARR</div><div class="k-v">¥<?=number_format((float)$fs['mrr'], 2)?></div><div class="k-s">ARR ¥<?=number_format((float)$fs['arr'], 0)?> · 风险 ¥<?=number_format((float)$fs['at_risk_mrr'], 2)?></div></div>
+          <div class="of-flow-kpi"><div class="k-l">当期续费净额</div><div class="k-v">¥<?=number_format((float)$fr['renewal_net'], 2)?></div><div class="k-s"><?=$fr['renewal_orders']?> 笔续费 · 代扣签约 <?=$fs['mandate_active']?></div></div>
+          <div class="of-flow-kpi"><div class="k-l">未结佣金负债</div><div class="k-v">¥<?=number_format((float)$fc['unpaid_liability'], 2)?></div><div class="k-s">冻结 ¥<?=number_format((float)$fc['frozen'], 2)?> · 可提 ¥<?=number_format((float)$fc['available'], 2)?> · 回扣 ¥<?=number_format((float)$fc['clawed_back_total'], 2)?></div></div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px">
+        <div class="card">
+          <h2>按支付通道拆解</h2>
+          <?php if (empty($finance['by_channel'])): ?><p class="muted">窗口内暂无成交记录</p><?php else: ?>
+          <table>
+            <thead><tr><th>通道</th><th>已付/退款</th><th>总收款</th><th>退款</th><th>净额</th><th>占比</th></tr></thead>
+            <tbody>
+              <?php foreach ($finance['by_channel'] as $bc): ?>
+              <tr>
+                <td><code><?=htmlspecialchars((string)$bc['channel'])?></code></td>
+                <td><?=(int)$bc['paid_orders']?> / <?=(int)$bc['refunded_orders']?></td>
+                <td>¥<?=number_format((float)$bc['gross'], 2)?></td>
+                <td>¥<?=number_format((float)$bc['refunded'], 2)?></td>
+                <td><strong>¥<?=number_format((float)$bc['net'], 2)?></strong></td>
+                <td><?=$bc['share_pct']?>%</td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+          <?php endif; ?>
+        </div>
+        <div class="card">
+          <h2>订阅健康与伙伴佣金 Top</h2>
+          <p class="sub">活跃 <?=$fs['active']?> · 重试中 <?=$fs['past_due']?> · 宽限期 <?=$fs['grace']?> · 待取消 <?=$fs['pending_cancel']?> · 7日内到期 <?=$fs['expiring_7d']?> · 已退/降级 <?=$fs['downgraded'] + $fs['expired'] + $fs['cancelled']?></p>
+          <?php if (empty($finance['top_partners'])): ?><p class="muted">暂无分销伙伴佣金记录</p><?php else: ?>
+          <table>
+            <thead><tr><th>伙伴码</th><th>单数</th><th>GMV</th><th>冻结/可提</th><th>已打款</th><th>回扣</th></tr></thead>
+            <tbody>
+              <?php foreach (array_slice($finance['top_partners'], 0, 8) as $tp): ?>
+              <tr>
+                <td><code><?=htmlspecialchars((string)$tp['partner_code'])?></code></td>
+                <td><?=(int)$tp['orders']?></td>
+                <td>¥<?=number_format((float)$tp['gmv'], 2)?></td>
+                <td>¥<?=number_format((float)$tp['frozen'], 2)?> / ¥<?=number_format((float)$tp['available'], 2)?></td>
+                <td>¥<?=number_format((float)$tp['withdrawn'], 2)?></td>
+                <td>¥<?=number_format((float)$tp['clawed_back'], 2)?></td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>每日财务流水趋势（<?=count($finance['daily_series'])?> 天）</h2>
+        <?php if (empty($finance['daily_series'])): ?><p class="muted">窗口内暂无日流水数据</p><?php else: ?>
+        <table>
+          <thead><tr><th>日期</th><th>订单数</th><th>总收款</th><th>其中续费</th><th>退款</th><th>有效佣金</th><th>当日净额</th></tr></thead>
+          <tbody>
+            <?php foreach (array_reverse($finance['daily_series']) as $ds): ?>
+            <tr>
+              <td><code><?=htmlspecialchars((string)$ds['day'])?></code></td>
+              <td><?=(int)$ds['orders']?></td>
+              <td>¥<?=number_format((float)$ds['gross'], 2)?></td>
+              <td>¥<?=number_format((float)$ds['renewal'], 2)?></td>
+              <td>¥<?=number_format((float)$ds['refunded'], 2)?></td>
+              <td>¥<?=number_format((float)$ds['commission'], 2)?></td>
+              <td><strong>¥<?=number_format((float)$ds['net'], 2)?></strong></td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+        <?php endif; ?>
+      </div>
+    <?php elseif ($tab === 'exceptions'): ?>
+      <div class="card mb-4">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0">支付异常订单中心（核账 · 安全补偿 · 审计追踪）</h2>
+            <p class="sub" style="margin:4px 0 0">集中管理退款异常、支付超时、已付未发货缺口、商城投影漂移与人工争议单；人工核账入账/确认退款均须填写渠道流水号并落盘审计日志。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="scan_exceptions"><button class="btn btn-primary btn-sm">🔍 立即扫描异常</button></form>
+            <?php foreach (['active' => '待处理', 'resolved' => '已结案', 'ignored' => '已忽略', '' => '全部'] as $sk => $sl): ?>
+              <a class="btn <?=$excFilterStatus === $sk ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/plugin-admin/<?=$PID?>?tab=exceptions&exc_status=<?=urlencode($sk)?>"><?=$sl?></a>
+            <?php endforeach; ?>
+          </div>
+        </div>
+        <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+          <?=csrf_field()?>
+          <input type="hidden" name="pf_action" value="open_exception">
+          <input name="order_no" placeholder="订单号（手动登记核账单）" required style="min-width:190px">
+          <select name="severity"><option value="medium">普通</option><option value="high">高危</option><option value="critical">严重</option></select>
+          <input name="summary" placeholder="异常说明（如：用户反馈扣款未到账，待查商户流水）" required style="flex:1;min-width:220px">
+          <button class="btn btn-ghost btn-sm">+ 登记人工核账单</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>异常工单列表（<?=count($excCases)?>）</h2>
+        <?php if (empty($excCases)): ?>
+          <?=empty_state('当前筛选下没有异常订单', '点击上方「立即扫描异常」巡检退款卡单、支付超时、发货缺口与商城投影一致性。')?>
+        <?php else: ?>
+          <?php foreach ($excCases as $ec): ?>
+          <div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+              <div>
+                <span class="badge <?=$ec['severity'] === 'critical' ? 'badge-red' : ($ec['severity'] === 'high' ? 'badge-yellow' : 'badge-gray')?>"><?=htmlspecialchars((string)$ec['severity'])?></span>
+                <strong><?=htmlspecialchars((string)$ec['kind_label'])?></strong>
+                · 单号 <code><?=htmlspecialchars((string)$ec['order_no'])?></code>
+                <?php if (!empty($ec['amount'])): ?>· ¥<?=number_format((float)$ec['amount'], 2)?> (<?=htmlspecialchars((string)($ec['channel'] ?? ''))?>)<?php endif; ?>
+                <?php if (!empty($ec['email'])): ?>· <?=htmlspecialchars((string)$ec['email'])?><?php endif; ?>
+              </div>
+              <div class="text-sm text-muted">
+                工单 <code><?=htmlspecialchars((string)$ec['id'])?></code> · 状态 <strong><?=htmlspecialchars((string)$ec['status'])?></strong> · 订单态 <?=htmlspecialchars((string)($ec['order_status'] ?? '—'))?>
+              </div>
+            </div>
+            <p style="margin:8px 0;font-size:13px"><?=htmlspecialchars((string)$ec['summary'])?></p>
+            <?php if (!empty($ec['resolution'])): ?>
+              <p class="text-sm" style="color:var(--ok);margin:0 0 8px">结案说明：<?=htmlspecialchars((string)$ec['resolution'])?>（<?=htmlspecialchars((string)$ec['resolved_by'])?> · <?=htmlspecialchars(substr((string)$ec['resolved_at'], 0, 19))?>）</p>
+            <?php endif; ?>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+              <?php if (in_array($ec['status'], ['open', 'investigating'], true)): ?>
+                <?php if ($ec['kind'] === 'delivery_missing'): ?>
+                  <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="exception_act"><input type="hidden" name="case_id" value="<?=htmlspecialchars((string)$ec['id'])?>"><input type="hidden" name="exc_action" value="repair_delivery"><button class="btn btn-primary btn-sm">一键补发 License/发票</button></form>
+                <?php endif; ?>
+                <?php if ($ec['kind'] === 'cart_mismatch'): ?>
+                  <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="exception_act"><input type="hidden" name="case_id" value="<?=htmlspecialchars((string)$ec['id'])?>"><input type="hidden" name="exc_action" value="sync_cart"><button class="btn btn-primary btn-sm">对齐商城投影</button></form>
+                <?php endif; ?>
+                <form method="post" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <?=csrf_field()?>
+                  <input type="hidden" name="pf_action" value="exception_act">
+                  <input type="hidden" name="case_id" value="<?=htmlspecialchars((string)$ec['id'])?>">
+                  <select name="exc_action">
+                    <option value="add_note">记录核账备注</option>
+                    <?php if (($ec['order_status'] ?? '') === 'pending'): ?><option value="manual_confirm_paid">人工核账确认入账（需流水号）</option><?php endif; ?>
+                    <?php if (($ec['order_status'] ?? '') === 'paid'): ?><option value="manual_confirm_refund">人工核账确认退款（需退款号）</option><?php endif; ?>
+                    <option value="resolve">标记已解决</option>
+                    <option value="ignore">忽略误报</option>
+                  </select>
+                  <input name="remote_id" placeholder="渠道交易/退款流水号（核账必填）" value="<?=htmlspecialchars((string)$ec['remote_id'])?>" style="width:200px">
+                  <input name="note" placeholder="核账/补偿说明" style="width:220px">
+                  <button class="btn btn-ghost btn-sm">执行</button>
+                </form>
+              <?php else: ?>
+                <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="exception_act"><input type="hidden" name="case_id" value="<?=htmlspecialchars((string)$ec['id'])?>"><input type="hidden" name="exc_action" value="reopen"><button class="btn btn-ghost btn-sm">重新打开</button></form>
+              <?php endif; ?>
+            </div>
+
+            <?php if (!empty($ec['logs'])): ?>
+            <details style="margin-top:8px;font-size:12px">
+              <summary style="cursor:pointer;color:var(--muted)">查看追踪时间线（<?=count($ec['logs'])?> 条）</summary>
+              <ul style="margin:6px 0 0 18px;padding:0;line-height:1.7">
+                <?php foreach ($ec['logs'] as $lg): ?>
+                  <li><code><?=htmlspecialchars(substr((string)$lg['created_at'], 0, 19))?></code> [<?=htmlspecialchars((string)$lg['operator'])?> · <?=htmlspecialchars((string)$lg['action'])?>] <?=htmlspecialchars((string)$lg['note'])?></li>
+                <?php endforeach; ?>
+              </ul>
+            </details>
+            <?php endif; ?>
+          </div>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
+    <?php elseif ($tab === 'readiness' && is_array($readiness)):
+      $rc = $readiness['counts'];
+      $gradeBadge = $readiness['grade'] === 'go' ? 'badge-green' : ($readiness['grade'] === 'caution' ? 'badge-yellow' : 'badge-red');
+      $gradeLabel = $readiness['grade'] === 'go' ? 'GO · 全项通过' : ($readiness['grade'] === 'caution' ? 'CAUTION · 无阻断但有提示' : 'BLOCKED · 存在阻断项');
+    ?>
+      <div class="card mb-4">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0">商户配置检查与上线验收 <span class="badge <?=$gradeBadge?>"><?=$gradeLabel?></span></h2>
+            <p class="sub" style="margin:4px 0 0">只读与内存加密原语自检（绝不发起真实扣款/退款，不改动生产环境）；CLI 命令：<code>php scripts/payflow-readiness.php --strict</code></p>
+          </div>
+          <div class="text-sm">PASS <strong><?=(int)$rc['pass']?></strong> · WARN <strong><?=(int)$rc['warn']?></strong> · FAIL <strong style="color:var(--danger)"><?=(int)$rc['fail']?></strong></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px">
+          <?php foreach ($readiness['channels_summary'] as $cs): ?>
+          <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:13px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong><?=htmlspecialchars((string)$cs['label'])?></strong>
+              <span class="badge <?=$cs['status'] === 'pass' ? 'badge-green' : ($cs['status'] === 'fail' ? 'badge-red' : 'badge-yellow')?>"><?=$cs['online_ready'] ? '生产就绪' : ($cs['enabled'] ? '待完善' : '未启用')?></span>
+            </div>
+            <?php if (!empty($cs['issues'])): ?><div style="color:var(--danger);font-size:12px;margin-top:4px"><?=htmlspecialchars(implode('；', $cs['issues']))?></div><?php endif; ?>
+            <?php if (!empty($cs['warnings'])): ?><div style="color:var(--warn);font-size:12px;margin-top:4px"><?=htmlspecialchars(implode('；', $cs['warnings']))?></div><?php endif; ?>
+          </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <h2>逐项验收清单（<?=count($readiness['checks'])?> 项）</h2>
+        <table>
+          <thead><tr><th>状态</th><th>分组</th><th>检查项</th><th>结果说明</th><th>修复指引</th></tr></thead>
+          <tbody>
+            <?php foreach ($readiness['checks'] as $ck): ?>
+            <tr>
+              <td><span class="badge <?=$ck['status'] === 'pass' ? 'badge-green' : ($ck['status'] === 'fail' ? 'badge-red' : 'badge-yellow')?>"><?=strtoupper((string)$ck['status'])?></span></td>
+              <td class="text-sm text-muted"><?=htmlspecialchars((string)$ck['group'])?></td>
+              <td><strong><?=htmlspecialchars((string)$ck['label'])?></strong></td>
+              <td class="text-sm"><?=htmlspecialchars((string)$ck['detail'])?></td>
+              <td class="text-sm text-muted"><?=htmlspecialchars((string)($ck['remediation'] ?: '—'))?></td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>上线前人工确认清单</h2>
+        <ul style="margin:0 0 0 18px;line-height:1.8;font-size:13px">
+          <?php foreach ($readiness['next_actions'] as $na): ?>
+            <li><strong>[<?=htmlspecialchars((string)$na['priority'])?>] <?=htmlspecialchars((string)$na['label'])?>：</strong><?=htmlspecialchars((string)$na['action'])?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php elseif ($tab === 'orders'): ?>
       <div class="card mb-4">
         <h2>快速建单（四通道 + 优惠券 + 推荐归因）</h2>
         <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;align-items:end">
@@ -631,22 +976,36 @@ PluginSystem::register_admin_page($PID, function () use ($PID): void {
         <?php endif; ?>
       </div>
     <?php elseif ($tab === 'subscriptions'): ?>
+      <div class="card mb-4" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 style="margin:0">统一订阅队列（SQLite 单轨真源 · <?=count($subs)?>）</h2>
+          <p class="sub" style="margin:4px 0 0">旧订阅 state.json 与 PayFlow 订阅已统一收编；历史未迁移 <?=(int)($subDrift['unmigrated'] ?? 0)?> 条 / 状态漂移 <?=(int)($subDrift['drifted'] ?? 0)?> 条。</p>
+        </div>
+        <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="migrate_legacy_subs"><button class="btn btn-primary btn-sm">一键迁移对齐旧订阅</button></form>
+      </div>
       <div class="card">
-        <h2>订阅周期与 1 / 3 / 5 天失败重试队列（<?=count($subs)?>）</h2>
         <?php if (!$subs): ?>
-          <?=empty_state('暂无订阅记录', '创建周期订阅后，系统到期自动生成续费单，扣款失败按 1/3/5 天重试，宽限期满自动降级。', '返回订单页', '/plugin-admin/' . $PID . '?tab=orders')?>
+          <?=empty_state('暂无订阅记录', '创建周期订阅或迁移历史订阅后，系统到期自动处理续费、1/3/5 天重试与宽限期降级。', '返回订单页', '/plugin-admin/' . $PID . '?tab=orders')?>
         <?php else: ?>
           <table>
-            <thead><tr><th>订阅 ID</th><th>邮箱</th><th>SKU</th><th>状态</th><th>重试次数 / 下次重试</th><th>当前周期截止</th></tr></thead>
+            <thead><tr><th>订阅 ID / 来源</th><th>邮箱 / 会员</th><th>计划 / 金额</th><th>通道与代扣</th><th>状态 / 重试</th><th>到期时间</th><th>操作</th></tr></thead>
             <tbody>
               <?php foreach ($subs as $s): ?>
               <tr>
-                <td><code><?=htmlspecialchars((string)$s['id'])?></code></td>
-                <td><?=htmlspecialchars((string)$s['email'])?></td>
-                <td><code><?=htmlspecialchars((string)$s['product_slug'])?></code></td>
-                <td><strong><?=htmlspecialchars((string)$s['status'])?></strong></td>
-                <td><?=(int)$s['retry_count']?> 次 <?=htmlspecialchars((string)$s['next_retry_at'])?></td>
+                <td><code><?=htmlspecialchars((string)$s['id'])?></code><div class="text-sm text-muted"><?=htmlspecialchars((string)($s['source'] ?? 'payflow'))?></div></td>
+                <td><?=htmlspecialchars((string)$s['email'])?><?=!empty($s['member_id']) ? '<div class="text-sm text-muted">' . htmlspecialchars((string)$s['member_id']) . '</div>' : ''?></td>
+                <td><code><?=htmlspecialchars((string)$s['product_slug'])?></code> · ¥<?=number_format((float)$s['amount'], 2)?>/<?=(int)$s['plan_days']?>天</td>
+                <td class="text-sm"><?=htmlspecialchars((string)$s['channel'])?><?=!empty($s['mandate_state']) ? ' · 代扣:' . htmlspecialchars((string)$s['mandate_state']) : ''?></td>
+                <td><strong><?=htmlspecialchars((string)$s['status'])?></strong><div class="text-sm text-muted">重试 <?=(int)$s['retry_count']?> 次 <?=htmlspecialchars(substr((string)$s['next_retry_at'], 0, 16))?></div></td>
                 <td><?=htmlspecialchars(substr((string)$s['current_period_end'], 0, 19))?></td>
+                <td style="white-space:nowrap">
+                  <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="sub_extend"><input type="hidden" name="sub_id" value="<?=htmlspecialchars((string)$s['id'])?>"><input type="hidden" name="months" value="1"><button class="btn btn-ghost btn-sm">+1月</button></form>
+                  <?php if (in_array($s['status'], ['active', 'past_due', 'grace'], true)): ?>
+                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="sub_cancel"><input type="hidden" name="sub_id" value="<?=htmlspecialchars((string)$s['id'])?>"><button class="btn btn-ghost btn-sm">到期取消</button></form>
+                  <?php elseif ($s['status'] === 'pending_cancel'): ?>
+                    <form method="post" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="sub_resume"><input type="hidden" name="sub_id" value="<?=htmlspecialchars((string)$s['id'])?>"><button class="btn btn-primary btn-sm">恢复</button></form>
+                  <?php endif; ?>
+                </td>
               </tr>
               <?php endforeach; ?>
             </tbody>

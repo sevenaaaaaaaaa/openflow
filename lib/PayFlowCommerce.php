@@ -98,10 +98,28 @@ if (!function_exists('pf_commerce_ensure')) {
             retry_count        INTEGER NOT NULL DEFAULT 0,
             next_retry_at      TEXT NOT NULL DEFAULT '',
             grace_until        TEXT NOT NULL DEFAULT '',
+            member_id          TEXT NOT NULL DEFAULT '',
+            plan_id            TEXT NOT NULL DEFAULT '',
+            auto_renew         INTEGER NOT NULL DEFAULT 1,
+            cancel_at          TEXT NOT NULL DEFAULT '',
+            cancel_reason      TEXT NOT NULL DEFAULT '',
+            last_reminder      TEXT NOT NULL DEFAULT '',
+            source             TEXT NOT NULL DEFAULT 'payflow',
             created_at         TEXT NOT NULL DEFAULT '',
             updated_at         TEXT NOT NULL DEFAULT ''
         )");
+        pf_ensure_table_columns($conn, 'pf_subscriptions', [
+            'member_id'     => "TEXT NOT NULL DEFAULT ''",
+            'plan_id'       => "TEXT NOT NULL DEFAULT ''",
+            'auto_renew'    => "INTEGER NOT NULL DEFAULT 1",
+            'cancel_at'     => "TEXT NOT NULL DEFAULT ''",
+            'cancel_reason' => "TEXT NOT NULL DEFAULT ''",
+            'last_reminder' => "TEXT NOT NULL DEFAULT ''",
+            'source'        => "TEXT NOT NULL DEFAULT 'payflow'",
+        ]);
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_subs_status ON pf_subscriptions(status, current_period_end)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_subs_member ON pf_subscriptions(member_id, status)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_subs_email ON pf_subscriptions(email, status)");
 
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_coupons (
             code       TEXT PRIMARY KEY,
@@ -164,7 +182,57 @@ if (!function_exists('pf_commerce_ensure')) {
         )");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_rate_key_ts ON pf_rate_hits(api_key, hit_ts)");
 
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_exception_cases (
+            id          TEXT PRIMARY KEY,
+            order_no    TEXT NOT NULL,
+            kind        TEXT NOT NULL,
+            severity    TEXT NOT NULL DEFAULT 'medium',
+            status      TEXT NOT NULL DEFAULT 'open',
+            summary     TEXT NOT NULL DEFAULT '',
+            remote_id   TEXT NOT NULL DEFAULT '',
+            assignee    TEXT NOT NULL DEFAULT '',
+            resolution  TEXT NOT NULL DEFAULT '',
+            resolved_by TEXT NOT NULL DEFAULT '',
+            resolved_at TEXT NOT NULL DEFAULT '',
+            created_at  TEXT NOT NULL DEFAULT '',
+            updated_at  TEXT NOT NULL DEFAULT '',
+            UNIQUE(order_no, kind)
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_exc_status ON pf_exception_cases(status, severity, updated_at)");
+
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_exception_logs (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            case_id    TEXT NOT NULL,
+            order_no   TEXT NOT NULL,
+            action     TEXT NOT NULL,
+            operator   TEXT NOT NULL DEFAULT 'system',
+            note       TEXT NOT NULL DEFAULT '',
+            meta_json  TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT ''
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_exc_logs_case ON pf_exception_logs(case_id, id)");
+
         $readyConnId = $cid;
+    }
+
+    /**
+     * 幂等补齐历史 SQLite 表的新增列（兼容旧库无损平滑升级）
+     *
+     * @param array<string,string> $columns
+     */
+    function pf_ensure_table_columns(\PDO $conn, string $table, array $columns): void {
+        $existing = [];
+        $st = $conn->query("PRAGMA table_info({$table})");
+        if ($st) {
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $col) {
+                $existing[(string)($col['name'] ?? '')] = true;
+            }
+        }
+        foreach ($columns as $name => $ddl) {
+            if (!isset($existing[$name])) {
+                $conn->exec("ALTER TABLE {$table} ADD COLUMN {$name} {$ddl}");
+            }
+        }
     }
 
     function pf_signing_secret(): string {
@@ -589,23 +657,34 @@ if (!function_exists('pf_commerce_ensure')) {
         $id = trim((string)($in['id'] ?? '')) ?: ('sub_' . substr(bin2hex(random_bytes(6)), 0, 10));
         $periodEnd = trim((string)($in['current_period_end'] ?? '')) ?: gmdate('Y-m-d\TH:i:s\Z', $now + $planDays * 86400);
         $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
+        $memberId = trim((string)($in['member_id'] ?? ''));
+        $planId = trim((string)($in['plan_id'] ?? $product));
+        $autoRenew = array_key_exists('auto_renew', $in) ? (!empty($in['auto_renew']) ? 1 : 0) : 1;
+        $status = in_array((string)($in['status'] ?? 'active'), ['active', 'past_due', 'grace', 'pending_cancel', 'downgraded', 'expired', 'cancelled'], true)
+            ? (string)($in['status'] ?? 'active')
+            : 'active';
+        $cancelAt = trim((string)($in['cancel_at'] ?? ''));
+        $cancelReason = trim((string)($in['cancel_reason'] ?? ''));
+        $source = trim((string)($in['source'] ?? 'payflow')) ?: 'payflow';
 
         Database::execute(
             "INSERT OR REPLACE INTO pf_subscriptions
-             (id, email, product_slug, plan_days, amount, channel, status, current_period_end, retry_count, next_retry_at, grace_until, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,0,'','',?,?)",
-            [$id, $email, $product, $planDays, $amount, $channel, 'active', $periodEnd, $nowIso, $nowIso]
+             (id, email, product_slug, plan_days, amount, channel, status, current_period_end, retry_count, next_retry_at, grace_until, member_id, plan_id, auto_renew, cancel_at, cancel_reason, last_reminder, source, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,0,'','',?,?,?,?,?,'',?,?,?)",
+            [$id, $email, $product, $planDays, $amount, $channel, $status, $periodEnd, $memberId, $planId, $autoRenew, $cancelAt, $cancelReason, $source, $nowIso, $nowIso]
         );
-        pf_entitlement_put([
-            'email'      => $email,
-            'active'     => true,
-            'level'      => (string)($in['level'] ?? 'pro'),
-            'product'    => $product,
-            'order_no'   => $id,
-            'last_event' => 'subscription.created',
-            'expires_at' => $periodEnd,
-            'updated_at' => $nowIso,
-        ]);
+        if (in_array($status, ['active', 'pending_cancel'], true)) {
+            pf_entitlement_put([
+                'email'      => $email,
+                'active'     => true,
+                'level'      => (string)($in['level'] ?? 'pro'),
+                'product'    => $product,
+                'order_no'   => $id,
+                'last_event' => 'subscription.created',
+                'expires_at' => $periodEnd,
+                'updated_at' => $nowIso,
+            ]);
+        }
 
         $rows = Database::query("SELECT * FROM pf_subscriptions WHERE id = ? LIMIT 1", [$id]);
         return ['ok' => true, 'subscription' => $rows[0] ?? []];
@@ -621,11 +700,13 @@ if (!function_exists('pf_commerce_ensure')) {
         pf_commerce_ensure();
         $now = $nowTs ?? time();
         $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
-        $subs = Database::query("SELECT * FROM pf_subscriptions WHERE status IN ('active','past_due','grace') ORDER BY updated_at ASC");
+        $subs = Database::query("SELECT * FROM pf_subscriptions WHERE status IN ('active','past_due','grace','pending_cancel') ORDER BY updated_at ASC");
 
         $renewed = 0;
         $retried = 0;
         $downgraded = 0;
+        $expired = 0;
+        $cancelled = 0;
         $details = [];
 
         foreach ($subs as $sub) {
@@ -633,6 +714,76 @@ if (!function_exists('pf_commerce_ensure')) {
             $endTs = strtotime((string)$sub['current_period_end']) ?: 0;
             $retryAtTs = !empty($sub['next_retry_at']) ? (strtotime((string)$sub['next_retry_at']) ?: 0) : 0;
             $graceTs = !empty($sub['grace_until']) ? (strtotime((string)$sub['grace_until']) ?: 0) : 0;
+            $cancelAtStr = (string)($sub['cancel_at'] ?? '');
+            $cancelTs = $cancelAtStr !== '' ? (strtotime($cancelAtStr) ?: $endTs) : $endTs;
+            $autoRenew = !array_key_exists('auto_renew', $sub) || (int)$sub['auto_renew'] !== 0;
+
+            // 0. 待取消订阅（pending_cancel）到期后正式终止并回收权益
+            if ($status === 'pending_cancel' && $cancelTs > 0 && $now >= $cancelTs) {
+                $changed = txn_run(static function () use ($sub, $nowIso) {
+                    if (!Database::execute(
+                        "UPDATE pf_subscriptions SET status='cancelled', auto_renew=0, updated_at=? WHERE id=? AND status='pending_cancel'",
+                        [$nowIso, $sub['id']]
+                    )) return false;
+                    Database::execute(
+                        "UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.canceled', expires_at='', updated_at=?
+                         WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
+                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]
+                    );
+                    return true;
+                });
+                if ($changed) {
+                    if (!empty($sub['member_id']) && function_exists('pf_sub_mirror_to_legacy')) {
+                        pf_sub_mirror_to_legacy((string)$sub['id']);
+                    }
+                    if (class_exists('EventBus')) {
+                        EventBus::publish('commerce.subscription.updated', [
+                            'subscription_id' => (string)$sub['id'],
+                            'email'           => (string)$sub['email'],
+                            'product'         => (string)$sub['product_slug'],
+                            'status'          => 'cancelled',
+                            'raw_type'        => 'subscription.canceled',
+                        ], 'plugin:payflow-commerce', 'pf_sub_cancel:' . $sub['id'] . ':' . date('Ymd', $now));
+                    }
+                    $cancelled++;
+                    $details[] = ['id' => (string)$sub['id'], 'action' => 'cancelled_by_expiry'];
+                }
+                continue;
+            }
+            if ($status === 'pending_cancel') continue;
+
+            // 0b. 非自动续费订阅（auto_renew=0）到期后自然过期并回收权益
+            if ($status === 'active' && !$autoRenew && $endTs > 0 && $now >= $endTs) {
+                $changed = txn_run(static function () use ($sub, $nowIso) {
+                    if (!Database::execute(
+                        "UPDATE pf_subscriptions SET status='expired', updated_at=? WHERE id=? AND status='active' AND auto_renew=0",
+                        [$nowIso, $sub['id']]
+                    )) return false;
+                    Database::execute(
+                        "UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.expired', expires_at='', updated_at=?
+                         WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
+                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]
+                    );
+                    return true;
+                });
+                if ($changed) {
+                    if (!empty($sub['member_id']) && function_exists('pf_sub_mirror_to_legacy')) {
+                        pf_sub_mirror_to_legacy((string)$sub['id']);
+                    }
+                    if (class_exists('EventBus')) {
+                        EventBus::publish('commerce.subscription.updated', [
+                            'subscription_id' => (string)$sub['id'],
+                            'email'           => (string)$sub['email'],
+                            'product'         => (string)$sub['product_slug'],
+                            'status'          => 'expired',
+                            'raw_type'        => 'subscription.expired',
+                        ], 'plugin:payflow-commerce', 'pf_sub_exp:' . $sub['id'] . ':' . date('Ymd', $now));
+                    }
+                    $expired++;
+                    $details[] = ['id' => (string)$sub['id'], 'action' => 'expired'];
+                }
+                continue;
+            }
 
             $charger = $chargeFn;
             if ($charger === null && class_exists('PluginSystem')) {
@@ -729,7 +880,7 @@ if (!function_exists('pf_commerce_ensure')) {
             }
         }
 
-        return ['renewed' => $renewed, 'retried' => $retried, 'downgraded' => $downgraded, 'details' => $details];
+        return ['renewed' => $renewed, 'retried' => $retried, 'downgraded' => $downgraded, 'expired' => $expired, 'cancelled' => $cancelled, 'details' => $details];
     }
 
     // ═══════════════════════════════════════════════════════════════════════

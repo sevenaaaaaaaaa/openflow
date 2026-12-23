@@ -40,13 +40,15 @@ if (!function_exists('flow_cron_state_file')) {
         ];
         $dirty = false;
 
-        // ── 1. PayFlow 订阅到期续费 / 1-3-5 天失败重试 / 宽限期降级（每 15 分钟）──
+        // ── 1. PayFlow 订阅到期续费 / 1-3-5 天失败重试 / 宽限期降级 / 异常巡检（每 15 分钟）──
         $lastSubTs = (int)($state['payflow_subscriptions']['ts'] ?? 0);
         if ($force || ($now - $lastSubTs) >= 900) {
             try {
                 require_once __DIR__ . '/PayFlowChannels.php';
+                require_once __DIR__ . '/PayFlowExceptions.php';
                 $res = pf_subscription_process_due($now);
                 $res['reconciliation'] = pf_reconcile();
+                $res['exceptions'] = pf_exceptions_scan($now);
                 $out['payflow_subscriptions'] = ['status' => 'done', 'result' => $res];
                 $state['payflow_subscriptions'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'result' => $res];
                 $dirty = true;

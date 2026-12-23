@@ -71,6 +71,14 @@ if ($billingProvider !== '' && $billingProvider !== 'native' && class_exists('Ca
     $lr = CapabilityProvider::dispatch('billing', 'ledger', ['limit' => 50]);
     if (!empty($lr['ok']) && is_array($lr['data'] ?? null)) $billingLedger = $lr['data'];
 }
+$pfExcOpen = 0;
+if (is_file(__DIR__ . '/../lib/PayFlowExceptions.php')) {
+    try {
+        require_once __DIR__ . '/../lib/PayFlowExceptions.php';
+        $es = pf_exceptions_summary();
+        $pfExcOpen = (int)($es['open'] ?? 0) + (int)($es['investigating'] ?? 0);
+    } catch (\Throwable $e) {}
+}
 
 if (!defined('OF_EMBED')) admin_header('订单与退款');
 ?>
@@ -92,9 +100,13 @@ a.od-kpi:hover{border-color:var(--border-strong)}
     <h1>订单与退款</h1>
     <p class="sub">退款会同步回收分销佣金、作者分成、购物积分，并撤销订阅与技能解锁；部分退款只退金额、保留权益。</p>
     <?php if ($billingProvider !== '' && $billingProvider !== 'native'): ?>
-    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px">
-      <div><span class="badge badge-green">Billing 能力槽</span> 当前由 <strong><?=htmlspecialchars($billingProvider)?></strong> 接管收款与订阅同步（Webhook 交易台账 <?=count($billingLedger)?> 条）</div>
-      <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">管理收款引擎 →</a>
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap">
+      <div><span class="badge badge-green">Billing 能力槽</span> 当前由 <strong><?=htmlspecialchars($billingProvider)?></strong> 接管收款与订阅同步（交易台账 <?=count($billingLedger)?> 条）<?php if ($pfExcOpen > 0): ?> · <span class="badge badge-red"><?=$pfExcOpen?> 笔支付异常待核账</span><?php endif; ?></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="/plugin-admin/<?=urlencode($billingProvider)?>?tab=finance" class="btn btn-ghost btn-sm">财务看板</a>
+        <a href="/plugin-admin/<?=urlencode($billingProvider)?>?tab=exceptions" class="btn btn-ghost btn-sm">异常订单中心<?=$pfExcOpen > 0 ? " ({$pfExcOpen})" : ''?></a>
+        <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">管理收款引擎 →</a>
+      </div>
     </div>
     <?php endif; ?>
 
