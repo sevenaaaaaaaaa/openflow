@@ -22,6 +22,7 @@ class CapabilityProvider
         'video_content'   => ['label' => '视频转文章/幻灯片', 'area' => 'touch',       'recommended' => 'conflow-bridge'],
         'notify_approval' => ['label' => '通知预览与发布确认', 'area' => 'studio',    'recommended' => 'connector-linkto'],
         'knowledge_sync'  => ['label' => '知识库与输入法联动', 'area' => 'studio',    'recommended' => 'connector-liana'],
+        'local_knowledge' => ['label' => '本地知识库双向协同', 'area' => 'studio',    'recommended' => 'connector-litmus'],
         'web_clip'        => ['label' => '网页剪藏来源入库',   'area' => 'touch',     'recommended' => 'connector-zerozen'],
     ];
 

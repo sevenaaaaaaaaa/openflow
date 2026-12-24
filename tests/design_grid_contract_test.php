@@ -122,16 +122,20 @@ $bp = $ROOT . '/data/builder-pages.json';
 $builderHits = 0;
 if (is_file($bp)) {
     $data = json_decode((string) file_get_contents($bp), true) ?: [];
-    foreach ((array) $data as $page) {
-        foreach ((array) ($page['blocks'] ?? []) as $i => $b) {
-            if (((string) ($b['_type'] ?? '')) !== 'bento') continue;
-            $spans = bg_spans((string) ($b['content'] ?? ''));
-            if ($spans === []) continue;
-            $builderHits++;
-            bg_verify(((string) ($page['slug'] ?? '?')) . '#' . $i, $spans);
+    if ($data === []) {
+        echo "  （跳过 builder 数据：当前未配置 builder 页面）\n";
+    } else {
+        foreach ((array) $data as $page) {
+            foreach ((array) ($page['blocks'] ?? []) as $i => $b) {
+                if (((string) ($b['_type'] ?? '')) !== 'bento') continue;
+                $spans = bg_spans((string) ($b['content'] ?? ''));
+                if ($spans === []) continue;
+                $builderHits++;
+                bg_verify(((string) ($page['slug'] ?? '?')) . '#' . $i, $spans);
+            }
         }
+        bg_check('builder 数据存在 bento（扫描生效）', $builderHits > 0, "命中 {$builderHits} 处");
     }
-    bg_check('builder 数据存在 bento（扫描生效）', $builderHits > 0, "命中 {$builderHits} 处");
 } else {
     echo "  （跳过 builder 数据：文件不存在）\n";
 }

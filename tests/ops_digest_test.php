@@ -75,9 +75,13 @@ foreach (['一、执行基本情况', '二、流量情况', '三、转化情况'
 check('简报含后台详情链接', str_contains($html, '/ops-stats'));
 check('收件人回落到管理员邮箱', ops_digest_settings()['recipients'] === ['admin@example.com']);
 
-// 幂等：窗口内第一次发送成功并落标记；第二次跳过
-$cfg = ops_digest_settings();
+// 幂等：窗口内第一次发送成功并落标记；第二次跳过（将清晨档锚定为当前小时，避免受运行钟点/时区影响）
 $hour = (int)date('G');
+ops_digest_save([
+    'morning_hour' => $hour < 23 ? $hour : 22,
+    'evening_hour' => $hour < 23 ? ($hour + 1) : 23,
+]);
+$cfg = ops_digest_settings();
 $slot = ($hour >= $cfg['evening_hour']) ? 'e' : 'm';
 $r1 = ops_digest_maybe_send();
 check('窗口内发送成功', ($r1['status'] ?? '') === 'sent', json_encode($r1, JSON_UNESCAPED_UNICODE));

@@ -41,7 +41,7 @@
 | `TECH-STRATEGY.md` | **技术选型与服务边界**：什么活归什么语言（PHP/Python/TypeScript/Go）、API 契约模板、渐进迁移路线、决策清单 |
 | `API-INVENTORY.md` | **API 端点 + MCP 能力**的完整清单（按域分组 + 鉴权档位 + 对外集成推荐入口） |
 | `AGENT-DEPLOY.md` | **Agent 怎么部署**：拓扑、标准命令、验证清单、绝对规则、常见故障、回滚 |
-| `MCP-SETUP.md` | **把 OpenFlow 接到 AI Agent**：HTTP SSE / stdio 两种接入、<!--m:mcp_tools-->23<!--/m--> 个工具速览、鉴权与安全、排障 |
+| `MCP-SETUP.md` | **把 OpenFlow 接到 AI Agent**：HTTP SSE / stdio 两种接入、<!--m:mcp_tools-->29<!--/m--> 个工具速览、鉴权与安全、排障 |
 | `SERVICE-INTEGRATION.md` | **服务之间怎么对接**：矩阵服务地图、已打通通道、新增对接规范、数据归属 |
 | `INFRASTRUCTURE.md` | **服务器与 Cloudflare 配置**：站点/别名、systemd 服务、DNS、Workers、R2、常用运维命令 |
 | `DEPLOYMENT.md` | **部署总指南（自托管入口）**：本地/Docker/服务器原生/Vercel/Cloudflare 五种形态，配置要求、路径权限、升级回滚 |

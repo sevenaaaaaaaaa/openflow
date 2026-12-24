@@ -59,25 +59,26 @@ ok(str_contains($adm, 'wh_deliveries('), '后台看不到投递明细');
 
 /* ══════════ B. A/B 结论呈现 ══════════ */
 $ab = file_get_contents("$root/admin/abtests-stats.php");
+$abLib = file_get_contents("$root/lib/AbTestStats.php");
 ok(str_contains($ab, 'function ab_compute'), 'A/B 统计函数缺失');
-ok(str_contains($ab, 'normalCdf'), '缺少正态分布 CDF，算不出 p 值');
+ok(str_contains($ab, 'normalCdf') || str_contains($abLib, 'function ab_normal_cdf'), '缺少正态分布 CDF，算不出 p 值');
 ok(str_contains($ab, "'min_sample'"), '没有最小样本量估算');
 ok(str_contains($ab, '还不能下结论'), '未显著时没有中性结论——又会把噪声当结论展示');
 ok(str_contains($ab, '$sig      = $result[\'significant\'] === true;') || str_contains($ab, "\$sig = \$result['significant'] === true;"),
    '结论呈现没有跟着显著性走');
 ok(str_contains($ab, '还需约'), '未显著时没有告诉用户还差多少样本');
 
-// 把统计函数抽出来实算，确保数学没被改坏
+// 把统计函数抽出来实算，确保数学没被改坏（支持共享引擎 lib/AbTestStats.php）
+require_once "$root/lib/AbTestStats.php";
 preg_match('/function ab_compute.*?\n\}/s', $ab, $m1);
-preg_match('/function normalCdf.*?\n\}/s', $ab, $m2);
-ok(!empty($m1[0]) && !empty($m2[0]), '无法从页面提取统计函数（结构变了？）');
-if (!empty($m1[0]) && !empty($m2[0]) && !function_exists('ab_compute')) {
-    eval($m2[0]); eval($m1[0]);
+ok(!empty($m1[0]) && function_exists('ab_normal_cdf'), '无法从页面提取统计函数（结构变了？）');
+if (!empty($m1[0]) && function_exists('ab_normal_cdf')) {
+    if (!function_exists('ab_compute')) eval($m1[0]);
     $mk = function (int $ai, int $ac, int $bi, int $bc) {
         return ab_compute(['t' => ['A' => ['impression' => ['_' => $ai], 'conversion' => ['_' => $ac]],
                                    'B' => ['impression' => ['_' => $bi], 'conversion' => ['_' => $bc]]]], 't');
     };
-    ok(abs(normalCdf(1.96) - 0.975) < 0.002, 'normalCdf(1.96) 偏差过大，p 值不可信');
+    ok(abs(ab_normal_cdf(1.96) - 0.975) < 0.002, 'ab_normal_cdf(1.96) 偏差过大，p 值不可信');
     $big = $mk(5000, 250, 5000, 400);
     ok($big['significant'] === true, '大样本明显差异竟判为不显著');
     ok($big['ci'][0] > 0, '大样本正向差异的置信区间不应跨 0');

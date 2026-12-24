@@ -37,7 +37,7 @@
 
 **证据**
 - CI 14 道门禁：typecheck / TS 单测 / PHPStan（基线内 0）/ ruff / strict_types 棘轮 /
-  <!--m:php_tests-->189<!--/m--> 个 PHP 测试 / 故事线审计 / 设计护栏 / 内容契约 / 栅格契约 / design_contract / 设备审计
+  <!--m:php_tests-->194<!--/m--> 个 PHP 测试 / 故事线审计 / 设计护栏 / 内容契约 / 栅格契约 / design_contract / 设备审计
 - `scripts/deploy.py`：逐文件 md5 断言、备份与回滚、`--from-git`、部署后 data 归属体检
 - 契约测试能拦住"改了这里坏了那里"（内容契约 153 项、栅格契约 29 项、设计护栏 0 风险）
 
@@ -76,7 +76,7 @@
 ## 4. 更 AI agent / 5. 更 AI native
 
 **证据**
-- **<!--m:mcp_tools-->23<!--/m--> 个 MCP 工具**：`articles_list` / `articles_create` / `articles_publish` / `members_list` /
+- **<!--m:mcp_tools-->29<!--/m--> 个 MCP 工具**：`articles_list` / `articles_create` / `articles_publish` / `members_list` /
   `leads_count` / `orders_revenue` / `search` …（`mcp-server.php`）
 - Agent 运行层：`AgentRuntime` / `SiteAgent` / `AgentPost` / `AgentPost` 定时产出
 - `AiCenter`：多模型接入（DeepSeek 已验证可用），会话与预算控制（`AiBudget`）
@@ -164,7 +164,7 @@
 **证据**
 - 生态伙伴：生态市场（上架 / 投稿）、适配流水线、官方适配标识
 - 开发者：<!--m:api_endpoints-->126<!--/m--> API + 机器可读文档 + 插件 SDK + <!--m:plugins-->18<!--/m--> 个示例插件
-- AI 爱好者：<!--m:mcp_tools-->23<!--/m--> MCP 工具 + 看板娘 + 提示词/工作流模板（`WorkflowLibrary`）
+- AI 爱好者：<!--m:mcp_tools-->29<!--/m--> MCP 工具 + 看板娘 + 提示词/工作流模板（`WorkflowLibrary`）
 - OPC：既有主线（一人公司 / 个体户）——TIPS 四力 + 受控 Loop + 七件可组合产品
 
 **缺口**

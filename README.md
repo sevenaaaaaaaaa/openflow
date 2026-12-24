@@ -67,7 +67,7 @@
 
 1. **你的网站认得出每一个访客**：内置实时 CDP 画像与匿名 → 实名自动归并，看清谁来过几次、看过什么、哪篇内容真正带来成交。
 2. **AI 替你干脏活，方向盘永远在你手里**：AI 岗位按你设的周期盯热点、出选题、写草稿，但**发布、群发、调价、收款全部过人工审批闸门**（`AutonomyGuard` + `ActionApprovalView`）；即使不配任何模型 Key，整套系统也能优雅降级运行。
-3. **整个网站都能被 Agent 直接调用**：不止后台有 AI，内置 **<!--m:mcp_tools-->23<!--/m--> 个 MCP 工具**与 **<!--m:api_endpoints-->126<!--/m--> 个 API 端点**（OpenAPI 3.1），Claude / Cursor / 自研 Agent 可直接读写内容、查线索、看营收。
+3. **整个网站都能被 Agent 直接调用**：不止后台有 AI，内置 **<!--m:mcp_tools-->29<!--/m--> 个 MCP 工具**与 **<!--m:api_endpoints-->126<!--/m--> 个 API 端点**（OpenAPI 3.1），Claude / Cursor / 自研 Agent 可直接读写内容、查线索、看营收。
 
 ---
 
@@ -323,11 +323,11 @@ flowchart TB
 
 | 工程维度 | 真实实现与可核验证据 | 代码 / 规范落点 |
 |---|---|---|
-| **代码体量与模块化** | <!--m:admin_pages-->197<!--/m--> 后台页 · <!--m:api_endpoints-->126<!--/m--> API 端点 · <!--m:lib_files-->274<!--/m--> 核心类 · <!--m:mcp_tools-->23<!--/m--> MCP 工具 · <!--m:plugins-->18<!--/m--> 仓库插件 | `php scripts/metrics.php` |
+| **代码体量与模块化** | <!--m:admin_pages-->197<!--/m--> 后台页 · <!--m:api_endpoints-->126<!--/m--> API 端点 · <!--m:lib_files-->282<!--/m--> 核心类 · <!--m:mcp_tools-->29<!--/m--> MCP 工具 · <!--m:plugins-->18<!--/m--> 仓库插件 | `php scripts/metrics.php` |
 | **三层显式版本契约** | Manifest v3（向下兼容 v2 并提供 12 个月过渡期与自动迁移）、`/api/v1/*` 标准 `ApiEnvelope`（OpenAPI 3.1.0）、CloudEvents 1.0 只增字段契约 | [ApiEnvelope.php](lib/ApiEnvelope.php) · `/api/v1/platform/contracts` |
 | **安全默认 Fail-Closed** | 第三方插件强制容器隔离；新建 `api/*.php` 未在 `ApiPolicy` 显式定级直接阻断 CI；后台写操作全量 CSRF；ForwardAuth 支持 `OF_GATEWAY_SECRET_PREV` 零停机密钥轮换 | [ApiPolicy.php](lib/ApiPolicy.php) · [FamilyBridge.php](lib/FamilyBridge.php) |
 | **数据安全与双模扩容** | `json_write` 采用 `tmp + LOCK_EX + rename` 原子写防写穿；插件通过 `Database::pluginConn()` 严格隔离存储；配置 `OF_REDIS_URL` / `OF_DB_DRIVER=pgsql` 平滑扩容 | [Database.php](lib/Database.php) · [EventBus.php](lib/EventBus.php) · [MigrationRunner.php](lib/MigrationRunner.php) |
-| **自动化质量棘轮** | <!--m:php_tests-->189<!--/m--> 套隔离临时 `OF_DATA_DIR` 契约测试 · PHPStan Level 5 · `strict_types=1` 覆盖率棘轮 · `ruff` · 故事线/设计护栏 · `gitleaks` 零泄露扫描 | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
+| **自动化质量棘轮** | <!--m:php_tests-->194<!--/m--> 套隔离临时 `OF_DATA_DIR` 契约测试 · PHPStan Level 5 · `strict_types=1` 覆盖率棘轮 · `ruff` · 故事线/设计护栏 · `gitleaks` 零泄露扫描 | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
 | **跨语言 SDK 零依赖** | 官方提供纯标准库 Python / TypeScript / PHP 插件 SDK 与脚手架，CI 每次自动执行三语言 ForwardAuth 与 HMAC 互验 | [sdk/README.md](sdk/README.md) · [PLUGIN-PLATFORM-RFC.md](docs/PLUGIN-PLATFORM-RFC.md) |
 
 ### 30 秒开发一个跨语言插件
@@ -420,7 +420,7 @@ OpenFlow 守住「极简、稳定、开放」的 L0 内核纪律——未来凡�
 
 | 阶段 | 状态 | 核心里程碑 |
 |---|---|---|
-| **v2.5 · 行动脊柱与 TIPS 闭环** | ✅ 已落地 | 今日主线、AI 岗位交班、统一「人」对象 CDP、对话式 BI、48 区块构建器、课程/直播/活动打通、<!--m:mcp_tools-->23<!--/m--> 个 MCP 工具 |
+| **v2.5 · 行动脊柱与 TIPS 闭环** | ✅ 已落地 | 今日主线、AI 岗位交班、统一「人」对象 CDP、对话式 BI、48 区块构建器、课程/直播/活动打通、<!--m:mcp_tools-->29<!--/m--> 个 MCP 工具 |
 | **Platform v3.0–3.1 · 开放插件平台底座** | ✅ 已落地 | 三类运行时（`service`/`client`/`php-inproc`）、11 件官方家族插件协议贯通、统一 AI Gateway、Redis Streams / PostgreSQL 双模适配、插件独立存储、ForwardAuth 双活轮换、`/api/v1/*` 契约信封、Python/TS/PHP SDK 与 CI 契约棘轮 |
 | **Phase Next · 极致上手与插件瘦身** | 🚧 推进中 | 首登 3 步零摩擦向导与行业场景模板库；将企微/飞书审批与 Bot（`connector-feishu-wecom`）、数仓导出（`warehouse-sync`）、广告归因回传（`ads-bridge`）模块化为官方 L1 插件；公开 MCP 接入示例与互动文档 |
 | **Phase Horizon · 开发者生态与智能协同** | 🔭 规划中 | 官方多 Agent 技能包（`loop-agent-pack`）与 B2B 客户门户插件（`tob-portal`）；社区插件市场孵化与创作者分润机制；PostgreSQL `pgvector` 原生知识检索；Studio 桌面套件与全线 Flow 引擎的本地-云端无缝联动 |

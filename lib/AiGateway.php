@@ -360,7 +360,7 @@ class AiGateway
         if ($usedCustomTransport) {
             $r = (array)$transport($system, $user, $opts);
         } else {
-            $r = AiCenter::chat($system, $user, $opts);
+            $r = AiCenter::chat($system, $user, $opts + ['feature' => $feature]);
         }
 
         if (empty($r['ok'])) {
