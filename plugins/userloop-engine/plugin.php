@@ -469,14 +469,15 @@ PluginSystem::register_mcp_tool(
     }
 );
 
-// ── 后台全原生工作台（已深度融合至 /automation 个性化营销自动化，此处复用同一渲染器兼容旧链接）──
+// ── 插件配置与诊断页（日常画像与旅程已原生融合至 /automation，此处默认进入桥接配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/UserLoopWorkspace.php';
     userloop_render_workspace([
         'base_url'    => '/plugin-admin/' . $PID,
         'tab_param'   => 'tab',
+        'tab'         => isset($_GET['tab']) ? (string)$_GET['tab'] : 'config',
         'embedded'    => false,
         'render_tabs' => true,
-        'render_kpis' => true,
+        'render_kpis' => false,
     ]);
 });

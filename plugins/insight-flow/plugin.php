@@ -30,16 +30,76 @@ function insight_flow_verifications_file(): string {
     return DATA_DIR . '/plugins/insight-flow/verifications.json';
 }
 
-/** 将一条外部洞察提升为「今日主线 + 14 天效果验证跟踪项」 */
-function insight_flow_promote_action(string $insightId, string $title, string $recommendedAction = '', string $severity = 'medium'): array {
+/** 将一条外部洞察提升为「今日主线 + 14 天效果验证跟踪项」，并可选自动生成 MFlow 选题与 AI 行动提案 */
+function insight_flow_promote_action(string $insightId, string $title, string $recommendedAction = '', string $severity = 'medium', array $opts = []): array {
+    $stored = function_exists('insight_store_get') ? insight_store_get($insightId) : null;
+    if ($title === '' && is_array($stored)) {
+        $title = (string)($stored['title'] ?? $insightId);
+    }
+    if ($recommendedAction === '' && is_array($stored)) {
+        $recommendedAction = (string)($stored['recommended_action'] ?? ($stored['summary'] ?? ''));
+    }
+    if ($severity === '' && is_array($stored)) {
+        $severity = (string)($stored['severity'] ?? 'medium');
+    }
+
     $id = 'act_' . bin2hex(random_bytes(6));
     $dueAt = date('c', time() + 14 * 86400);
+    $mflowTaskId = '';
+    if (!isset($opts['create_mflow_task']) || !empty($opts['create_mflow_task'])) {
+        $mfLib = __DIR__ . '/../../lib/MFlowFactory.php';
+        if (is_file($mfLib)) {
+            require_once $mfLib;
+            if (function_exists('mflow_task_upsert')) {
+                $mt = mflow_task_upsert([
+                    'title'     => '[情报选题] ' . ($title ?: $insightId),
+                    'stage'     => 'queued',
+                    'priority'  => in_array(strtolower($severity), ['high', 'critical'], true) ? 'high' : 'normal',
+                    'source'    => 'inflow',
+                    'source_id' => $insightId,
+                    'excerpt'   => mb_substr($recommendedAction !== '' ? $recommendedAction : (string)($stored['summary'] ?? ''), 0, 500),
+                ]);
+                if (!empty($mt['ok'])) {
+                    $mflowTaskId = (string)($mt['task']['id'] ?? ($mt['id'] ?? ''));
+                }
+            }
+        }
+    }
+
+    $decisionId = '';
+    if (!empty($opts['create_action'])) {
+        $ulLib = __DIR__ . '/../../lib/UserLoopNative.php';
+        if (is_file($ulLib)) {
+            require_once $ulLib;
+            if (function_exists('ul_decision_submit')) {
+                $dec = ul_decision_submit([
+                    'canonical_id' => (string)($opts['canonical_id'] ?? ('insight:' . $insightId)),
+                    'stage'        => 'insight',
+                    'action_type'  => 'inflow_insight_action',
+                    'channel'      => (string)($opts['channel'] ?? 'linkto'),
+                    'risk'         => 'medium',
+                    'subject'      => $title ?: $insightId,
+                    'payload'      => [
+                        'insight_id'         => $insightId,
+                        'recommended_action' => $recommendedAction,
+                        'mflow_task_id'      => $mflowTaskId,
+                    ],
+                ], ['ignore_quiet_hours' => true, 'skip_frequency_cap' => true]);
+                if (!empty($dec['ok'])) {
+                    $decisionId = (string)($dec['decision_id'] ?? ($dec['id'] ?? ''));
+                }
+            }
+        }
+    }
+
     $rec = [
         'action_id'          => $id,
         'insight_id'         => $insightId,
         'title'              => $title,
         'recommended_action' => $recommendedAction,
         'severity'           => $severity,
+        'mflow_task_id'      => $mflowTaskId,
+        'decision_id'        => $decisionId,
         'status'             => 'pending_verify',   // pending_verify | effective | ineffective | dismissed
         'created_at'         => date('c'),
         'verify_due_at'      => $dueAt,
@@ -49,7 +109,7 @@ function insight_flow_promote_action(string $insightId, string $title, string $r
         array_unshift($list, $rec);
         return array_slice($list, 0, 200);
     });
-    EventBus::publish('insight.high_priority', $rec, 'plugin:insight-flow', 'if_promote:' . $insightId);
+    EventBus::publish('insight.high_priority', $rec, 'plugin:insight-flow', 'if_promote:' . $insightId . ':' . $id);
     return $rec;
 }
 
@@ -236,7 +296,16 @@ PluginSystem::register_api_route('insight-flow', 'POST', 'promote-today', functi
     $d = (array)($req['body'] ?? []);
     $iid = trim((string)($d['insight_id'] ?? ''));
     if ($iid === '') return PluginApiResponse::error('缺少 insight_id', 422);
-    $rec = insight_flow_promote_action($iid, trim((string)($d['title'] ?? $iid)), trim((string)($d['recommended_action'] ?? '')), (string)($d['severity'] ?? 'high'));
+    $rec = insight_flow_promote_action(
+        $iid,
+        trim((string)($d['title'] ?? '')),
+        trim((string)($d['recommended_action'] ?? '')),
+        (string)($d['severity'] ?? 'high'),
+        [
+            'create_mflow_task' => !isset($d['create_mflow_task']) || !empty($d['create_mflow_task']),
+            'create_action'     => !empty($d['create_action']),
+        ]
+    );
     return PluginApiResponse::json($rec);
 }, ['auth' => 'admin']);
 
@@ -255,11 +324,44 @@ PluginSystem::register_mcp_tool(
     }
 );
 
+PluginSystem::register_mcp_tool(
+    'insight-flow',
+    'inflow_promote_insight',
+    '将一条洞澜 inFlow 外部情报一键转为 14 天验证项、MFlow 内容选题任务并广播至 LinkTo 审批通知',
+    ['type' => 'object', 'required' => ['insight_id'], 'properties' => [
+        'insight_id'         => ['type' => 'string'],
+        'title'              => ['type' => 'string'],
+        'recommended_action' => ['type' => 'string'],
+        'severity'           => ['type' => 'string'],
+        'create_mflow_task'  => ['type' => 'boolean'],
+        'create_action'      => ['type' => 'boolean'],
+    ]],
+    function (array $args): array {
+        $iid = trim((string)($args['insight_id'] ?? ''));
+        if ($iid === '') return ['ok' => false, 'error' => '缺少 insight_id'];
+        return [
+            'ok'     => true,
+            'action' => insight_flow_promote_action(
+                $iid,
+                trim((string)($args['title'] ?? '')),
+                trim((string)($args['recommended_action'] ?? '')),
+                (string)($args['severity'] ?? 'high'),
+                [
+                    'create_mflow_task' => !isset($args['create_mflow_task']) || !empty($args['create_mflow_task']),
+                    'create_action'     => !empty($args['create_action']),
+                ]
+            ),
+        ];
+    }
+);
+
+// ── 插件配置与诊断页（日常洞察与验证已原生融合至 /insights，此处默认进入通道配置页）──
 PluginSystem::register_admin_page('insight-flow', function (): void {
     require_once __DIR__ . '/../../lib/InFlowWorkspace.php';
     inflow_render_workspace([
         'base_url'    => '/plugin-admin/insight-flow',
         'sub_param'   => 'sub',
+        'sub'         => isset($_GET['sub']) ? (string)$_GET['sub'] : 'config',
         'embedded'    => false,
         'render_tabs' => true,
     ]);

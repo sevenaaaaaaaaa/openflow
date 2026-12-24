@@ -25,5 +25,5 @@
   "events": {
     "publishes": ["content.draft.created"]
   },
-  "permissions": ["hooks", "config", "log", "data.write", "http", "menu", "page", "api", "events.pub"]
+  "permissions": ["hooks", "config", "log", "data.write", "http", "menu", "page", "api", "events.pub", "mcp"]
 }

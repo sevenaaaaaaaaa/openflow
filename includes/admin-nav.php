@@ -36,9 +36,25 @@ const ADMIN_NAV_ALIAS = [
     'mail-settings' => 'email', 'email-deliverability' => 'email', 'connections' => 'settings', 'payment-settings' => 'shop-settings', 'seo' => 'seo-center', 'seo-tools' => 'seo-center', 'seo-batch' => 'seo-center',
     'seo-console' => 'seo-center', 'redirects' => 'seo-center', 'structured-data' => 'seo-center', 'structured' => 'seo-center', 'bot-insights' => 'seo-center', 'landing' => 'landing-pages',
     'image-seo' => 'seo-center', 'index' => 'deck', 'plugin-page' => 'plugins',
-    // 已原生融合的五大工作台：旧 /plugin-admin/* 直达也高亮对应原生入口
-    'plugin-mflow-geo' => 'content-hub', 'plugin-websflow-builder' => 'landing-pages', 'plugin-learnflow-academy' => 'courses', 'plugin-insight-flow' => 'insights', 'plugin-userloop-engine' => 'automation',
+    // 已原生融合的六大工作台：旧 /plugin-admin/* 直达也高亮对应原生入口
+    'plugin-mflow-geo' => 'content-hub', 'plugin-websflow-builder' => 'landing-pages', 'plugin-learnflow-academy' => 'courses', 'plugin-insight-flow' => 'insights', 'plugin-userloop-engine' => 'automation', 'plugin-payflow-commerce' => 'commerce',
 ];
+
+/**
+ * 六大已融合家族引擎 → 对应原生 TIPS 日常工作台唯一真源（P2：插件页只负责配置/密钥/诊断）
+ *
+ * @return array<string,array{url:string,label:string,area:string}>
+ */
+function admin_nav_merged_workbenches(): array {
+    return [
+        'mflow-geo'         => ['url' => '/content-hub?tab=mflow',        'label' => '内容中心 · 风媒 MFlow',        'area' => '触达 Touch'],
+        'websflow-builder'  => ['url' => '/landing-pages',                'label' => '落地页工场 · 魔块 WebsFlow',   'area' => '触达 Touch'],
+        'learnflow-academy' => ['url' => '/manage-courses?tab=enrollments','label' => '学院与训练营 · 林下学院',       'area' => '触达 Touch'],
+        'insight-flow'      => ['url' => '/insights?tab=feed',            'label' => '洞察中心 · 洞澜 inFlow',       'area' => '洞察 Insight'],
+        'userloop-engine'   => ['url' => '/automation?tab=journey',       'label' => '营销自动化 · 触级 UserLoop',    'area' => '个性化 Personalize'],
+        'payflow-commerce'  => ['url' => '/commerce?tab=finance',         'label' => '统一交易中心 · 芭乐 Pay',       'area' => '销售 Sales'],
+    ];
+}
 
 function admin_nav_icons(): array {
     return [
@@ -311,7 +327,10 @@ function admin_nav_build(bool $includeSystem): array {
                 ]],
             ]],
             ['label' => '交易', 'items' => [
-                ['label' => '订单与退款', 'hint' => '订单 · 退款售后', 'subs' => [
+                ['label' => '统一交易中心 · PayFlow', 'hint' => '财务看板 · 四通道订单 · 异常核账 · 数字商品', 'subs' => [
+                    ['id' => 'commerce', 'label' => '统一交易中心', 'perm' => 'commerce'],
+                    ['id' => 'commerce-finance', 'href' => '/commerce?tab=finance', 'label' => '财务看板', 'perm' => 'commerce'],
+                    ['id' => 'commerce-exceptions', 'href' => '/commerce?tab=exceptions', 'label' => '异常订单中心', 'perm' => 'commerce'],
                     ['id' => 'orders', 'label' => '订单与退款', 'perm' => 'shop-settings'],
                     ['id' => 'refunds', 'label' => '退款售后', 'perm' => 'commerce'],
                 ]],
@@ -321,7 +340,7 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'coupons', 'label' => '优惠券', 'perm' => 'commerce'],
                     ['id' => 'shop-settings', 'label' => '商城设置', 'perm' => 'shop-settings'],
                 ]],
-                ['label' => '会员与订阅', 'hint' => '等级 · 付费订阅', 'subs' => [
+                ['label' => '会员与订阅', 'hint' => '等级 · 统一付费订阅', 'subs' => [
                     ['id' => 'membership', 'label' => '会员体系', 'perm' => 'membership'],
                     ['id' => 'subscription', 'label' => '付费订阅', 'perm' => 'subscription'],
                 ]],
@@ -339,10 +358,7 @@ function admin_nav_build(bool $includeSystem): array {
                     ['id' => 'pets', 'label' => '桌宠审核', 'perm' => 'marketplace'],
                     ['id' => 'dev-docs', 'label' => '开发者文档', 'perm' => 'marketplace'],
                 ]],
-                ['label' => '商业中心', 'hint' => '商业化 · 平台运营', 'subs' => [
-                    ['id' => 'commerce', 'label' => '商业中心', 'perm' => 'commerce'],
-                    ['id' => 'platform-ops', 'label' => '平台运营', 'perm' => 'commerce'],
-                ]],
+                ['id' => 'platform-ops', 'label' => '平台运营', 'perm' => 'commerce'],
              ]],
         ]],
         ['id' => 'system', 'label' => '系统', 'short' => '系统', 'icon' => $I['gear'], 'desc' => '设置 · 用户 · 运维', 'groups' => [

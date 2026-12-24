@@ -36,10 +36,17 @@ function conflow_bridge_api(string $method, string $path, ?array $body = null): 
     ]);
 }
 
-/** 将 ConFlow 产物（文章 + 幻灯片）原生导入 OpenFlow 幻灯片库（/deck/{id}）与文章草稿箱 */
+function conflow_imports_file(): string {
+    return DATA_DIR . '/plugins/conflow-bridge/imports.json';
+}
+
+/** 将 ConFlow 产物（文章 + 幻灯片）原生导入 OpenFlow 幻灯片库（/deck/{id}）、文章草稿箱与 MFlow 内容生产看板 */
 function conflow_import_output(array $in): array {
     $title = trim((string)($in['title'] ?? ''));
     if ($title === '') return ['ok' => false, 'error' => '缺少 title'];
+    $videoId = trim((string)($in['video_id'] ?? ''));
+    $sourceUrl = trim((string)($in['source_url'] ?? ($in['url'] ?? '')));
+    $sourceKey = $videoId !== '' ? $videoId : substr(hash('sha256', $title), 0, 12);
     $slides = is_array($in['slides'] ?? null) ? $in['slides'] : [];
     $deckId = '';
 
@@ -93,11 +100,59 @@ function conflow_import_output(array $in): array {
         ], 'plugin:conflow-bridge', 'cf_draft:' . $articleId);
     }
 
+    // P4：自动入 MFlow 内容生产看板（review 阶段，幂等去重），让视频成章无缝进入内容中心与多渠道分发
+    $mflowTaskId = '';
+    if (!isset($in['enqueue_mflow']) || !empty($in['enqueue_mflow'])) {
+        $mfLib = __DIR__ . '/../../lib/MFlowFactory.php';
+        if (is_file($mfLib)) {
+            require_once $mfLib;
+            if (function_exists('mflow_task_upsert')) {
+                $mt = mflow_task_upsert([
+                    'title'      => $title,
+                    'stage'      => $articleId !== '' ? 'qa_review' : 'writing',
+                    'priority'   => 'normal',
+                    'source'     => 'conflow',
+                    'source_id'  => $sourceKey,
+                    'article_id' => $articleId,
+                    'url'        => $sourceUrl,
+                    'excerpt'    => mb_substr(strip_tags((string)($in['content'] ?? ($in['subtitle'] ?? ''))), 0, 400),
+                ]);
+                if (!empty($mt['ok'])) {
+                    $mflowTaskId = (string)($mt['task']['id'] ?? ($mt['id'] ?? ''));
+                }
+            }
+        }
+    }
+
+    $importRecord = [
+        'id'            => 'cfimp_' . $sourceKey,
+        'video_id'      => $videoId,
+        'title'         => $title,
+        'source_url'    => $sourceUrl,
+        'deck_id'       => $deckId,
+        'deck_url'      => $deckId !== '' ? ('/deck/' . $deckId) : '',
+        'article_id'    => $articleId,
+        'mflow_task_id' => $mflowTaskId,
+        'slide_count'   => count($slides),
+        'imported_at'   => date('c'),
+    ];
+    json_update(conflow_imports_file(), function (array $list) use ($importRecord): array {
+        foreach ($list as $i => $row) {
+            if (is_array($row) && (string)($row['id'] ?? '') === $importRecord['id']) {
+                $list[$i] = array_merge($row, $importRecord);
+                return $list;
+            }
+        }
+        array_unshift($list, $importRecord);
+        return array_slice($list, 0, 200);
+    });
+
     return [
-        'ok'         => true,
-        'deck_id'    => $deckId,
-        'deck_url'   => $deckId !== '' ? ('/deck/' . $deckId) : '',
-        'article_id' => $articleId,
+        'ok'            => true,
+        'deck_id'       => $deckId,
+        'deck_url'      => $deckId !== '' ? ('/deck/' . $deckId) : '',
+        'article_id'    => $articleId,
+        'mflow_task_id' => $mflowTaskId,
     ];
 }
 
@@ -146,6 +201,7 @@ PluginSystem::register_admin_page('conflow-bridge', function (): void {
 
     $cfg = conflow_bridge_cfg();
     $jobs = !empty($cfg['server']) ? (array)(conflow_bridge_api('GET', '/api/jobs')['data'] ?? []) : [];
+    $imports = array_slice(json_read(conflow_imports_file()), 0, 20);
     ?>
     <h1>成章 ConFlow · 视频转文章与幻灯片</h1>
     <p class="sub">贴一条视频链接，自动拆解为结构化文章草稿（联动 LinkTo 审批）与可放映幻灯片（直通 <code>/deck/{id}</code>）。</p>
@@ -208,6 +264,27 @@ PluginSystem::register_admin_page('conflow-bridge', function (): void {
       </table>
       <?php endif; ?>
     </div>
+
+    <div class="card">
+      <h2>4. 已导入 OpenFlow 的视频产物（<?=count($imports)?>）</h2>
+      <?php if (!$imports): ?>
+      <p class="text-sm text-muted">当视频加工完成后，通过 <code>POST /api/plugin/conflow-bridge/import-result</code> 或 MCP <code>conflow_import_output</code> 导入，产物将自动进入幻灯片库、文章草稿箱、MFlow 审阅看板与 LinkTo 审批流。</p>
+      <?php else: ?>
+      <table>
+        <thead><tr><th>标题</th><th>幻灯片</th><th>草稿 / MFlow 任务</th><th>导入时间</th></tr></thead>
+        <tbody>
+          <?php foreach ($imports as $im): ?>
+          <tr>
+            <td><strong><?=htmlspecialchars((string)($im['title'] ?? ''))?></strong></td>
+            <td><?php if (!empty($im['deck_url'])): ?><a href="<?=htmlspecialchars((string)$im['deck_url'])?>" target="_blank" rel="noopener">放映 ↗ (<?=(int)($im['slide_count'] ?? 0)?> 页)</a><?php else: ?>—<?php endif; ?></td>
+            <td class="mono text-sm"><?=htmlspecialchars((string)($im['article_id'] ?: '—'))?> / <?=htmlspecialchars((string)($im['mflow_task_id'] ?: '—'))?></td>
+            <td class="text-sm text-muted"><?=htmlspecialchars((string)($im['imported_at'] ?? ''))?></td>
+          </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+      <?php endif; ?>
+    </div>
     <?php
 });
 
@@ -251,3 +328,33 @@ PluginSystem::register_api_route('conflow-bridge', 'POST', 'import-result', func
 PluginSystem::register_api_route('conflow-bridge', 'GET', 'jobs', function () {
     return PluginApiResponse::json(conflow_bridge_api('GET', '/api/jobs')['data'] ?? []);
 }, ['auth' => 'admin']);
+
+PluginSystem::register_api_route('conflow-bridge', 'GET', 'imports', function () {
+    return PluginApiResponse::json(['items' => array_slice(json_read(conflow_imports_file()), 0, 50)]);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_mcp_tool(
+    'conflow-bridge',
+    'conflow_list_imports',
+    '列出已从成章 ConFlow 导入到 OpenFlow 幻灯片库、文章草稿与 MFlow 看板的视频加工产物',
+    ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]],
+    function (array $args): array {
+        $lim = max(1, min(100, (int)($args['limit'] ?? 20)));
+        return ['items' => array_slice(json_read(conflow_imports_file()), 0, $lim)];
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    'conflow-bridge',
+    'conflow_import_output',
+    '将成章 ConFlow 视频加工产物导入 OpenFlow（幻灯片 + 文章草稿 + MFlow 审阅任务 + LinkTo 审批通知）',
+    ['type' => 'object', 'required' => ['title'], 'properties' => [
+        'video_id'   => ['type' => 'string'],
+        'title'      => ['type' => 'string'],
+        'subtitle'   => ['type' => 'string'],
+        'source_url' => ['type' => 'string'],
+        'content'    => ['type' => 'string'],
+        'slides'     => ['type' => 'array'],
+    ]],
+    fn(array $args): array => conflow_import_output($args)
+);

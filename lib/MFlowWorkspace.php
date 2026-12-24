@@ -132,7 +132,7 @@ function mflow_render_workspace(array $opts = []): void {
         }
     }
 
-    $tab = (string)($_GET[$tabParam] ?? 'board');
+    $tab = (string)($opts['tab'] ?? $_GET[$tabParam] ?? 'board');
     if (!in_array($tab, ['board', 'distributions', 'calendar', 'snapshot', 'agent-api'], true)) {
         $tab = 'board';
     }

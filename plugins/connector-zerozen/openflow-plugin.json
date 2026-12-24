@@ -16,5 +16,5 @@
     "sort": 45
   },
   "provides": ["web_clip"],
-  "permissions": ["config", "log", "api", "menu", "page", "data.write", "events.pub"]
+  "permissions": ["config", "log", "api", "menu", "page", "data.write", "events.pub", "mcp"]
 }

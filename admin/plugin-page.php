@@ -13,12 +13,24 @@ PluginSystem::load_plugins();
 $plugins = PluginSystem::get_plugins();
 $meta = $plugins[$pluginId] ?? null;
 $sidebarKey = ($meta && !empty($meta['enabled'])) ? ('plugin-' . $pluginId) : 'plugins';
+require_once dirname(__DIR__) . '/includes/admin-nav.php';
+$mergedTarget = admin_nav_merged_workbenches()[$pluginId] ?? null;
 
-admin_header(($meta['name'] ?? $pluginId ?: '插件') . ' · 能力模块');
+admin_header(($meta['name'] ?? $pluginId ?: '插件') . ' · 模块配置与诊断');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar($sidebarKey); ?>
   <div class="main of-plugin-main">
+    <?php if ($meta && !empty($meta['enabled']) && is_array($mergedTarget)): ?>
+    <div class="of-flow-banner" style="margin-bottom:16px">
+      <span class="of-flow-banner-tag">模块配置与诊断</span>
+      <span class="of-flow-banner-title">日常经营已原生融入 <strong><?=htmlspecialchars($mergedTarget['label'])?></strong>（<?=htmlspecialchars($mergedTarget['area'])?>），本页专注密钥、权限与诊断。</span>
+      <div class="of-flow-banner-links">
+        <a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($mergedTarget['url'])?>">打开原生工作台 →</a>
+        <a class="btn btn-ghost btn-sm" href="/manage-plugins">插件中心</a>
+      </div>
+    </div>
+    <?php endif; ?>
     <?php if (!$meta): ?>
     <div class="card"><h2>模块不存在</h2><p class="hint">该插件未安装。 <a href="/manage-plugins">返回能力与插件中心 →</a></p></div>
     <?php elseif (empty($meta['enabled'])): ?>

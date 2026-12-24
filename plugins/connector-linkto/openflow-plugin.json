@@ -16,5 +16,5 @@
     "sort": 21
   },
   "provides": ["notify_approval"],
-  "permissions": ["hooks", "config", "log", "api", "menu", "page", "events.pub", "events.sub", "notify"]
+  "permissions": ["hooks", "config", "log", "api", "menu", "page", "events.pub", "events.sub", "notify", "mcp"]
 }

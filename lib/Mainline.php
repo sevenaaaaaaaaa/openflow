@@ -323,6 +323,66 @@ function mainline_src_agent_posts(): array {
     return $items;
 }
 
+/** P3 统一对象信号：把 PayFlow 异常核账 / UserLoop 待审批 / inFlow 高优洞察 / LearnFlow 风险学员汇入今日主线 */
+function mainline_src_unified_objects(): array {
+    $items = [];
+    // 1. Order 异常核账（立即泳道）
+    if (is_file(__DIR__ . '/PayFlowExceptions.php')) {
+        try {
+            require_once __DIR__ . '/PayFlowExceptions.php';
+            $es = pf_exceptions_summary();
+            $open = (int)($es['open'] ?? 0) + (int)($es['investigating'] ?? 0);
+            if ($open > 0) {
+                $severe = (int)($es['critical_open'] ?? 0) + (int)($es['high_open'] ?? 0);
+                $items[] = mainline_item('uo:order_exceptions', $severe > 0 ? 'now' : 'today', '交易',
+                    "待核账支付异常 {$open} 笔" . ($severe > 0 ? "（高危 {$severe} 笔）" : ''), [
+                        'icon' => '🧾', 'severity' => $severe > 0 ? 'critical' : 'warn', 'est_min' => 5,
+                        'why' => '统一 Order 对象巡检发现退款异常、超时或发货缺口，需人工核账补偿',
+                        'action_label' => '去异常订单中心', 'action_url' => '/commerce?tab=exceptions',
+                        'meta' => ['object_type' => 'Order', 'open' => $open, 'severe' => $severe],
+                    ]);
+            }
+        } catch (\Throwable $e) {}
+    }
+    // 2. Action 待审批 AI 提案
+    if (is_file(__DIR__ . '/UserLoopNative.php')) {
+        try {
+            require_once __DIR__ . '/UserLoopNative.php';
+            if (function_exists('ul_decision_list')) {
+                $pending = ul_decision_list('pending_approval', 20);
+                if ($pending) {
+                    $items[] = mainline_item('uo:pending_actions', 'today', 'AI 岗位',
+                        '待审批 AI 行动提案 ' . count($pending) . ' 条', [
+                            'icon' => '✅', 'severity' => 'warn', 'est_min' => 4,
+                            'why' => '统一 Action 队列有待人工点头的触达/内容提案，批准后才会执行',
+                            'action_label' => '去审批队列', 'action_url' => '/automation?tab=approvals',
+                            'meta' => ['object_type' => 'Action', 'count' => count($pending)],
+                        ]);
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+    // 3. Insight 高优情报
+    if (is_file(__DIR__ . '/InsightStore.php')) {
+        try {
+            require_once __DIR__ . '/InsightStore.php';
+            if (function_exists('insight_store_list')) {
+                $high = insight_store_list(['severity' => 'high'], 10);
+                if ($high) {
+                    $items[] = mainline_item('uo:high_insights', 'today', '洞察',
+                        '高优外部洞察 ' . count($high) . ' 条待转化选题', [
+                            'icon' => '💡', 'severity' => 'info', 'est_min' => 5,
+                            'why' => '统一 Insight 对象捕获高优先市场机会，可一键编排进 MFlow 内容生产',
+                            'action_label' => '查看洞察', 'action_url' => '/insights?tab=feed',
+                            'meta' => ['object_type' => 'Insight', 'count' => count($high)],
+                        ]);
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+    return $items;
+}
+
 /* ═══════════════ 汇总 / 排序 / 权限 ═══════════════ */
 
 /** source → 所需权限（无权限则不展示该来源） */
@@ -349,6 +409,7 @@ function mainline_items(array $opts = []): array {
         'mainline_src_live', 'mainline_src_orders', 'mainline_src_leads', 'mainline_src_tasks',
         'mainline_src_reviews', 'mainline_src_moderation', 'mainline_src_subscription',
         'mainline_src_funnel', 'mainline_src_evolve', 'mainline_src_scout', 'mainline_src_agent_posts',
+        'mainline_src_unified_objects',
     ];
     $items = [];
     foreach ($providers as $fn) {

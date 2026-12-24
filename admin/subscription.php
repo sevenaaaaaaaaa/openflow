@@ -124,7 +124,7 @@ admin_header('付费订阅');
         <?php if (($legacyDrift['unmigrated'] + $legacyDrift['drifted']) > 0): ?>
           <form method="post" style="display:inline"><?=csrf_field()?><button type="submit" name="migrate_legacy_subs" value="1" class="btn btn-primary btn-sm">一键迁移对齐旧订阅</button></form>
         <?php endif; ?>
-        <a href="/plugin-admin/payflow-commerce?tab=subscriptions" class="btn btn-ghost btn-sm">前往 PayFlow 订阅控制台 →</a>
+        <a href="/commerce?tab=subscriptions" class="btn btn-ghost btn-sm">前往统一交易中心 · 订阅队列 →</a>
       </div>
     </div>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>

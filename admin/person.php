@@ -82,14 +82,16 @@ admin_header('统一用户 · ' . ($person ? $name : '查找'));
           <div class="pn-badges">
             <span class="pn-badge"><?=htmlspecialchars($person['emails'][0] ?? '无邮箱')?></span>
             <?php if ($person['phone']): ?><span class="pn-badge"><?=htmlspecialchars($person['phone'])?></span><?php endif; ?>
-            <?php foreach ($person['channels'] as $ch): ?><span class="pn-badge"><?=htmlspecialchars(['member'=>'会员','lead'=>'线索','customer'=>'客户','cdp'=>'画像'][$ch] ?? $ch)?></span><?php endforeach; ?>
+            <?php foreach ($person['channels'] as $ch): ?><span class="pn-badge"><?=htmlspecialchars(['member'=>'会员','lead'=>'线索','customer'=>'客户','cdp'=>'画像','payflow'=>'PayFlow 交易','subscription'=>'统一订阅','learnflow'=>'林下学院'][$ch] ?? $ch)?></span><?php endforeach; ?>
             <?php if ($person['uids']): ?><span class="pn-badge">访客 <?=htmlspecialchars(mb_substr($person['uids'][0], 0, 10))?></span><?php endif; ?>
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <?php if ($profile): ?><a class="btn btn-s btn-sm" href="/profile-detail?v=<?=urlencode($person['primary_uid'] ?: ($profile['visitor_id'] ?? ''))?>">CDP 画像</a><?php endif; ?>
           <?php if ($lead): ?><a class="btn btn-s btn-sm" href="/crm-lead-detail?email=<?=urlencode($person['emails'][0] ?? '')?>">CRM 线索</a><?php endif; ?>
-          <a class="btn btn-s btn-sm" href="/orders">订单</a>
+          <a class="btn btn-s btn-sm" href="/commerce?tab=orders">统一交易</a>
+          <a class="btn btn-s btn-sm" href="/manage-courses?tab=enrollments">学院学籍</a>
+          <a class="btn btn-s btn-sm" href="/automation?tab=loops">旅程与 AI 行动</a>
           <?php if (!$lead && ($person['emails'][0] ?? '') !== ''): ?><a class="btn btn-s btn-sm" href="/crm?tab=pipeline">建线索</a><?php endif; ?>
         </div>
       </div>
@@ -99,9 +101,9 @@ admin_header('统一用户 · ' . ($person ? $name : '查找'));
       <div class="kpi"><div class="k-label">累计消费</div><div class="k-val mono">¥<?=number_format((float)$summary['orders']['total'], 0)?></div><div class="k-sub"><?=$summary['orders']['paid']?> 笔已付 / 共 <?=$summary['orders']['count']?> 单</div></div>
       <div class="kpi"><div class="k-label">线索阶段</div><div class="k-val"><?=htmlspecialchars((string)($lead['stage'] ?? '—'))?></div><div class="k-sub"><?=$lead ? ('金额 ¥' . number_format((float)($lead['value'] ?? 0), 0)) : '未进入线索池'?></div></div>
       <div class="kpi"><div class="k-label">会员</div><div class="k-val"><?=$member ? '是' : '否'?></div><div class="k-sub"><?=htmlspecialchars((string)($member['plan'] ?? $member['level'] ?? ($member ? '普通会员' : '—')))?></div></div>
-      <div class="kpi"><div class="k-label">学习课程</div><div class="k-val mono"><?=count($summary['courses'])?></div><div class="k-sub"><?=array_sum(array_column($summary['courses'], 'done'))?> 节完成</div></div>
-      <div class="kpi"><div class="k-label">订阅</div><div class="k-val"><?=$summary['sub'] ? htmlspecialchars((string)($summary['sub']['status'] ?? '活跃')) : '—'?></div><div class="k-sub"><?=htmlspecialchars((string)($summary['sub']['expires_at'] ?? '无'))?></div></div>
-      <div class="kpi"><div class="k-label">最后订单</div><div class="k-val" style="font-size:15px"><?=htmlspecialchars(substr((string)$summary['orders']['last'], 0, 10) ?: '—')?></div><div class="k-sub">时间线最近见右</div></div>
+      <div class="kpi"><div class="k-label">学习 / 学籍</div><div class="k-val mono"><?=count($summary['courses']) + count((array)($summary['enrollments'] ?? []))?></div><div class="k-sub"><?=count((array)($summary['enrollments'] ?? []))?> 门学院学籍 · <?=array_sum(array_column($summary['courses'], 'done'))?> 节完成</div></div>
+      <div class="kpi"><div class="k-label">统一订阅 / 权益</div><div class="k-val"><?=$summary['sub'] ? htmlspecialchars((string)($summary['sub']['status'] ?? '活跃')) : (!empty($summary['entitlement']['active']) ? htmlspecialchars((string)($summary['entitlement']['level'] ?? 'pro')) : '—')?></div><div class="k-sub"><?=htmlspecialchars((string)($summary['sub']['expires_at'] ?? ($summary['entitlement']['expires_at'] ?? '无')))?></div></div>
+      <div class="kpi"><div class="k-label">旅程 / AI 提案</div><div class="k-val mono"><?=count((array)($summary['journeys'] ?? []))?> / <?=count((array)($summary['actions'] ?? []))?></div><div class="k-sub">最后订单 <?=htmlspecialchars(substr((string)$summary['orders']['last'], 0, 10) ?: '—')?></div></div>
     </div>
 
     <div class="panels" style="margin-top:16px;display:grid;grid-template-columns:1fr 1.4fr;gap:16px;align-items:start">

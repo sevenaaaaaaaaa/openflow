@@ -274,12 +274,13 @@ PluginSystem::register_mcp_tool(
     fn(array $args): array => wf_build_delivery_pack((string)($args['slug'] ?? ''))
 );
 
-// ── 后台全原生 5 页签落地页工场（已融合至 /landing-pages 默认工作台，此处复用同一渲染器兼容旧链接）──
+// ── 插件配置与诊断页（日常落地页制作已原生融合至 /landing-pages，此处默认进入密钥与配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/WebsFlowWorkspace.php';
     websflow_render_workspace([
         'base_url'    => '/plugin-admin/' . $PID,
         'sub_param'   => 'sub',
+        'sub'         => isset($_GET['sub']) ? (string)$_GET['sub'] : 'config',
         'embedded'    => false,
         'render_tabs' => true,
     ]);

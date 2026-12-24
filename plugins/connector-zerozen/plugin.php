@@ -18,6 +18,10 @@ function zerozen_clips_file(): string {
     return DATA_DIR . '/plugins/connector-zerozen/clips.json';
 }
 
+function zerozen_nav_candidates_file(): string {
+    return DATA_DIR . '/plugins/connector-zerozen/nav-candidates.json';
+}
+
 function zerozen_save_clip(array $in, string $by = 'ZeroZen'): array {
     $url = trim((string)($in['url'] ?? ''));
     $title = trim((string)($in['title'] ?? ''));
@@ -30,6 +34,7 @@ function zerozen_save_clip(array $in, string $by = 'ZeroZen'): array {
     }
     $excerpt = mb_substr(trim((string)($in['excerpt'] ?? '')), 0, 4000);
     $tags = array_values(array_filter(array_map('trim', (array)($in['tags'] ?? []))));
+    $personRef = trim((string)($in['person_ref'] ?? ''));
     $clipId = 'clip_' . substr(hash('sha256', $url . '|' . $target), 0, 12);
 
     $record = [
@@ -39,6 +44,7 @@ function zerozen_save_clip(array $in, string $by = 'ZeroZen'): array {
         'excerpt'    => $excerpt,
         'tags'       => $tags,
         'target'     => $target,
+        'person_ref' => $personRef,
         'clipped_by' => $by,
         'created_at' => date('c'),
     ];
@@ -56,6 +62,9 @@ function zerozen_save_clip(array $in, string $by = 'ZeroZen'): array {
         return array_slice($list, 0, 500);
     });
 
+    $mflowTaskId = '';
+    $navQueued = false;
+
     // 若为知识/素材来源，同步写入 OpenFlow 知识库
     if ($target === 'source_material') {
         require_once __DIR__ . '/../../lib/KnowledgeSystem.php';
@@ -68,12 +77,61 @@ function zerozen_save_clip(array $in, string $by = 'ZeroZen'): array {
                 'tags'      => array_values(array_unique(array_merge(['剪藏'], $tags))),
             ]);
         }
+    } elseif ($target === 'topic_idea') {
+        // P4：选题灵感直通 MFlow 内容生产看板（幂等）
+        $mfLib = __DIR__ . '/../../lib/MFlowFactory.php';
+        if (is_file($mfLib)) {
+            require_once $mfLib;
+            if (function_exists('mflow_task_upsert')) {
+                $mt = mflow_task_upsert([
+                    'title'     => $record['title'],
+                    'stage'     => 'queued',
+                    'priority'  => 'normal',
+                    'source'    => 'zerozen_clip',
+                    'source_id' => $clipId,
+                    'url'       => $url,
+                    'excerpt'   => mb_substr($excerpt, 0, 500),
+                ]);
+                if (!empty($mt['ok'])) {
+                    $mflowTaskId = (string)($mt['task']['id'] ?? ($mt['id'] ?? ''));
+                }
+            }
+        }
+    } elseif ($target === 'nav_candidate') {
+        // P4：增长导航候选项落入结构化待审队列
+        $navRec = [
+            'id'         => $clipId,
+            'title'      => $record['title'],
+            'url'        => $url,
+            'summary'    => mb_substr($excerpt, 0, 300),
+            'tags'       => $tags,
+            'status'     => 'pending_review',
+            'clipped_by' => $by,
+            'created_at' => $record['created_at'],
+        ];
+        json_update(zerozen_nav_candidates_file(), function (array $list) use ($navRec): array {
+            foreach ($list as $i => $row) {
+                if (is_array($row) && (string)($row['id'] ?? '') === $navRec['id']) {
+                    $list[$i] = array_merge($row, $navRec);
+                    return $list;
+                }
+            }
+            array_unshift($list, $navRec);
+            return array_slice($list, 0, 300);
+        });
+        $navQueued = true;
     }
 
     // 发布标准事件，供 MFlow / inFlow / LinkTo 订阅消费
-    EventBus::publish('clip.captured', $record, 'plugin:connector-zerozen', $clipId . ':' . date('YmdH'));
+    EventBus::publish('clip.captured', array_merge($record, ['mflow_task_id' => $mflowTaskId]), 'plugin:connector-zerozen', $clipId . ':' . date('YmdH'));
 
-    return ['ok' => true, 'deduped' => $deduped, 'clip' => $record];
+    return [
+        'ok'            => true,
+        'deduped'       => $deduped,
+        'clip'          => $record,
+        'mflow_task_id' => $mflowTaskId,
+        'nav_queued'    => $navQueued,
+    ];
 }
 
 PluginSystem::register_admin_menu([
@@ -107,6 +165,39 @@ PluginSystem::register_api_route($PID, 'POST', 'clip', function (array $req) use
     if (empty($r['ok'])) return PluginApiResponse::error((string)($r['error'] ?? '剪藏失败'), 422);
     return PluginApiResponse::json($r);
 }, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'clips', function (array $req) {
+    $target = trim((string)($req['query']['target'] ?? ''));
+    $limit = max(1, min(100, (int)($req['query']['limit'] ?? 30)));
+    $list = json_read(zerozen_clips_file());
+    if ($target !== '') {
+        $list = array_values(array_filter($list, fn($x) => is_array($x) && (string)($x['target'] ?? '') === $target));
+    }
+    return PluginApiResponse::json([
+        'items'          => array_slice($list, 0, $limit),
+        'total'          => count($list),
+        'nav_candidates' => count(json_read(zerozen_nav_candidates_file())),
+    ]);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'zerozen_list_clips',
+    '列出零真 ZeroZen 浏览器剪藏进 OpenFlow 的素材、选题灵感与增长导航候选记录',
+    ['type' => 'object', 'properties' => [
+        'target' => ['type' => 'string', 'description' => 'source_material / topic_idea / nav_candidate'],
+        'limit'  => ['type' => 'integer'],
+    ]],
+    function (array $args): array {
+        $target = trim((string)($args['target'] ?? ''));
+        $limit = max(1, min(100, (int)($args['limit'] ?? 20)));
+        $list = json_read(zerozen_clips_file());
+        if ($target !== '') {
+            $list = array_values(array_filter($list, fn($x) => is_array($x) && (string)($x['target'] ?? '') === $target));
+        }
+        return ['items' => array_slice($list, 0, $limit), 'total' => count($list)];
+    }
+);
 
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     $paired = null;

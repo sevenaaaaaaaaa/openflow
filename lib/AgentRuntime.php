@@ -36,6 +36,32 @@ function agent_tools(): array {
             'invoke' => fn(array $a) => agent_do_coupon($a)],
         'publish_content' => ['desc' => '把某篇文章发布上线', 'params' => ['article_id' => 'string'], 'risk' => 'high',
             'invoke' => fn(array $a) => agent_do_publish($a)],
+        // P3：围绕九类统一业务对象的只读图谱与目标编排工具
+        'object_catalog' => ['desc' => '读取九类统一业务对象目录与全域快照', 'params' => [], 'risk' => 'safe',
+            'invoke' => function (array $a): array {
+                require_once __DIR__ . '/UnifiedObjects.php';
+                return ['ok' => true, 'result' => uo_overview()];
+            }],
+        'object_query' => ['desc' => '按类型查询九类统一业务对象（Person/Asset/Campaign/Page/Journey/Order/Entitlement/Insight/Action）',
+            'params' => ['type' => 'string', 'q' => 'string', 'status' => 'string', 'person' => 'string', 'limit' => 'int'], 'risk' => 'safe',
+            'invoke' => function (array $a): array {
+                require_once __DIR__ . '/UnifiedObjects.php';
+                $r = uo_query((string)($a['type'] ?? ''), $a);
+                return !empty($r['ok']) ? ['ok' => true, 'result' => $r] : ['ok' => false, 'error' => (string)($r['error'] ?? 'query_failed')];
+            }],
+        'person_360' => ['desc' => '查询单个客户的跨模块 360° 图谱与完整生命周期时间线', 'params' => ['id' => 'string'], 'risk' => 'safe',
+            'invoke' => function (array $a): array {
+                require_once __DIR__ . '/UnifiedObjects.php';
+                $g = uo_person_graph((string)($a['id'] ?? ''));
+                return $g ? ['ok' => true, 'result' => $g] : ['ok' => false, 'error' => 'person_not_found'];
+            }],
+        'orchestrate_goal' => ['desc' => '围绕九类统一对象按 TIPS 闭环编排跨产品增长目标计划（默认 dry-run；可选生成待审批提案）',
+            'params' => ['goal' => 'string', 'keyword' => 'string', 'target_revenue' => 'number', 'materialize_actions' => 'bool'], 'risk' => 'moderate',
+            'invoke' => function (array $a): array {
+                require_once __DIR__ . '/GoalOrchestrator.php';
+                $r = uo_orchestrate_goal((string)($a['goal'] ?? ''), $a);
+                return !empty($r['ok']) ? ['ok' => true, 'result' => $r] : ['ok' => false, 'error' => (string)($r['error'] ?? 'orchestrate_failed')];
+            }],
     ];
     // 连接动作（外部服务）：conn:{id}
     try {

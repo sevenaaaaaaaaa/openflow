@@ -44,6 +44,9 @@ function mcp_tool_meta(): array {
         'growth_goal_status'       => ['read',  'flow',      '目标进度'],
         'growth_conversion_truth'  => ['read',  'analytics', '转化真相'],
         'growth_ask_data'          => ['read',  'insights',  '问数据'],
+        'objects_catalog'          => ['read',  '',          '九类业务对象目录'],
+        'objects_query'            => ['read',  '',          '统一业务对象查询'],
+        'person_360'               => ['read',  'crm',       '客户 360° 图谱'],
         // ── 写操作：会改站点数据，必须有 write 权限，且逐次留痕 ──
         'article_create'           => ['write', 'articles',  '创建文章'],
         'article_publish'          => ['write', 'articles',  '发布文章'],
@@ -55,6 +58,7 @@ function mcp_tool_meta(): array {
         'cdp_add_tag'              => ['write', 'cdp',         '给画像打标签'],
         'email_send'               => ['write', 'email',       '发送邮件'],
         'lead_create'              => ['write', 'crm',         '创建线索'],
+        'goal_orchestrate'         => ['write', 'flow',        '跨产品目标编排'],
     ];
 }
 

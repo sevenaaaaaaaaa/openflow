@@ -52,6 +52,22 @@ function linkto_enqueue_notice(array $item): array {
     return $record;
 }
 
+/** P4：将 UserLoop / Agent 待审批的 AI 决策提案推送到 LinkTo 审批收件箱 */
+function linkto_enqueue_decision_approval(array $decision): array {
+    $did = trim((string)($decision['decision_id'] ?? ($decision['id'] ?? '')));
+    $subject = trim((string)($decision['subject'] ?? ($decision['title'] ?? 'AI 行动提案')));
+    $channel = trim((string)($decision['channel'] ?? ''));
+    $risk = trim((string)($decision['risk'] ?? 'medium'));
+    return linkto_enqueue_notice([
+        'kind'         => 'ai_decision',
+        'title'        => 'AI 决策审批：' . $subject,
+        'summary'      => trim('风险：' . $risk . ($channel !== '' ? ' · 渠道：' . $channel : '') . ' · 编号：' . $did),
+        'target_type'  => 'ai_decision',
+        'target_id'    => $did,
+        'preview_html' => '<pre>' . htmlspecialchars((string)json_encode($decision, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)) . '</pre>',
+    ]);
+}
+
 PluginSystem::register_admin_menu([
     'id'    => $PID,
     'label' => '林可兔通知与发布',
@@ -65,6 +81,10 @@ PluginSystem::register_admin_menu([
 CapabilityProvider::register('notify_approval', $PID, function (string $action, array $payload): array {
     if ($action === 'send' || $action === 'request_publish') {
         $rec = linkto_enqueue_notice($payload);
+        return ['ok' => true, 'data' => $rec];
+    }
+    if ($action === 'request_decision') {
+        $rec = linkto_enqueue_decision_approval($payload);
         return ['ok' => true, 'data' => $rec];
     }
     return ['ok' => false, 'error' => '不支持的动作: ' . $action];
@@ -89,6 +109,30 @@ EventBus::subscribe('commerce.order.paid', function (array $env): void {
         'kind'    => 'order',
         'title'   => '新成交订单：' . (string)($d['order_no'] ?? $d['product'] ?? ''),
         'summary' => '金额：' . (string)($d['amount'] ?? '0') . ' · 用户：' . (string)($d['email'] ?? ''),
+    ]);
+}, $PID);
+
+// P4：补齐高优洞察与退款事件订阅，让 LinkTo 真正成为全局通知与审批终端
+EventBus::subscribe('insight.high_priority', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    $title = (string)($d['title'] ?? '高优外部情报');
+    $summary = (string)($d['recommended_action'] ?? ($d['summary'] ?? ''));
+    $did = trim((string)($d['decision_id'] ?? ''));
+    linkto_enqueue_notice([
+        'kind'        => $did !== '' ? 'ai_decision' : 'insight',
+        'title'       => '高优洞察：' . $title,
+        'summary'     => mb_substr($summary !== '' ? $summary : ('严重度：' . (string)($d['severity'] ?? 'high')), 0, 200),
+        'target_type' => $did !== '' ? 'ai_decision' : 'insight',
+        'target_id'   => $did !== '' ? $did : (string)($d['insight_id'] ?? ''),
+    ]);
+}, $PID);
+
+EventBus::subscribe('commerce.refunded', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    linkto_enqueue_notice([
+        'kind'    => 'refund',
+        'title'   => '订单退款告警：' . (string)($d['order_no'] ?? ($d['order_id'] ?? '')),
+        'summary' => '金额：' . (string)($d['amount'] ?? '') . ' · 原因：' . (string)($d['reason'] ?? '已撤权'),
     ]);
 }, $PID);
 
@@ -139,42 +183,43 @@ PluginSystem::register_api_route($PID, 'GET', 'preview/{id}', function (array $r
     ]);
 }, ['auth' => 'none']);
 
-// ④ LinkTo 客户端执行动作：approve_publish / reject_draft / ack
-PluginSystem::register_api_route($PID, 'POST', 'action', function (array $req) use ($PID) {
-    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
-    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
-    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
-    if (!$tok) return PluginApiResponse::error('无权执行发布确认动作', 401);
-
-    $id = trim((string)($req['body']['id'] ?? ''));
-    $decision = trim((string)($req['body']['decision'] ?? ''));
-    if ($id === '' || !in_array($decision, ['approve_publish', 'reject_draft', 'ack'], true)) {
-        return PluginApiResponse::error('参数错误：需提供 id 与有效 decision', 422);
+/** 执行 LinkTo 通知/审批动作（供 API 与内部测试共享，涵盖文章发布审批与 UserLoop AI 决策审批） */
+function linkto_handle_action(string $id, string $decision, string $device = 'LinkTo', string $note = ''): array {
+    if ($id === '' || !in_array($decision, ['approve_publish', 'reject_draft', 'approve_decision', 'reject_decision', 'ack'], true)) {
+        return ['ok' => false, 'status' => 422, 'error' => '参数错误：需提供 id 与有效 decision'];
     }
-
     $target = null;
-    $statusMap = ['approve_publish' => 'approved', 'reject_draft' => 'rejected', 'ack' => 'acked'];
-    json_update(linkto_queue_file(), function (array $list) use ($id, $decision, $statusMap, $tok, &$target): array {
+    $statusMap = [
+        'approve_publish'  => 'approved',
+        'approve_decision' => 'approved',
+        'reject_draft'     => 'rejected',
+        'reject_decision'  => 'rejected',
+        'ack'              => 'acked',
+    ];
+    json_update(linkto_queue_file(), function (array $list) use ($id, $decision, $statusMap, $device, &$target): array {
         foreach ($list as $i => $n) {
             if (!is_array($n) || (string)($n['id'] ?? '') !== $id) continue;
             $list[$i]['status'] = $statusMap[$decision];
             $list[$i]['handled_at'] = date('c');
-            $list[$i]['handled_by'] = (string)($tok['device'] ?? 'LinkTo');
+            $list[$i]['handled_by'] = $device;
             $target = $list[$i];
             break;
         }
         return $list;
     });
-    if (!$target) return PluginApiResponse::error('通知不存在', 404);
+    if (!$target) return ['ok' => false, 'status' => 404, 'error' => '通知不存在'];
 
     $publishedArticle = false;
-    if ($decision === 'approve_publish' && ($target['target_type'] ?? '') === 'article' && !empty($target['target_id'])) {
-        $aid = (string)$target['target_id'];
+    $decisionResult = null;
+    $tType = (string)($target['target_type'] ?? '');
+    $tId = (string)($target['target_id'] ?? '');
+
+    if ($decision === 'approve_publish' && $tType === 'article' && $tId !== '') {
         $artFile = DATA_DIR . '/articles/index.json';
         if (is_file($artFile)) {
-            json_update($artFile, function (array $arts) use ($aid, &$publishedArticle): array {
+            json_update($artFile, function (array $arts) use ($tId, &$publishedArticle): array {
                 foreach ($arts as $i => $a) {
-                    if (is_array($a) && (string)($a['id'] ?? '') === $aid) {
+                    if (is_array($a) && (string)($a['id'] ?? '') === $tId) {
                         $arts[$i]['status'] = 'published';
                         $arts[$i]['updated_at'] = date('Y-m-d H:i:s');
                         $publishedArticle = true;
@@ -184,15 +229,69 @@ PluginSystem::register_api_route($PID, 'POST', 'action', function (array $req) u
                 return $arts;
             });
         }
-        EventBus::publish('content.published', ['article_id' => $aid, 'via' => 'linkto'], 'plugin:' . $PID);
+        EventBus::publish('content.published', ['article_id' => $tId, 'via' => 'linkto'], 'plugin:connector-linkto');
+    } elseif ($tType === 'ai_decision' && $tId !== '' && in_array($decision, ['approve_publish', 'approve_decision', 'reject_draft', 'reject_decision'], true)) {
+        $ulLib = __DIR__ . '/../../lib/UserLoopNative.php';
+        if (is_file($ulLib)) {
+            require_once $ulLib;
+            $op = 'linkto:' . $device;
+            if (in_array($decision, ['approve_publish', 'approve_decision'], true) && function_exists('ul_decision_approve')) {
+                $decisionResult = ul_decision_approve($tId, $op, $note !== '' ? $note : 'Approved via LinkTo');
+            } elseif (in_array($decision, ['reject_draft', 'reject_decision'], true) && function_exists('ul_decision_reject')) {
+                $decisionResult = ul_decision_reject($tId, $op, $note !== '' ? $note : 'Rejected via LinkTo');
+            }
+        }
     }
 
-    return PluginApiResponse::json([
+    if (class_exists('AuditLog')) {
+        AuditLog::log('linkto_action', 'connector', [
+            'notice_id'   => $id,
+            'decision'    => $decision,
+            'target_type' => $tType,
+            'target_id'   => $tId,
+            'device'      => $device,
+        ]);
+    }
+
+    return [
+        'ok'                => true,
         'id'                => $id,
         'status'            => $target['status'],
         'published_article' => $publishedArticle,
-    ]);
+        'decision_result'   => $decisionResult,
+    ];
+}
+
+// ④ LinkTo 客户端执行动作：approve_publish / reject_draft / approve_decision / reject_decision / ack
+PluginSystem::register_api_route($PID, 'POST', 'action', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权执行发布确认动作', 401);
+
+    $res = linkto_handle_action(
+        trim((string)($req['body']['id'] ?? '')),
+        trim((string)($req['body']['decision'] ?? '')),
+        (string)($tok['device'] ?? 'LinkTo'),
+        trim((string)($req['body']['note'] ?? ''))
+    );
+    if (empty($res['ok'])) return PluginApiResponse::error((string)($res['error'] ?? '执行失败'), (int)($res['status'] ?? 400));
+    return PluginApiResponse::json($res);
 }, ['auth' => 'none']);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'linkto_send_approval',
+    '向林可兔 LinkTo 桌面审批终端推送一条待审通知或 AI 决策审批卡片',
+    ['type' => 'object', 'required' => ['title'], 'properties' => [
+        'kind'        => ['type' => 'string', 'description' => 'publish_approval / ai_decision / insight / notice'],
+        'title'       => ['type' => 'string'],
+        'summary'     => ['type' => 'string'],
+        'target_type' => ['type' => 'string'],
+        'target_id'   => ['type' => 'string'],
+    ]],
+    fn(array $args): array => ['ok' => true, 'notice' => linkto_enqueue_notice($args)]
+);
 
 // ⑤ 后台管理页
 PluginSystem::register_admin_page($PID, function () use ($PID): void {

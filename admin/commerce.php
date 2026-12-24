@@ -1,17 +1,32 @@
 <?php
+/**
+ * 统一交易中心（商业中心 × PayFlow 原生融合，P2）
+ *
+ * 日常经营全部在本页原生地完成，无需跳转 /plugin-admin/*：
+ *   财务看板 · 四通道订单 · 异常订单中心 · 统一订阅与重试 · 数字商品与套餐 · 优惠券 · 佣金与提现 · 虚拟货发货
+ */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CommerceSystem.php';
+require_once __DIR__ . '/../lib/PayFlowWorkspace.php';
 require_login();
 require_perm('settings');
 
 $message = '';
 $error = '';
+$pfEnabled = class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce');
+$pfPostRes = ['msg' => '', 'type' => 'success', 'penny_result' => null, 'live_intent' => null];
+if ($pfEnabled && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
+    $pfPostRes = payflow_handle_post();
+}
+
 $products = CommerceSystem::products();
 $skills = skills_all();
+$productPosted = false;
 
 // 发布 skill 为商品
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_skill'])) {
     csrf_verify();
+    $productPosted = true;
     $skillId = $_POST['skill_id'] ?? '';
     $price = (float)($_POST['price'] ?? 0);
     $mode = $_POST['pricing_mode'] ?? 'one_time';
@@ -22,12 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_skill'])) {
     else {
         $r = CommerceSystem::publishSkill($skillId, ['mode' => $mode, 'price' => $price, 'period' => $period], $author, $rate);
         $message = "Skill「{$r['title']}」已发布为商品";
+        $products = CommerceSystem::products();
     }
 }
 
 // 保存商品编辑
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
     csrf_verify();
+    $productPosted = true;
     $id = $_POST['product_id'] ?? '';
     CommerceSystem::updateProduct($id, [
         'title' => $_POST['title'] ?? '',
@@ -35,16 +52,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
         'status' => $_POST['status'] ?? 'draft',
         'pricing' => ['mode' => $_POST['mode'] ?? 'one_time', 'price' => (float)($_POST['price'] ?? 0), 'period' => $_POST['period'] ?? 'month'],
         'commission_rate' => (float)($_POST['commission_rate'] ?? 0.7),
-        'stock' => (int)($_POST['stock'] ?? -1),  // -1 = 不限库存
+        'stock' => (int)($_POST['stock'] ?? -1),
     ]);
     $message = '商品已更新';
+    $products = CommerceSystem::products();
 }
 
 // 快速修改库存
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
     csrf_verify();
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['stock' => (int)($_POST['stock'] ?? -1)]);
-    header('Location: /commerce');
+    header('Location: /commerce?tab=products');
     exit;
 }
 
@@ -55,26 +73,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_promo'])) {
     if (!empty($_POST['promo_start'])) $promo['start'] = $_POST['promo_start'];
     if (!empty($_POST['promo_end'])) $promo['end'] = $_POST['promo_end'];
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['promo' => $promo]);
-    header('Location: /commerce');
+    header('Location: /commerce?tab=products');
     exit;
 }
 // 清除限时折扣
 if (isset($_GET['clear_promo'])) {
     CommerceSystem::updateProduct($_GET['clear_promo'], ['promo' => null]);
-    header('Location: /commerce');
+    header('Location: /commerce?tab=products');
     exit;
 }
 
 // 删除商品
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_product'])) {
     csrf_verify();
+    $productPosted = true;
     CommerceSystem::deleteProduct($_POST['product_id'] ?? '');
     $message = '商品已删除';
+    $products = CommerceSystem::products();
 }
 
 // 手动创建 API 套餐商品
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_api_plan'])) {
     csrf_verify();
+    $productPosted = true;
     $prod = CommerceSystem::createProduct([
         'type' => 'api_plan',
         'asset_id' => trim($_POST['plan_id'] ?? ''),
@@ -85,45 +106,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_api_plan'])) {
         'status' => 'published',
     ]);
     $message = "API 套餐「{$prod['title']}」已创建";
+    $products = CommerceSystem::products();
 }
 
-// 订单（数字商品）
+$pfBusinessTabs = ['finance', 'orders', 'exceptions', 'subscriptions', 'coupons', 'commissions', 'deliveries'];
+$validTabs = $pfEnabled ? array_merge(['finance', 'orders', 'exceptions', 'subscriptions', 'products', 'coupons', 'commissions', 'deliveries']) : ['products'];
+$defaultTab = $productPosted ? 'products' : ($pfEnabled ? 'finance' : 'products');
+$tab = (string)($_GET['tab'] ?? $defaultTab);
+if (!in_array($tab, $validTabs, true)) $tab = $defaultTab;
+
+$pfRev = $pfEnabled ? pf_revenue_summary() : null;
+$pfExc = $pfEnabled ? pf_exceptions_summary() : null;
+$pfExcOpen = is_array($pfExc) ? ((int)($pfExc['open'] ?? 0) + (int)($pfExc['investigating'] ?? 0)) : 0;
+
+// 订单（数字商品，仅在 products 页签读取）
 $orders = [];
-try { $orders = Database::query("SELECT * FROM orders WHERE goods_type = 'product' ORDER BY created_at DESC LIMIT 50"); } catch (Exception $e) {}
+if ($tab === 'products') {
+    try { $orders = Database::query("SELECT * FROM orders WHERE goods_type = 'product' ORDER BY created_at DESC LIMIT 50"); } catch (Exception $e) {}
+}
 
 $stats = CommerceSystem::stats();
 $typeLabels = ['skill' => 'Skill', 'plugin' => '插件', 'theme' => '主题', 'api_plan' => 'API套餐'];
 
-admin_header('商业中心');
+admin_header('统一交易中心');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('commerce'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4">
-      <h1 style="margin-bottom:0"> 商业中心</h1>
-      <div class="flex gap-2 ml-auto">
-        <a href="marketplace" class="btn btn-ghost btn-sm">生态市场</a>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="margin:0">统一交易中心</h1>
+          <?php if ($pfEnabled): ?><span class="of-flow-banner-tag">芭乐 Pay · PayFlow</span><?php endif; ?>
+        </div>
+        <p class="sub" style="margin:4px 0 0">统一财务看板 · 四通道收款与异常核账 · 单轨订阅重试 · 数字商品 · 优惠券与分销提现</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a href="/marketplace" class="btn btn-ghost btn-sm">生态市场</a>
+        <a href="/partner" target="_blank" class="btn btn-ghost btn-sm">/partner 业绩页 ↗</a>
+        <?php if ($pfEnabled): ?>
+          <a href="/plugin-admin/payflow-commerce" class="btn btn-ghost btn-sm">通道密钥与验收 ⚙</a>
+        <?php endif; ?>
       </div>
     </div>
-    <p class="sub">数字商品 · 购买交付 · 作者分成 · API 套餐 — 生态变现中枢</p>
-    <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce')): ?>
-    <div class="of-flow-banner">
-      <span class="of-flow-banner-tag">PayFlow 芭乐 Pay</span>
-      <span class="of-flow-banner-title">四通道收款 · 统一订阅 · 异常核账 · 财务看板与上线验收</span>
-      <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="/plugin-admin/payflow-commerce?tab=finance">财务看板</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=orders">四通道订单</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=exceptions">异常订单中心</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=subscriptions">统一订阅</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=commissions">佣金与提现</a>
-        <a class="btn btn-ghost btn-sm" href="/plugin-admin/payflow-commerce?tab=readiness">上线验收</a>
-        <a class="btn btn-ghost btn-sm" href="/partner" target="_blank">/partner 业绩页 ↗</a>
-      </div>
-    </div>
+
+    <?php if ($pfEnabled): ?>
+    <nav class="of-flow-tabs" data-provider="payflow-commerce">
+      <a class="of-flow-tab <?=$tab === 'finance' ? 'on' : ''?>" href="/commerce?tab=finance">财务看板</a>
+      <a class="of-flow-tab <?=$tab === 'orders' ? 'on' : ''?>" href="/commerce?tab=orders">四通道订单</a>
+      <a class="of-flow-tab <?=$tab === 'exceptions' ? 'on' : ''?>" href="/commerce?tab=exceptions">异常订单中心<?=$pfExcOpen > 0 ? " ({$pfExcOpen})" : ''?></a>
+      <a class="of-flow-tab <?=$tab === 'subscriptions' ? 'on' : ''?>" href="/commerce?tab=subscriptions">统一订阅与重试</a>
+      <a class="of-flow-tab <?=$tab === 'products' ? 'on' : ''?>" href="/commerce?tab=products">数字商品 (<?=$stats['published']?>)</a>
+      <a class="of-flow-tab <?=$tab === 'coupons' ? 'on' : ''?>" href="/commerce?tab=coupons">优惠券与兑换券</a>
+      <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/commerce?tab=commissions">佣金与提现 (<?=(int)($pfRev['pending_withdrawals'] ?? 0)?>)</a>
+      <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/commerce?tab=deliveries">虚拟货发货</a>
+    </nav>
     <?php endif; ?>
+
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 
+    <?php if ($pfEnabled && in_array($tab, $pfBusinessTabs, true)): ?>
+      <?php
+      payflow_render_workspace([
+          'base_url'    => '/commerce',
+          'tab_param'   => 'tab',
+          'tab'         => $tab,
+          'mode'        => 'business',
+          'embedded'    => true,
+          'render_tabs' => false,
+          'render_kpis' => ($tab !== 'finance'),
+          'post_result' => $pfPostRes,
+      ]);
+      ?>
+    <?php else: ?>
     <!-- 统计 -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:24px">
       <div class="stat-card"><div class="num"><?=$stats['total']?></div><div class="label">商品总数</div></div>
@@ -140,7 +196,7 @@ admin_header('商业中心');
       <table>
         <thead><tr><th>商品</th><th>类型</th><th>定价</th><th>库存</th><th>作者</th><th>分成</th><th>销量</th><th>状态</th><th>促销</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($products)): ?><tr><td colspan="8"><?=empty_state('还没有上架任何东西', '可以发布自己的 Skill / API 套餐，也可以先从生态市场拿一个现成的再改。', '从生态市场挑一个', '/manage-marketplace')?></td></tr><?php endif; ?>
+          <?php if (empty($products)): ?><tr><td colspan="10"><?=empty_state('还没有上架任何东西', '可以发布自己的 Skill / API 套餐，也可以先从生态市场拿一个现成的再改。', '从生态市场挑一个', '/manage-marketplace')?></td></tr><?php endif; ?>
           <?php foreach ($products as $p): ?>
           <tr>
             <td>
@@ -154,11 +210,11 @@ admin_header('商业中心');
               <?php if (($pr['period'] ?? '') === 'year'): ?><span class="text-sm text-muted">/年</span><?php endif; ?>
             </td>
             <td>
-              <form method="post" style="display:inline">
+              <form method="post" action="/commerce?tab=products" style="display:inline">
                 <?= csrf_field() ?>
                 <input type="hidden" name="product_id" value="<?=htmlspecialchars($p['id'])?>">
                 <input type="hidden" name="stock_only" value="1">
-                <input type="number" name="stock" value="<?=htmlspecialchars($p['stock'] ?? -1)?>" min="-1" style="width:60px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:12px">
+                <input type="number" name="stock" value="<?=htmlspecialchars((string)($p['stock'] ?? -1))?>" min="-1" style="width:60px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:12px">
                 <button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px">存</button>
               </form>
               <span style="font-size:10px;color:<?=($p['stock'] ?? -1) === 0 ? 'var(--danger)' : 'var(--faint)'?>"><?=($p['stock'] ?? -1) === -1 ? '不限' : (($p['stock'] ?? 0) === 0 ? '售罄' : '余'.$p['stock'])?></span>
@@ -170,21 +226,21 @@ admin_header('商业中心');
             <td style="white-space:nowrap">
               <?php if (!empty($p['promo']['price'])): ?>
               <span style="font-size:11px;color:var(--danger);font-weight:700">促销 ¥<?=$p['promo']['price']?></span>
-              <a href="?clear_promo=<?=urlencode($p['id'])?>" style="font-size:10px;color:var(--muted)">清除</a>
+              <a href="/commerce?tab=products&clear_promo=<?=urlencode($p['id'])?>" style="font-size:10px;color:var(--muted)">清除</a>
               <?php else: ?><span style="font-size:10px;color:var(--faint)">—</span><?php endif; ?>
               <button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px" onclick="document.getElementById('promo-<?=md5($p['id'])?>').style.display='block'">促销</button>
-              <form method="post" id="promo-<?=md5($p['id'])?>" style="display:none;margin-top:4px">
+              <form method="post" action="/commerce?tab=products" id="promo-<?=md5($p['id'])?>" style="display:none;margin-top:4px">
                 <?= csrf_field() ?>
                 <input type="hidden" name="set_promo" value="1">
                 <input type="hidden" name="product_id" value="<?=htmlspecialchars($p['id'])?>">
-                <input type="number" name="promo_price" placeholder="折扣价 ¥" value="<?=htmlspecialchars($p['promo']['price'] ?? '')?>" style="width:70px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
-                <input type="datetime-local" name="promo_start" value="<?=$p['promo']['start']?str_replace(' ','T',substr($p['promo']['start'],0,16)):''?>" style="padding:4px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
-                <input type="datetime-local" name="promo_end" value="<?=$p['promo']['end']?str_replace(' ','T',substr($p['promo']['end'],0,16)):''?>" style="padding:4px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
+                <input type="number" name="promo_price" placeholder="折扣价 ¥" value="<?=htmlspecialchars((string)($p['promo']['price'] ?? ''))?>" style="width:70px;padding:4px 6px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
+                <input type="datetime-local" name="promo_start" value="<?=!empty($p['promo']['start'])?str_replace(' ','T',substr($p['promo']['start'],0,16)):''?>" style="padding:4px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
+                <input type="datetime-local" name="promo_end" value="<?=!empty($p['promo']['end'])?str_replace(' ','T',substr($p['promo']['end'],0,16)):''?>" style="padding:4px;border:1.5px solid var(--border);border-radius:6px;font-size:11px">
                 <button class="btn btn-s btn-sm" style="padding:2px 8px;font-size:11px">设置</button>
               </form>
             </td>
             <td>
-              <form method="post" style="display:inline" data-confirm="删除商品？">
+              <form method="post" action="/commerce?tab=products" style="display:inline" data-confirm="删除商品？">
                 <?= csrf_field() ?>
                 <input type="hidden" name="delete_product" value="1">
                 <input type="hidden" name="product_id" value="<?=htmlspecialchars($p['id'])?>">
@@ -200,7 +256,7 @@ admin_header('商业中心');
     <!-- 发布 Skill 为商品 -->
     <div class="card" style="margin-bottom:24px">
       <h2>🚀 发布 Skill 为商品</h2>
-      <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <form method="post" action="/commerce?tab=products" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
         <?= csrf_field() ?>
         <input type="hidden" name="publish_skill" value="1">
         <div class="field"><label>选择 Skill</label><select name="skill_id"><?php foreach ($skills as $s): ?><option value="<?=htmlspecialchars($s['id'])?>"><?=htmlspecialchars($s['title'])?></option><?php endforeach; ?></select></div>
@@ -216,7 +272,7 @@ admin_header('商业中心');
     <!-- 创建 API 套餐 -->
     <div class="card" style="margin-bottom:24px">
       <h2>🔌 创建 API 套餐</h2>
-      <form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <form method="post" action="/commerce?tab=products" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
         <?= csrf_field() ?>
         <input type="hidden" name="create_api_plan" value="1">
         <div class="field"><label>套餐 ID</label><input type="text" name="plan_id" placeholder="如 go_basic" style="width:120px"></div>
@@ -251,6 +307,7 @@ admin_header('商业中心');
         </tbody>
       </table>
     </div>
+    <?php endif; ?>
   </div>
 </div>
 <?php admin_footer(); ?>

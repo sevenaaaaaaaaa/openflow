@@ -669,12 +669,13 @@ PluginSystem::register_mcp_tool(
     }
 );
 
-// ── 后台全原生可视化内容工厂（已融合至 /content-hub 默认入口，此处复用同一渲染器兼容旧链接）──
+// ── 插件配置与诊断页（日常内容生产已原生融合至 /content-hub，此处默认进入 API 与协同配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/MFlowWorkspace.php';
     mflow_render_workspace([
         'base_url'  => '/plugin-admin/' . $PID,
         'tab_param' => 'tab',
+        'tab'       => isset($_GET['tab']) ? (string)$_GET['tab'] : 'agent-api',
         'embedded'  => false,
     ]);
 });

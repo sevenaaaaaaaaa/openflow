@@ -273,12 +273,13 @@ PluginSystem::register_mcp_tool(
     fn(array $args): array => lf_sign_media_url((string)($args['media_path'] ?? ''), (string)($args['email'] ?? ''), (int)($args['ttl_seconds'] ?? 3600))
 );
 
-// ── 后台全原生学院与训练营工作台（已融合至 /manage-courses 学院与活动，此处复用同一渲染器兼容旧链接）──
+// ── 插件配置与诊断页（日常课程与训练营已原生融合至 /manage-courses，此处默认进入 SKU 映射与配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/LearnFlowWorkspace.php';
     learnflow_render_workspace([
         'base_url'    => '/plugin-admin/' . $PID,
         'tab_param'   => 'tab',
+        'tab'         => isset($_GET['tab']) ? (string)$_GET['tab'] : 'config',
         'embedded'    => false,
         'render_tabs' => true,
     ]);

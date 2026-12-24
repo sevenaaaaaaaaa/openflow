@@ -16,5 +16,5 @@
     "sort": 22
   },
   "provides": ["knowledge_sync"],
-  "permissions": ["config", "log", "api", "menu", "page", "data.read"]
+  "permissions": ["config", "log", "api", "menu", "page", "data.read", "mcp"]
 }

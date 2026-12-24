@@ -178,8 +178,13 @@ admin_header('能力与插件中心');
             <td><span class="badge <?=$isOn ? 'badge-green' : 'badge-gray'?>"><?=$isOn ? '已开启' : '已关闭'?></span></td>
             <td style="white-space:nowrap">
               <a href="?toggle=<?=urlencode($pid)?>&csrf_token=<?=urlencode(csrf_token())?>" class="btn <?=$isOn ? 'btn-ghost' : 'btn-primary'?> btn-sm"><?=$isOn ? '关闭' : '开启'?></a>
-              <?php if ($isOn): ?>
-              <a href="/plugin-admin/<?=urlencode($pid)?>" class="btn btn-ghost btn-sm">配置</a>
+              <?php if ($isOn):
+                $mergedWb = function_exists('admin_nav_merged_workbenches') ? (admin_nav_merged_workbenches()[$pid] ?? null) : null;
+              ?>
+                <?php if ($mergedWb): ?>
+                <a href="<?=htmlspecialchars($mergedWb['url'])?>" class="btn btn-primary btn-sm">打开工作台</a>
+                <?php endif; ?>
+                <a href="/plugin-admin/<?=urlencode($pid)?>" class="btn btn-ghost btn-sm"><?=$mergedWb ? '配置与诊断' : '配置'?></a>
               <?php endif; ?>
               <?php $backs = PluginSystem::plugin_backups($pid); if ($backs): ?>
               <a href="?rollback=<?=urlencode($pid)?>&csrf_token=<?=urlencode(csrf_token())?>" class="btn btn-ghost btn-sm" data-confirm="回滚到上一个备份版本？">回滚 (<?=count($backs)?>)</a>

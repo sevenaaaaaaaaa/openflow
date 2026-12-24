@@ -15,5 +15,9 @@
     "badge": "Studio",
     "sort": 20
   },
-  "permissions": ["config", "log", "api", "menu", "page"]
+  "provides": ["local_knowledge"],
+  "events": {
+    "publishes": ["content.draft.created", "litmus.note.synced"]
+  },
+  "permissions": ["config", "log", "api", "menu", "page", "data.read", "data.write", "events.pub", "mcp"]
 }

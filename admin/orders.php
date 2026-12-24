@@ -103,9 +103,9 @@ a.od-kpi:hover{border-color:var(--border-strong)}
     <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap">
       <div><span class="badge badge-green">Billing 能力槽</span> 当前由 <strong><?=htmlspecialchars($billingProvider)?></strong> 接管收款与订阅同步（交易台账 <?=count($billingLedger)?> 条）<?php if ($pfExcOpen > 0): ?> · <span class="badge badge-red"><?=$pfExcOpen?> 笔支付异常待核账</span><?php endif; ?></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a href="/plugin-admin/<?=urlencode($billingProvider)?>?tab=finance" class="btn btn-ghost btn-sm">财务看板</a>
-        <a href="/plugin-admin/<?=urlencode($billingProvider)?>?tab=exceptions" class="btn btn-ghost btn-sm">异常订单中心<?=$pfExcOpen > 0 ? " ({$pfExcOpen})" : ''?></a>
-        <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">管理收款引擎 →</a>
+        <a href="/commerce?tab=finance" class="btn btn-ghost btn-sm">财务看板</a>
+        <a href="/commerce?tab=exceptions" class="btn btn-ghost btn-sm">异常订单中心<?=$pfExcOpen > 0 ? " ({$pfExcOpen})" : ''?></a>
+        <a href="/commerce?tab=orders" class="btn btn-ghost btn-sm">统一交易中心 →</a>
       </div>
     </div>
     <?php endif; ?>
@@ -180,11 +180,11 @@ a.od-kpi:hover{border-color:var(--border-strong)}
     <?php if ($billingProvider !== '' && $billingProvider !== 'native'): ?>
     <div class="card lst-card" style="margin-top:18px">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 8px">
-        <h2 style="margin:0;font-size:15px">外部收款引擎同步台账（<?=htmlspecialchars($billingProvider)?> · <?=count($billingLedger)?>）</h2>
-        <a href="/plugin-admin/<?=urlencode($billingProvider)?>" class="btn btn-ghost btn-sm">查看全部 →</a>
+        <h2 style="margin:0;font-size:15px">统一交易台账（<?=htmlspecialchars($billingProvider)?> · <?=count($billingLedger)?>）</h2>
+        <a href="/commerce?tab=orders" class="btn btn-ghost btn-sm">查看全部 →</a>
       </div>
       <?php if (empty($billingLedger)): ?>
-        <div style="padding:12px 18px 18px"><?=empty_state('暂无外部同步交易', '在外部收款引擎配置 Webhook 并完成一笔支付后，交易事件会实时同步到这里。', '前往配置收款引擎', '/plugin-admin/' . urlencode($billingProvider))?></div>
+        <div style="padding:12px 18px 18px"><?=empty_state('暂无同步交易', '完成首笔收款或在统一交易中心建单后，交易记录会实时同步到这里。', '进入统一交易中心', '/commerce?tab=orders')?></div>
       <?php else: ?>
       <table class="lst-table">
         <thead><tr><th>订单号</th><th>事件</th><th>买家邮箱</th><th>商品 SKU</th><th>金额</th><th>同步时间</th></tr></thead>

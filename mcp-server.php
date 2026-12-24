@@ -230,6 +230,41 @@ function mcp_call(string $name, array $args): array {
             if ($email === '') return ['content'=>[['type'=>'text','text'=>json_encode(['error'=>'email required'])]]];
             $r = crm_ensure_lead($email, (string)($args['name'] ?? ''));
             return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>true,'lead'=>$email], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'objects_catalog':
+            require_once __DIR__ . '/lib/UnifiedObjects.php';
+            $out = ['catalog' => uo_catalog()];
+            if (!isset($args['include_overview']) || !empty($args['include_overview'])) {
+                $out['overview'] = uo_overview();
+            }
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'objects_query':
+            require_once __DIR__ . '/lib/UnifiedObjects.php';
+            $out = uo_query((string)($args['type'] ?? ''), [
+                'q'      => (string)($args['q'] ?? ''),
+                'status' => (string)($args['status'] ?? ''),
+                'person' => (string)($args['person'] ?? ''),
+                'limit'  => (int)($args['limit'] ?? 50),
+            ]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'person_360':
+            require_once __DIR__ . '/lib/UnifiedObjects.php';
+            $g = uo_person_graph((string)($args['id'] ?? ''));
+            return ['content'=>[['type'=>'text','text'=>json_encode($g ?: ['ok' => false, 'error' => 'person_not_found'], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'goal_orchestrate':
+            require_once __DIR__ . '/lib/GoalOrchestrator.php';
+            $out = uo_orchestrate_goal((string)($args['goal'] ?? ''), [
+                'keyword'             => (string)($args['keyword'] ?? ''),
+                'target_revenue'      => $args['target_revenue'] ?? null,
+                'product_slug'        => (string)($args['product_slug'] ?? ''),
+                'course_slug'         => (string)($args['course_slug'] ?? ''),
+                'materialize_actions' => !empty($args['materialize_actions']),
+                'operator'            => 'mcp',
+            ]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
     }
     // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
     $pTools = PluginSystem::mcp_tools();

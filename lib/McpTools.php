@@ -111,6 +111,15 @@ function mcp_tools(): array
      'inputSchema'=>['type'=>'object','properties'=>['email'=>['type'=>'string'],'subject'=>['type'=>'string'],'content'=>['type'=>'string']],'required'=>['email']]],
     ['name'=>'lead_create', 'description'=>'创建一条 CRM 线索（lead）',
      'inputSchema'=>['type'=>'object','properties'=>['email'=>['type'=>'string'],'name'=>['type'=>'string']],'required'=>['email']]],
+    // ── P3 九类统一业务对象与跨产品 AI 目标编排 ──
+    ['name'=>'objects_catalog', 'description'=>'获取 OpenFlow 九类统一业务对象（Person/Asset/Campaign/Page/Journey/Order/Entitlement/Insight/Action）的权威写主、引用关系与全域计数快照',
+     'inputSchema'=>['type'=>'object','properties'=>['include_overview'=>['type'=>'boolean']]]],
+    ['name'=>'objects_query', 'description'=>'按统一对象类型查询业务对象（支持 q 搜索、status 状态与 person 邮箱过滤）',
+     'inputSchema'=>['type'=>'object','required'=>['type'],'properties'=>['type'=>['type'=>'string'],'q'=>['type'=>'string'],'status'=>['type'=>'string'],'person'=>['type'=>'string'],'limit'=>['type'=>'integer']]]],
+    ['name'=>'person_360', 'description'=>'查询单个客户（Person）的完整 360° 跨模块图谱：画像、线索、PayFlow 订单、统一订阅、学院学籍、旅程、AI 提案与完整时间线',
+     'inputSchema'=>['type'=>'object','required'=>['id'],'properties'=>['id'=>['type'=>'string']]]],
+    ['name'=>'goal_orchestrate', 'description'=>'按业务目标编排跨 TIPS 家族能力执行计划（默认 dry_run 只读规划；materialize_actions=true 时仅写入待审批 Action 提案与选题草稿）',
+     'inputSchema'=>['type'=>'object','required'=>['goal'],'properties'=>['goal'=>['type'=>'string'],'keyword'=>['type'=>'string'],'target_revenue'=>['type'=>'number'],'product_slug'=>['type'=>'string'],'course_slug'=>['type'=>'string'],'materialize_actions'=>['type'=>'boolean']]]],
 ];
 }
 
