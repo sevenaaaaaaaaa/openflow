@@ -20,6 +20,14 @@ require_once __DIR__ . '/../lib/ProDeck.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: private, no-store');
+header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
+header('CDN-Cache-Control: no-store');
+header('Cloudflare-CDN-Cache-Control: no-store');
+if (pd_is_crawler_ua((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'error' => '禁止爬虫访问'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $rawBody = (string)file_get_contents('php://input');
 $jsonBody = json_decode($rawBody, true);
@@ -167,14 +175,15 @@ $needRank = static function (int $minRank, string $msg) use ($rank): void {
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' || $action === 'sync') {
     $act = rh_active_version($pid);
-    $comments = pd_comments($pid);
+    $canSeeCollab = is_logged_in() || !empty($_SESSION['member_id']) || $share !== null;
+    $comments = $canSeeCollab ? pd_comments($pid) : [];
     // 数据隔离：匿名访客不返回他人提交的表单明细，且协作者列表脱敏隐藏邮箱/内部标识
     $records = $rank >= 2 ? pd_records($pid, '', 100) : [];
-    $collabsSafe = array_map(static function (array $c) use ($rank): array {
+    $collabsSafe = $canSeeCollab ? array_map(static function (array $c) use ($rank): array {
         $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
         if ($rank >= 4) $row['identity'] = (string)$c['identity'];
         return $row;
-    }, pd_collaborators($pid));
+    }, pd_collaborators($pid)) : [];
     $out = [
         'ok' => true,
         'project' => [

@@ -10,7 +10,7 @@ declare(strict_types=1);
 header('Cache-Control: private, no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 header('Vary: Cookie, Accept');
-header('X-Robots-Tag: noindex, nofollow');
+header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
 
 $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
 $projects = pd_accessible_projects();
@@ -55,7 +55,7 @@ header('X-Content-Type-Options: nosniff');
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <title>ProDeck · 项目工作空间</title>
 <style>
 :root{--bg:#f8fafc;--surface:#ffffff;--fg:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#2563eb;--accent-soft:#eff6ff;--ok:#16a34a;--ok-soft:#ecfdf5;--danger:#dc2626;--danger-soft:#fef2f2;--shadow:0 1px 2px rgba(15,23,42,.05)}

@@ -144,6 +144,16 @@ if ($ready) {
     $r2 = req_http($port, 'GET', '/p/', ['Accept' => 'text/html']);
     check('匿名访问 /p/ 直接返回 200', $r2['status'] === 200, 'got ' . $r2['status']);
 
+    // 1b) 搜索引擎 / AI 爬虫在 ProDeck 路由上硬拦截，robots.txt 同步屏蔽
+    $rBot1 = req_http($port, 'GET', '/p', ['Accept' => 'text/html', 'User-Agent' => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)']);
+    check('Googlebot 访问 /p 返回 403', $rBot1['status'] === 403, 'got ' . $rBot1['status']);
+    $rBot2 = req_http($port, 'GET', '/p/open-deck', ['Accept' => 'text/html', 'User-Agent' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2']);
+    check('GPTBot 访问 /p/{slug} 返回 403', $rBot2['status'] === 403, 'got ' . $rBot2['status']);
+    $rBot3 = req_http($port, 'GET', '/api/prodeck?action=list', ['Accept' => 'application/json', 'User-Agent' => 'Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)']);
+    check('Bytespider 访问 /api/prodeck 返回 403', $rBot3['status'] === 403, 'got ' . $rBot3['status']);
+    $rRobots = req_http($port, 'GET', '/robots.txt');
+    check('robots.txt 屏蔽 /p/ 与 /prodeck', str_contains($rRobots['body'], 'Disallow: /p/') && str_contains($rRobots['body'], 'Disallow: /prodeck'));
+
     // 2) 匿名直接浏览公开项目 /p/open-deck -> 200 只读 + 登录以编辑入口
     $r3 = req_http($port, 'GET', '/p/open-deck', ['Accept' => 'text/html']);
     check('匿名浏览公开项目 /p/open-deck 返回 200', $r3['status'] === 200, 'got ' . $r3['status']);

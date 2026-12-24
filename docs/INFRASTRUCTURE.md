@@ -177,3 +177,18 @@ zone 的 Cache Rules（ruleset `e1d4b108650e409daff68bbc3f0f1b82`，"Cache Dynam
 宽规则覆盖（实测仍 HIT），必须写成宽规则的排除条件。
 
 验证：`cf-cache-status: DYNAMIC`（三次连续请求都不缓存）；撤销 token 后 CF 立即返回 404。
+
+## ProDeck 托管 Deck：公开只读 + 防爬虫（2026-12-23）
+
+全部 14 个 ProDeck 托管项目改为 `public`：凭链接免登录只读浏览，编辑/发版/评论仍需登录。
+爬虫防护分三层：
+
+1. `robots.txt` 在默认组、中文搜索引擎组、国际 AI 搜索组中统一 `Disallow: /p$`、`/p/`、`/p?`、`/r/`、`/prodeck`；
+2. `p.php` 与 `api/prodeck.php` 对已知搜索引擎 / AI 爬虫 UA 返回 `403`，并下发
+   `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai`；
+3. 同一条 Cloudflare Cache Rule（`e1d4b108650e409daff68bbc3f0f1b82`）已追加
+   `not starts_with(path, "/p/")`、`path ne "/p"`、`not starts_with(path, "/r/")`、
+   `not starts_with(path, "/prodeck")`，防止缓存规则绕过源站拦截。
+
+验证：浏览器 UA 访问 14 个项目均 `200` 且 `cf-cache-status: DYNAMIC`；
+Googlebot / Bingbot / Baiduspider / GPTBot / ClaudeBot / PerplexityBot / Bytespider / SemrushBot 等均 `403`。

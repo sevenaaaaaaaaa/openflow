@@ -14,6 +14,17 @@ $root = __DIR__;
 require_once $root . '/admin/config.php';
 require_once $root . '/lib/ProDeck.php';
 
+$pdRobotsHeader = 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai';
+if (pd_is_crawler_ua((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('X-Robots-Tag: ' . $pdRobotsHeader);
+    exit('Forbidden');
+}
+header('X-Robots-Tag: ' . $pdRobotsHeader);
+header('CDN-Cache-Control: no-store');
+header('Cloudflare-CDN-Cache-Control: no-store');
+
 $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
 $path = (string)parse_url($uri, PHP_URL_PATH);
 $prefix = str_starts_with($path, '/r/') || $path === '/r' ? '/r/' : '/p/';
@@ -166,6 +177,7 @@ if (!$isRaw) {
     $rank = pd_role_rank($actorCtx['role']);
     $canManage = pd_can_manage();
     $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
+    $canSeeCollab = $isAuthed || $share !== null;
     $versions = ($rank >= 4 || $canManage) ? rh_versions($pid) : [];
     $manageUrl = '/p?manage=' . rawurlencode($slug);
     $collabsSafe = array_map(static function (array $c) use ($rank): array {
@@ -181,16 +193,16 @@ if (!$isRaw) {
         'token' => $token,
         'me' => ['actor' => $actorCtx['actor'], 'role' => $actorCtx['role']],
         'state' => $state,
-        'comments' => pd_comments($pid),
+        'comments' => $canSeeCollab ? pd_comments($pid) : [],
         'records' => $rank >= 2 ? pd_records($pid, '', 100) : [],
-        'collaborators' => $collabsSafe,
+        'collaborators' => $canSeeCollab ? $collabsSafe : [],
     ];
     $bootJson = json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     $title = htmlspecialchars((string)$project['name'], ENT_QUOTES, 'UTF-8');
 
     header('Content-Type: text/html; charset=utf-8');
     header('X-Content-Type-Options: nosniff');
-    header('X-Robots-Tag: noindex, nofollow');
+    header('X-Robots-Tag: ' . $pdRobotsHeader);
     header('Cache-Control: private, no-store, no-cache, must-revalidate');
     header('Pragma: no-cache');
     header('Vary: Cookie');
@@ -200,7 +212,7 @@ if (!$isRaw) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
 <title><?= $title ?> · ProDeck</title>
 <style>
 :root{--bg:#f8fafc;--fg:#0f172a;--muted:#64748b;--border:#e2e8f0;--surface:#ffffff;--accent:#2563eb;--accent-soft:#eff6ff;--danger:#dc2626}
@@ -418,7 +430,7 @@ rh_log_view($pid, $verNum, '/' . $relNorm);
 $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 header('Content-Type: ' . rh_mime($file));
 header('X-Content-Type-Options: nosniff');
-header('X-Robots-Tag: noindex, nofollow');
+header('X-Robots-Tag: ' . $pdRobotsHeader);
 if (in_array($ext, ['html', 'htm', 'svg'], true)) {
     header('Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
 }

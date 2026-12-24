@@ -1,20 +1,32 @@
 # robots.txt - nownexts.com
-# OpenFlow Growth Operating System
+# OpenFlow Growth Operating System (林下 Understory)
 #
-# 单一 User-agent: * 分组覆盖全部爬虫（含 GPTBot/ClaudeBot 等 AI 爬虫）：
-# robots 协议中分组各自独立、最具体分组整体生效，若给 AI 爬虫单开只含 Allow 的分组，
-# 它们将不再继承下面的 Disallow，/admin /api /data 会被爬——故刻意不再单开 AI 分组。
+# Content-Signal 口径与 /llms.txt 保持一致：
+#   search=yes    允许搜索引擎收录与检索结果展示
+#   ai-input=yes  允许 AI 搜索引擎实时检索、引用与问答（GEO / RAG grounding）
+#   ai-train=no   默认不开放语料给模型预训练/微调（独立策略，见文末训练爬虫分组）
+#
+# 注意：robots 协议中特定 User-agent 分组不会继承 User-agent: * 的 Disallow，
+# 因此每个显式放行的爬虫分组都必须重复敏感路径 Disallow。
+#
+# ProDeck 托管 Deck（/p/、/r/、/prodeck）允许凭链接只读访问，但禁止所有搜索引擎与 AI 爬虫抓取。
 
+# ─── 默认规则 ───
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
-
-# 后台与内部目录
+Allow: /uploads/articles/
 Disallow: /admin/
 Disallow: /xmp/
 Disallow: /console
 Disallow: /login
 Disallow: /manage-
 Disallow: /plugin-admin/
+Disallow: /p$
+Disallow: /p/
+Disallow: /p?
+Disallow: /r/
+Disallow: /prodeck
 Disallow: /api/
 Disallow: /data/
 Disallow: /uploads/
@@ -24,8 +36,6 @@ Disallow: /includes/
 Disallow: /lib/
 Disallow: /tmp/
 Disallow: /.git/
-
-# 工具页：搜索结果 / 会员 / 投稿表单（薄内容，不进索引）
 Disallow: /search
 Disallow: /search.php
 Disallow: /member
@@ -35,5 +45,92 @@ Disallow: /register
 Disallow: /navigation/submit
 Disallow: /nav-submit.php
 
-# 站点地图（文章 URL 已并入主 sitemap，不再单独声明）
+# ─── 中文搜索与中文 AI 引擎爬虫（显式放行，保障中文 GEO 引用源） ───
+User-agent: Baiduspider
+User-agent: Bytespider
+User-agent: KimiBot
+User-agent: PetalBot
+User-agent: Sogou web spider
+User-agent: 360Spider
+User-agent: YisouSpider
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Allow: /uploads/articles/
+Disallow: /admin/
+Disallow: /xmp/
+Disallow: /console
+Disallow: /login
+Disallow: /manage-
+Disallow: /plugin-admin/
+Disallow: /p$
+Disallow: /p/
+Disallow: /p?
+Disallow: /r/
+Disallow: /prodeck
+Disallow: /api/
+Disallow: /data/
+Disallow: /uploads/
+Disallow: /vendor/
+Disallow: /bin/
+Disallow: /includes/
+Disallow: /lib/
+Disallow: /tmp/
+Disallow: /.git/
+Disallow: /search
+Disallow: /search.php
+Disallow: /member
+Disallow: /member.php
+Disallow: /account
+Disallow: /register
+Disallow: /navigation/submit
+Disallow: /nav-submit.php
+
+# ─── 国际 AI 搜索与实时引用爬虫（GEO / RAG grounding 放行） ───
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Allow: /uploads/articles/
+Disallow: /admin/
+Disallow: /xmp/
+Disallow: /console
+Disallow: /login
+Disallow: /manage-
+Disallow: /plugin-admin/
+Disallow: /p$
+Disallow: /p/
+Disallow: /p?
+Disallow: /r/
+Disallow: /prodeck
+Disallow: /api/
+Disallow: /data/
+Disallow: /uploads/
+Disallow: /vendor/
+Disallow: /bin/
+Disallow: /includes/
+Disallow: /lib/
+Disallow: /tmp/
+Disallow: /.git/
+Disallow: /search
+Disallow: /search.php
+Disallow: /member
+Disallow: /member.php
+Disallow: /account
+Disallow: /register
+Disallow: /navigation/submit
+Disallow: /nav-submit.php
+
+# ─── 模型预训练爬虫（独立决策，默认禁止；与 /llms.txt ai_training: disallowed 一致） ───
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: CCBot
+Disallow: /
+
+# 站点地图与 LLM 索引
 Sitemap: https://nownexts.com/sitemap.xml

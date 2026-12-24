@@ -146,6 +146,18 @@ function rh_ext_allowed(string $filename): bool {
     return $ext !== '' && in_array($ext, RH_ALLOWED_EXTS, true);
 }
 
+/**
+ * 识别主流搜索引擎 / AI 爬虫 UA（用于 ProDeck 项目页硬拦截）。
+ * 注意：仅用于 /p、/r、/prodeck 等 ProDeck 路径，不影响主站 GEO 放行策略。
+ */
+function pd_is_crawler_ua(string $ua): bool {
+    if ($ua === '') return false;
+    return (bool)preg_match(
+        '~(?:googlebot|bingbot|bingpreview|msnbot|adidxbot|baiduspider|yandex(?:bot|images)?|duckduckbot|duckassistbot|applebot|sogou|360spider|haosouspider|yisouspider|slurp|bytespider|petalbot|kimi(?:bot|search)|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-searchbot|claude-user|anthropic-ai|perplexitybot|perplexity-user|google-extended|ccbot|cohere-ai|meta-externalagent|facebookexternalhit|amazonbot|diffbot|ai2bot|youbot|imagesiftbot|omgilibot|scrapy|semrushbot|ahrefsbot|mj12bot|dotbot|dataforseobot|blexbot|seznambot|zoominfobot|screaming frog|sitebulb|googleother|google-inspectiontool)~i',
+        $ua
+    );
+}
+
 function rh_normalize_rel(string $raw): ?string {
     $cleaned = trim(str_replace('\\', '/', $raw));
     if ($cleaned === '' || str_starts_with($cleaned, '/') || preg_match('/^[A-Za-z]:/', $cleaned)) {

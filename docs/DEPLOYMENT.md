@@ -183,9 +183,9 @@ php-fpm 对接），基础版在 `deploy/nginx.conf.example`。配 php-fpm（`ww
 
 1. Cloudflare 添加站点 → DNS：`A @ <服务器IP> ✅已代理`，`CNAME www @ ✅`。
 2. SSL/TLS 模式选 **Full**（源站有证书即可；要 Strict 需源站装 CF Origin 证书或有效公共证书）。
-3. 缓存：HTML 默认遵源站；后台 `/xmp/*`、只读分享 `/s/*`、登录/支付回跳不要边缘缓存
-   （我们踩过：宽泛的匿名 HTML 缓存规则把 `/s/{token}` 缓存住，撤销后外部还能开 10 分钟——
-   解决办法是把 `/s/` 写进该规则的排除条件，而不是另加 cache:false 规则，后者会被宽规则覆盖）。
+3. 缓存：HTML 默认遵源站；后台 `/xmp/*`、只读分享 `/s/*`、ProDeck `/p/*`、`/r/*`、`/prodeck`、登录/支付回跳不要边缘缓存
+   （我们踩过：宽泛的匿名 HTML 缓存规则把 `/s/{token}`、`/p/*` 缓存住——
+   解决办法是把 `/s/`、`/p/`、`/r/`、`/prodeck` 写进该规则的排除条件，而不是另加 cache:false 规则，后者会被宽规则覆盖）。
 4. **静态资产走 R2**（可选但强烈推荐，源站磁盘和带宽大幅下降）：
    - R2 建桶（如 `your-static`）→ 生成 API Token（权限：该桶 Object Read & Write）；
    - 本机 `export R2_KEY=… R2_SECRET=… R2_ENDPOINT=… R2_BUCKET=…` 后跑 `python3 deploy/sync-r2.py`
