@@ -265,6 +265,19 @@ function mcp_call(string $name, array $args): array {
                 'operator'            => 'mcp',
             ]);
             return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'seo_report_list':
+            require_once __DIR__ . '/lib/SeoReportSystem.php';
+            $list = seo_report_list((string)($args['period_type'] ?? ''), (int)($args['limit'] ?? 20));
+            return ['content'=>[['type'=>'text','text'=>json_encode(['ok' => true, 'count' => count($list), 'items' => $list], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'seo_report_generate':
+            require_once __DIR__ . '/lib/SeoReportSystem.php';
+            $res = seo_report_generate((string)($args['period_type'] ?? 'weekly'), [
+                'anchor_date'   => (string)($args['anchor_date'] ?? ''),
+                'enqueue_decay' => !empty($args['enqueue_decay']),
+            ]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($res, JSON_UNESCAPED_UNICODE)]]];
     }
     // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
     $pTools = PluginSystem::mcp_tools();

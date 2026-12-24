@@ -5,11 +5,12 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/nps-lib.php';
 require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
+require_once dirname(__DIR__) . '/lib/SeoReportSystem.php';
 require_login();
 require_perm('settings');
 
 $insTab = (string)($_GET['tab'] ?? 'overview');
-if (!in_array($insTab, ['overview', 'feed', 'verify', 'console', 'config'], true)) {
+if (!in_array($insTab, ['overview', 'seo_reports', 'feed', 'verify', 'console', 'config'], true)) {
     $insTab = 'overview';
 }
 $ifMetrics = inflow_cdp_metrics();
@@ -21,6 +22,41 @@ if ($insTab === 'overview' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_P
     $ifPostMsg = $pr['msg'];
     $ifPostType = $pr['type'];
     $ifMetrics = inflow_cdp_metrics();
+}
+
+$seoReportsList = seo_report_list('', 30);
+$activeSeoReport = null;
+if ($insTab === 'seo_reports') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seo_act'])) {
+        csrf_verify();
+        $sAct = (string)$_POST['seo_act'];
+        if ($sAct === 'generate_weekly' || $sAct === 'generate_monthly') {
+            $pType = $sAct === 'generate_monthly' ? 'monthly' : 'weekly';
+            $anchor = trim((string)($_POST['anchor_date'] ?? ''));
+            $enq = !empty($_POST['enqueue_decay']);
+            $gen = seo_report_generate($pType, ['anchor_date' => $anchor, 'enqueue_decay' => $enq]);
+            if (!empty($gen['ok'])) {
+                $activeSeoReport = $gen['report'];
+                $ifPostMsg = '已生成 ' . (string)$activeSeoReport['title'] . '（RULES-10 强制环比校验通过）。';
+                $seoReportsList = seo_report_list('', 30);
+            } else {
+                $ifPostType = 'error';
+                $ifPostMsg = '生成失败：' . (string)($gen['error'] ?? '未知错误');
+            }
+        } elseif ($sAct === 'enqueue_decay' && !empty($_POST['report_id'])) {
+            $loaded = seo_report_get((string)$_POST['report_id']);
+            if ($loaded && !empty($loaded['decay_pages'])) {
+                $enq = seo_report_enqueue_decay_tasks((array)$loaded['decay_pages'], (string)($loaded['period_key'] ?? date('Y-m')));
+                $activeSeoReport = $loaded;
+                $ifPostMsg = '已将 ' . count($enq) . ' 个衰减页面推入 MFlow decay_rework 改稿队列。';
+            }
+        }
+    }
+    if ($activeSeoReport === null) {
+        $reqId = trim((string)($_GET['report_id'] ?? ''));
+        if ($reqId !== '') $activeSeoReport = seo_report_get($reqId);
+        elseif (!empty($seoReportsList[0]['id'])) $activeSeoReport = seo_report_get((string)$seoReportsList[0]['id']);
+    }
 }
 
 $submissions = json_read(DATA_DIR . '/submissions/index.json');
@@ -100,6 +136,7 @@ admin_header('洞察中心 · CDP 与 inFlow');
 
     <nav class="of-flow-tabs" data-provider="insight-flow">
       <a class="of-flow-tab <?=$insTab === 'overview' ? 'on' : ''?>" href="/insights?tab=overview">CDP × 洞察总览</a>
+      <a class="of-flow-tab <?=$insTab === 'seo_reports' ? 'on' : ''?>" href="/insights?tab=seo_reports">SEO 环比周/月报 (<?=count($seoReportsList)?>)</a>
       <a class="of-flow-tab <?=$insTab === 'feed' ? 'on' : ''?>" href="/insights?tab=feed">inFlow 外部情报 (<?=$ifMetrics['insights']?>)</a>
       <a class="of-flow-tab <?=$insTab === 'verify' ? 'on' : ''?>" href="/insights?tab=verify">14 天验证队列 (<?=$ifMetrics['pending_verifs']?>)</a>
       <a class="of-flow-tab <?=$insTab === 'console' ? 'on' : ''?>" href="/insights?tab=console">inFlow 控制台</a>
@@ -108,7 +145,107 @@ admin_header('洞察中心 · CDP 与 inFlow');
 
     <?php if ($ifPostMsg): ?><?=msg($ifPostType, $ifPostMsg)?><?php endif; ?>
 
-    <?php if ($insTab !== 'overview'): ?>
+    <?php if ($insTab === 'seo_reports'): ?>
+      <div class="card" style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">SEO 周报 / 月报强制环比中心（RULES-10）</h2>
+            <p class="text-sm text-muted" style="margin:0">所有维度强制输出上期 vs 本期绝对变化、百分比及不等长窗口日均值，每节自动产出「问题 / 根源 / 缓解」三段洞察，并支持衰减页一键回流 MFlow 改稿。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <form method="post" style="display:inline-flex;gap:6px;align-items:center">
+              <?=csrf_field()?>
+              <input type="hidden" name="seo_act" value="generate_weekly">
+              <button class="btn btn-primary btn-sm">生成本周 SEO 环比周报</button>
+            </form>
+            <form method="post" style="display:inline-flex;gap:6px;align-items:center">
+              <?=csrf_field()?>
+              <input type="hidden" name="seo_act" value="generate_monthly">
+              <button class="btn btn-ghost btn-sm">生成本月 SEO 环比月报</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <?php if ($activeSeoReport): $w = (array)($activeSeoReport['window'] ?? []); ?>
+        <div class="card" style="margin-bottom:16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div>
+              <h3 style="margin:0"><?=htmlspecialchars((string)$activeSeoReport['title'])?></h3>
+              <div class="text-sm text-muted">
+                本期 <code><?=htmlspecialchars((string)($w['current_start'] ?? ''))?></code>～<code><?=htmlspecialchars((string)($w['current_end'] ?? ''))?></code>（<?=(int)($w['current_days'] ?? 0)?>天）
+                vs 上期 <code><?=htmlspecialchars((string)($w['prev_start'] ?? ''))?></code>～<code><?=htmlspecialchars((string)($w['prev_end'] ?? ''))?></code>（<?=(int)($w['prev_days'] ?? 0)?>天）
+                <?php if (!empty($w['unequal_window'])): ?><span class="badge badge-gray">已启用日均值口径</span><?php endif; ?>
+              </div>
+            </div>
+            <?php if (!empty($activeSeoReport['decay_pages'])): ?>
+            <form method="post">
+              <?=csrf_field()?>
+              <input type="hidden" name="seo_act" value="enqueue_decay">
+              <input type="hidden" name="report_id" value="<?=htmlspecialchars((string)$activeSeoReport['id'])?>">
+              <button class="btn btn-primary btn-sm">将 <?=count($activeSeoReport['decay_pages'])?> 个衰减页推入 MFlow 回炉</button>
+            </form>
+            <?php endif; ?>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:16px">
+            <?php foreach ((array)($activeSeoReport['core_metrics'] ?? []) as $m):
+              $tr = (string)($m['trend'] ?? 'flat');
+              $col = $tr === 'up' || $tr === 'new' ? 'var(--ok)' : ($tr === 'down' ? '#dc2626' : 'var(--text-3)');
+            ?>
+            <div class="metric-card" style="padding:14px">
+              <div class="lab"><?=htmlspecialchars((string)$m['label'])?></div>
+              <div class="val" style="font-size:22px"><?=htmlspecialchars(seo_report_fmt_num((float)$m['current']) . (string)$m['unit'])?></div>
+              <div class="text-sm" style="color:<?=$col?>;margin-top:4px"><?=htmlspecialchars((string)$m['display_mom'])?></div>
+              <div class="text-sm text-muted">上期：<?=htmlspecialchars(seo_report_fmt_num((float)$m['previous']) . (string)$m['unit'])?></div>
+            </div>
+            <?php endforeach; ?>
+          </div>
+
+          <?php foreach ((array)($activeSeoReport['sections'] ?? []) as $sec): $ins = (array)($sec['insight'] ?? []); ?>
+          <div style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;background:var(--surface-2)">
+            <strong><?=htmlspecialchars((string)($sec['title'] ?? ''))?></strong>
+            <div class="text-sm" style="margin-top:6px">💡 <b>问题</b>：<?=htmlspecialchars((string)($ins['problem'] ?? ''))?></div>
+            <div class="text-sm" style="margin-top:3px">🔍 <b>根源</b>：<?=htmlspecialchars((string)($ins['root_cause'] ?? ''))?></div>
+            <div class="text-sm" style="margin-top:3px">🛠 <b>缓解</b>：<?=htmlspecialchars((string)($ins['mitigation'] ?? ''))?></div>
+          </div>
+          <?php endforeach; ?>
+
+          <?php if (!empty($activeSeoReport['markdown'])): ?>
+          <details style="margin-top:12px">
+            <summary class="text-sm" style="cursor:pointer;color:var(--accent)">查看 / 复制完整 Markdown 报告原文</summary>
+            <pre style="margin-top:8px;padding:12px;border-radius:8px;background:var(--surface-2);overflow:auto;max-height:360px;font-size:12px"><?=htmlspecialchars((string)$activeSeoReport['markdown'])?></pre>
+          </details>
+          <?php endif; ?>
+        </div>
+      <?php else: ?>
+        <div class="card" style="margin-bottom:16px">
+          <?=empty_state('尚未生成 SEO 环比报告', '点击上方「生成本周 SEO 环比周报」或「生成本月 SEO 环比月报」，系统将基于真实流量、内容、线索与营收数据产出符合 RULES-10 的强制环比报告。', '返回洞察总览', '/insights?tab=overview')?>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($seoReportsList): ?>
+      <div class="card">
+        <h3 style="margin-top:0">历史周报 / 月报归档（<?=count($seoReportsList)?>）</h3>
+        <table>
+          <thead><tr><th>类型</th><th>标题与周期</th><th>PV 环比</th><th>自然搜索环比</th><th>衰减页</th><th>操作</th></tr></thead>
+          <tbody>
+            <?php foreach ($seoReportsList as $sr): ?>
+            <tr>
+              <td><span class="badge badge-gray"><?=($sr['period_type'] ?? '') === 'monthly' ? '月报' : '周报'?></span></td>
+              <td><strong><?=htmlspecialchars((string)($sr['title'] ?? ''))?></strong><div class="text-sm text-muted"><?=htmlspecialchars((string)($sr['current_start'] ?? ''))?> ～ <?=htmlspecialchars((string)($sr['current_end'] ?? ''))?></div></td>
+              <td class="text-sm"><?=htmlspecialchars((string)($sr['headline_mom']['pageviews'] ?? '—'))?></td>
+              <td class="text-sm"><?=htmlspecialchars((string)($sr['headline_mom']['organic_visits'] ?? '—'))?></td>
+              <td><?=(int)($sr['decay_count'] ?? 0)?></td>
+              <td><a class="btn btn-ghost btn-sm" href="/insights?tab=seo_reports&amp;report_id=<?=urlencode((string)($sr['id'] ?? ''))?>">查看</a></td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php endif; ?>
+
+    <?php elseif ($insTab !== 'overview'): ?>
       <?php
       inflow_render_workspace([
           'base_url'    => '/insights',

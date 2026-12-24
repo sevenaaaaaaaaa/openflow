@@ -47,6 +47,7 @@ function mcp_tool_meta(): array {
         'objects_catalog'          => ['read',  '',          '九类业务对象目录'],
         'objects_query'            => ['read',  '',          '统一业务对象查询'],
         'person_360'               => ['read',  'crm',       '客户 360° 图谱'],
+        'seo_report_list'          => ['read',  'insights',  'SEO 环比报告列表'],
         // ── 写操作：会改站点数据，必须有 write 权限，且逐次留痕 ──
         'article_create'           => ['write', 'articles',  '创建文章'],
         'article_publish'          => ['write', 'articles',  '发布文章'],
@@ -59,6 +60,7 @@ function mcp_tool_meta(): array {
         'email_send'               => ['write', 'email',       '发送邮件'],
         'lead_create'              => ['write', 'crm',         '创建线索'],
         'goal_orchestrate'         => ['write', 'flow',        '跨产品目标编排'],
+        'seo_report_generate'      => ['write', 'insights',    '生成 SEO 环比周/月报'],
     ];
 }
 

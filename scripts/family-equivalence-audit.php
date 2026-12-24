@@ -221,10 +221,14 @@ $matrix = [
             ],
             [
                 'capability' => 'SEO 周报/月报强制环比自动成稿',
-                'status'     => 'missing',
-                'note'       => '独立 MFlow 有 ops/content-health 批量审计与周报脚本，OpenFlow 尚未提供固定周期环比周/月报生成器',
+                'status'     => 'equivalent',
+                'note'       => 'SeoReportSystem 实现 RULES-10 强制环比、不等长窗口日均值、三段式洞察、FlowCron 自动生成、/insights?tab=seo_reports 看板与衰减页推入 MFlow decay_rework',
                 'probes'     => [
-                    ['file' => 'lib/GeoSystem.php', 'pattern' => '/geo_daily_run/'],
+                    ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_generate\b/'],
+                    ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_validate_contract\b/'],
+                    ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_render_markdown\b/'],
+                    ['file' => 'lib/FlowCron.php',        'pattern' => '/seo_reports/'],
+                    ['file' => 'admin/insights.php',      'pattern' => '/seo_reports/'],
                 ],
             ],
         ],

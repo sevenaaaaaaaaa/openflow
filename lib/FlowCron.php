@@ -37,6 +37,7 @@ if (!function_exists('flow_cron_state_file')) {
             'payflow_commissions'   => ['status' => 'skipped'],
             'userloop_loops'        => ['status' => 'skipped'],
             'learnflow_health'      => ['status' => 'skipped'],
+            'seo_reports'           => ['status' => 'skipped'],
         ];
         $dirty = false;
 
@@ -144,6 +145,41 @@ if (!function_exists('flow_cron_state_file')) {
                 $dirty = true;
             } catch (\Throwable $e) {
                 $out['learnflow_health'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 5. SEO 周报 / 月报强制环比自动成稿（每周一 / 每月 1 日幂等生成）──
+        $weekKey = date('o-\WW', $now);
+        $monthKey = date('Y-m', $now);
+        $isMon = ((int)date('N', $now)) === 1;
+        $isFirstDay = ((int)date('j', $now)) === 1;
+        $lastSeoWeek = (string)($state['seo_reports']['week_key'] ?? '');
+        $lastSeoMonth = (string)($state['seo_reports']['month_key'] ?? '');
+        if ($force || ($isMon && $lastSeoWeek !== $weekKey) || ($isFirstDay && $lastSeoMonth !== $monthKey)) {
+            try {
+                require_once __DIR__ . '/SeoReportSystem.php';
+                $generated = [];
+                if ($force || ($isMon && $lastSeoWeek !== $weekKey)) {
+                    $wr = seo_report_generate('weekly', ['anchor_date' => $today, 'enqueue_decay' => true]);
+                    if (!empty($wr['ok'])) {
+                        $generated['weekly'] = (string)$wr['report']['id'];
+                        $state['seo_reports']['week_key'] = $weekKey;
+                    }
+                }
+                if ($force || ($isFirstDay && $lastSeoMonth !== $monthKey)) {
+                    $mr = seo_report_generate('monthly', ['anchor_date' => $today, 'enqueue_decay' => true]);
+                    if (!empty($mr['ok'])) {
+                        $generated['monthly'] = (string)$mr['report']['id'];
+                        $state['seo_reports']['month_key'] = $monthKey;
+                    }
+                }
+                if ($generated) {
+                    $state['seo_reports']['at'] = date('Y-m-d H:i:s', $now);
+                    $out['seo_reports'] = ['status' => 'done', 'generated' => $generated];
+                    $dirty = true;
+                }
+            } catch (\Throwable $e) {
+                $out['seo_reports'] = ['status' => 'error', 'error' => $e->getMessage()];
             }
         }
 

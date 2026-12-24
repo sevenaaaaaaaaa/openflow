@@ -120,6 +120,10 @@ function mcp_tools(): array
      'inputSchema'=>['type'=>'object','required'=>['id'],'properties'=>['id'=>['type'=>'string']]]],
     ['name'=>'goal_orchestrate', 'description'=>'按业务目标编排跨 TIPS 家族能力执行计划（默认 dry_run 只读规划；materialize_actions=true 时仅写入待审批 Action 提案与选题草稿）',
      'inputSchema'=>['type'=>'object','required'=>['goal'],'properties'=>['goal'=>['type'=>'string'],'keyword'=>['type'=>'string'],'target_revenue'=>['type'=>'number'],'product_slug'=>['type'=>'string'],'course_slug'=>['type'=>'string'],'materialize_actions'=>['type'=>'boolean']]]],
+    ['name'=>'seo_report_list', 'description'=>'列出历史 SEO 周报/月报强制环比报告摘要列表',
+     'inputSchema'=>['type'=>'object','properties'=>['period_type'=>['type'=>'string','description'=>'weekly 或 monthly'],'limit'=>['type'=>'integer']]]],
+    ['name'=>'seo_report_generate', 'description'=>'按 RULES-10 标准生成 SEO 周报或月报（强制环比、不等长窗口日均值、三段式洞察，可选自动将衰减页推入 MFlow decay_rework）',
+     'inputSchema'=>['type'=>'object','properties'=>['period_type'=>['type'=>'string','description'=>'weekly 或 monthly'],'anchor_date'=>['type'=>'string','description'=>'YYYY-MM-DD'],'enqueue_decay'=>['type'=>'boolean']]]],
 ];
 }
 

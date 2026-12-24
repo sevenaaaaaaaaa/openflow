@@ -136,6 +136,17 @@ EventBus::subscribe('commerce.refunded', function (array $env): void {
     ]);
 }, $PID);
 
+EventBus::subscribe('seo.report.generated', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    linkto_enqueue_notice([
+        'kind'        => 'insight',
+        'title'       => 'SEO 环比报告已出炉：' . (string)($d['title'] ?? 'SEO 报告'),
+        'summary'     => 'PV ' . (string)($d['pageviews_mom'] ?? '—') . ' · 自然搜索 ' . (string)($d['organic_mom'] ?? '—') . ' · 衰减页 ' . (int)($d['decay_count'] ?? 0),
+        'target_type' => 'seo_report',
+        'target_id'   => (string)($d['report_id'] ?? ''),
+    ]);
+}, $PID);
+
 // ① 配对兑换
 PluginSystem::register_api_route($PID, 'POST', 'pair/redeem', function (array $req) use ($PID) {
     $res = FamilyBridge::redeemPairingCode($PID, trim((string)($req['body']['code'] ?? '')), trim((string)($req['body']['device'] ?? 'LinkTo')));
