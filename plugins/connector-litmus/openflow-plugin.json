@@ -15,7 +15,7 @@
     "badge": "Studio",
     "sort": 20
   },
-  "provides": ["local_knowledge"],
+  "provides": ["knowledge_sync"],
   "events": {
     "publishes": ["content.draft.created", "litmus.note.synced"]
   },

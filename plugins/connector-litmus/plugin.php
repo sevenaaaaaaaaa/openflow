@@ -210,11 +210,11 @@ PluginSystem::register_admin_menu([
     'sort'  => 20,
 ]);
 
-CapabilityProvider::register('local_knowledge', $PID, function (string $action, array $payload): array {
+CapabilityProvider::register('knowledge_sync', $PID, function (string $action, array $payload): array {
     if ($action === 'pull') return ['ok' => true, 'data' => litmus_pull_bundle((string)($payload['since'] ?? ''))];
     if ($action === 'push') return litmus_push_note($payload, (string)($payload['device'] ?? 'Litmus'));
-    return ['ok' => false, 'error' => '不支持的动作: ' . $action];
-}, 50);
+    return ['fallback' => true, 'error' => '非鹿蕊知识动作: ' . $action];
+}, 45);
 
 // ① 桌面端拿 60 秒一次性配对码兑换持久 PAT Token
 PluginSystem::register_api_route($PID, 'POST', 'pair/redeem', function (array $req) use ($PID) {

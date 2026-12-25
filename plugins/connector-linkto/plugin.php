@@ -147,6 +147,17 @@ EventBus::subscribe('seo.report.generated', function (array $env): void {
     ]);
 }, $PID);
 
+EventBus::subscribe('mflow.distribution.gate_pending', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    linkto_enqueue_notice([
+        'kind'        => 'publish_approval',
+        'title'       => '四轨道分发人工闸门待批：' . (string)($d['title'] ?? ($d['task_id'] ?? '')),
+        'summary'     => '轨道：' . implode(', ', (array)($d['tracks'] ?? [])),
+        'target_type' => 'mflow_gate',
+        'target_id'   => (string)($d['gate_id'] ?? ''),
+    ]);
+}, $PID);
+
 // ① 配对兑换
 PluginSystem::register_api_route($PID, 'POST', 'pair/redeem', function (array $req) use ($PID) {
     $res = FamilyBridge::redeemPairingCode($PID, trim((string)($req['body']['code'] ?? '')), trim((string)($req['body']['device'] ?? 'LinkTo')));

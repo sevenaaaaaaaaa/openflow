@@ -501,4 +501,73 @@ if (!function_exists('wf_studio_ensure')) {
         wf_studio_ensure();
         Database::execute("UPDATE wf_pages SET {$field} = {$field} + 1 WHERE slug = ?", [$slug]);
     }
+
+    /**
+     * P1-G3：按拖拽顺序重排落地页区块（自动留存版本快照）
+     *
+     * @param list<int> $order 原区块下标的新排列顺序
+     * @return array<string,mixed>
+     */
+    function wf_reorder_blocks(string $slug, array $order): array {
+        $page = wf_get_page($slug);
+        if (!$page) return ['ok' => false, 'error' => 'page_not_found'];
+        $blocks = array_values((array)($page['blocks'] ?? []));
+        $cnt = count($blocks);
+        if ($cnt === 0) return ['ok' => true, 'page' => $page];
+
+        $reordered = [];
+        $used = [];
+        foreach ($order as $idx) {
+            $i = (int)$idx;
+            if ($i >= 0 && $i < $cnt && !isset($used[$i])) {
+                $reordered[] = $blocks[$i];
+                $used[$i] = true;
+            }
+        }
+        // 保底追加任何未出现在 order 中的区块，避免误删
+        for ($i = 0; $i < $cnt; $i++) {
+            if (!isset($used[$i])) $reordered[] = $blocks[$i];
+        }
+        return wf_save_page(array_merge($page, ['blocks' => $reordered, 'note' => '拖拽重排区块顺序']));
+    }
+
+    /**
+     * P1-G3：无感自动保存防抖落盘（轻量覆盖单区块文案，不制造碎片版本快照）
+     *
+     * @param array<string,mixed> $patch block_index(int), heading(string), sub(string), cta(string)
+     * @return array<string,mixed>
+     */
+    function wf_autosave_draft(string $slug, array $patch): array {
+        $page = wf_get_page($slug);
+        if (!$page) return ['ok' => false, 'error' => 'page_not_found'];
+        $idx = (int)($patch['block_index'] ?? -1);
+        $blocks = array_values((array)($page['blocks'] ?? []));
+        if (!isset($blocks[$idx]) || !is_array($blocks[$idx])) {
+            return ['ok' => false, 'error' => 'invalid_block_index'];
+        }
+        $props = is_array($blocks[$idx]['props'] ?? null) ? $blocks[$idx]['props'] : [];
+        if (array_key_exists('heading', $patch)) {
+            $h = trim((string)$patch['heading']);
+            if (array_key_exists('h1', $props)) $props['h1'] = $h; else $props['title'] = $h;
+        }
+        if (array_key_exists('sub', $patch)) {
+            $s = trim((string)$patch['sub']);
+            if (array_key_exists('sub', $props)) $props['sub'] = $s; else $props['text'] = $s;
+        }
+        if (array_key_exists('cta', $patch)) {
+            $props['cta'] = trim((string)$patch['cta']);
+        }
+        $blocks[$idx]['props'] = $props;
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        Database::execute(
+            "UPDATE wf_pages SET blocks_json = ?, updated_at = ? WHERE slug = ?",
+            [json_encode($blocks, JSON_UNESCAPED_UNICODE), $now, $slug]
+        );
+        return [
+            'ok'       => true,
+            'slug'     => $slug,
+            'saved_at' => $now,
+            'preview'  => wf_render_page_html(array_merge($page, ['blocks' => $blocks]), [], true),
+        ];
+    }
 }

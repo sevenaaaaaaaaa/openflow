@@ -821,6 +821,12 @@ if (!function_exists('payflow_handle_post')) {
               <button class="btn btn-primary">保存配置</button>
             </form>
           </div>
+          <?php $pfSite = function_exists('site_config_get') ? rtrim((string)site_config_get('site_url', 'https://nownexts.com'), '/') : 'https://nownexts.com'; ?>
+          <div class="card" style="margin-top:16px">
+            <h2>跨站一行嵌入式收银台（<code>payflow-embed.js</code>）</h2>
+            <p class="text-sm text-muted">在任意外部静态页或独立落地页贴入以下两行，即可弹出 PayFlow 跨站收银台并直连 <code>/api/payflow-embed.php</code> 下单与分佣归因：</p>
+            <pre style="padding:12px;border-radius:8px;background:var(--surface-2);overflow:auto;font-size:12px"><?=htmlspecialchars("<script src=\"{$pfSite}/assets/payflow-embed.js\" data-origin=\"{$pfSite}\"></script>\n<button data-payflow-buy data-product=\"pro-course\" data-price=\"199\" data-title=\"AI 训练营\">立即购买</button>")?></pre>
+          </div>
         <?php endif; ?>
         <?php
     }

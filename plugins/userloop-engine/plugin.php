@@ -469,6 +469,51 @@ PluginSystem::register_mcp_tool(
     }
 );
 
+PluginSystem::register_mcp_tool(
+    $PID,
+    'userloop_nl_segment',
+    '将自然语言分群描述解析为可执行规则并在指定租户隔离范围内实时匹配用户',
+    [
+        'type'       => 'object',
+        'required'   => ['query'],
+        'properties' => [
+            'query'     => ['type' => 'string', 'description' => '如：近7天活跃但未付费的高流失风险学员'],
+            'tenant_id' => ['type' => 'string'],
+        ],
+    ],
+    function (array $args): array {
+        require_once __DIR__ . '/../../lib/UserLoopNlSegment.php';
+        $spec = ul_nl_parse_segment((string)($args['query'] ?? ''), (string)($args['tenant_id'] ?? ''));
+        return ul_nl_eval_segment($spec);
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'userloop_touch_dispatch',
+    '调用 UserLoop 多短信商驱动（aliyun/tencent/twilio/webhook）或 HubSpot Lifecycle 回写（未配置密钥安全返回 not_configured）',
+    [
+        'type'       => 'object',
+        'required'   => ['mode'],
+        'properties' => [
+            'mode'     => ['type' => 'string', 'description' => 'sms 或 hubspot_lifecycle'],
+            'provider' => ['type' => 'string'],
+            'phone'    => ['type' => 'string'],
+            'template' => ['type' => 'string'],
+            'email'    => ['type' => 'string'],
+            'stage'    => ['type' => 'string'],
+        ],
+    ],
+    function (array $args) use ($PID): array {
+        require_once __DIR__ . '/../../lib/UserLoopTouch.php';
+        $cfg = FamilyBridge::config($PID);
+        if (($args['mode'] ?? '') === 'hubspot_lifecycle') {
+            return ul_hubspot_sync_lifecycle((string)($args['email'] ?? ''), (string)($args['stage'] ?? 'engaged'), [], $cfg);
+        }
+        return ul_sms_send((string)($args['provider'] ?? 'webhook'), (string)($args['phone'] ?? ''), (string)($args['template'] ?? ''), [], $cfg);
+    }
+);
+
 // ── 插件配置与诊断页（日常画像与旅程已原生融合至 /automation，此处默认进入桥接配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/UserLoopWorkspace.php';

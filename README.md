@@ -67,7 +67,7 @@
 
 1. **你的网站认得出每一个访客**：内置实时 CDP 画像与匿名 → 实名自动归并，看清谁来过几次、看过什么、哪篇内容真正带来成交。
 2. **AI 替你干脏活，方向盘永远在你手里**：AI 岗位按你设的周期盯热点、出选题、写草稿，但**发布、群发、调价、收款全部过人工审批闸门**（`AutonomyGuard` + `ActionApprovalView`）；即使不配任何模型 Key，整套系统也能优雅降级运行。
-3. **整个网站都能被 Agent 直接调用**：不止后台有 AI，内置 **<!--m:mcp_tools-->29<!--/m--> 个 MCP 工具**与 **<!--m:api_endpoints-->126<!--/m--> 个 API 端点**（OpenAPI 3.1），Claude / Cursor / 自研 Agent 可直接读写内容、查线索、看营收。
+3. **整个网站都能被 Agent 直接调用**：不止后台有 AI，内置 **<!--m:mcp_tools-->29<!--/m--> 个 MCP 工具**与 **<!--m:api_endpoints-->128<!--/m--> 个 API 端点**（OpenAPI 3.1），Claude / Cursor / 自研 Agent 可直接读写内容、查线索、看营收。
 
 ---
 
@@ -323,11 +323,11 @@ flowchart TB
 
 | 工程维度 | 真实实现与可核验证据 | 代码 / 规范落点 |
 |---|---|---|
-| **代码体量与模块化** | <!--m:admin_pages-->197<!--/m--> 后台页 · <!--m:api_endpoints-->126<!--/m--> API 端点 · <!--m:lib_files-->282<!--/m--> 核心类 · <!--m:mcp_tools-->29<!--/m--> MCP 工具 · <!--m:plugins-->18<!--/m--> 仓库插件 | `php scripts/metrics.php` |
+| **代码体量与模块化** | <!--m:admin_pages-->197<!--/m--> 后台页 · <!--m:api_endpoints-->128<!--/m--> API 端点 · <!--m:lib_files-->286<!--/m--> 核心类 · <!--m:mcp_tools-->29<!--/m--> MCP 工具 · <!--m:plugins-->18<!--/m--> 仓库插件 | `php scripts/metrics.php` |
 | **三层显式版本契约** | Manifest v3（向下兼容 v2 并提供 12 个月过渡期与自动迁移）、`/api/v1/*` 标准 `ApiEnvelope`（OpenAPI 3.1.0）、CloudEvents 1.0 只增字段契约 | [ApiEnvelope.php](lib/ApiEnvelope.php) · `/api/v1/platform/contracts` |
 | **安全默认 Fail-Closed** | 第三方插件强制容器隔离；新建 `api/*.php` 未在 `ApiPolicy` 显式定级直接阻断 CI；后台写操作全量 CSRF；ForwardAuth 支持 `OF_GATEWAY_SECRET_PREV` 零停机密钥轮换 | [ApiPolicy.php](lib/ApiPolicy.php) · [FamilyBridge.php](lib/FamilyBridge.php) |
 | **数据安全与双模扩容** | `json_write` 采用 `tmp + LOCK_EX + rename` 原子写防写穿；插件通过 `Database::pluginConn()` 严格隔离存储；配置 `OF_REDIS_URL` / `OF_DB_DRIVER=pgsql` 平滑扩容 | [Database.php](lib/Database.php) · [EventBus.php](lib/EventBus.php) · [MigrationRunner.php](lib/MigrationRunner.php) |
-| **自动化质量棘轮** | <!--m:php_tests-->194<!--/m--> 套隔离临时 `OF_DATA_DIR` 契约测试 · PHPStan Level 5 · `strict_types=1` 覆盖率棘轮 · `ruff` · 故事线/设计护栏 · `gitleaks` 零泄露扫描 | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
+| **自动化质量棘轮** | <!--m:php_tests-->196<!--/m--> 套隔离临时 `OF_DATA_DIR` 契约测试 · PHPStan Level 5 · `strict_types=1` 覆盖率棘轮 · `ruff` · 故事线/设计护栏 · `gitleaks` 零泄露扫描 | [ci.sh](scripts/ci.sh) · [check-platform-contracts.php](scripts/check-platform-contracts.php) |
 | **跨语言 SDK 零依赖** | 官方提供纯标准库 Python / TypeScript / PHP 插件 SDK 与脚手架，CI 每次自动执行三语言 ForwardAuth 与 HMAC 互验 | [sdk/README.md](sdk/README.md) · [PLUGIN-PLATFORM-RFC.md](docs/PLUGIN-PLATFORM-RFC.md) |
 
 ### 30 秒开发一个跨语言插件

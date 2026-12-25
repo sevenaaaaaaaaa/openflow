@@ -38,6 +38,7 @@ if (!function_exists('flow_cron_state_file')) {
             'userloop_loops'        => ['status' => 'skipped'],
             'learnflow_health'      => ['status' => 'skipped'],
             'seo_reports'           => ['status' => 'skipped'],
+            'db_hygiene'            => ['status' => 'skipped'],
         ];
         $dirty = false;
 
@@ -180,6 +181,36 @@ if (!function_exists('flow_cron_state_file')) {
                 }
             } catch (\Throwable $e) {
                 $out['seo_reports'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 6. SQLite 热库每日轻量保洁（清理 >14 天爬虫日志与 >30 天无身份僵尸匿名客户 + WAL checkpoint）──
+        $lastDbDate = (string)($state['db_hygiene']['date'] ?? '');
+        if ($force || $lastDbDate !== $today) {
+            try {
+                require_once __DIR__ . '/Database.php';
+                $conn = Database::conn();
+                $botCutoff = date('Y-m-d H:i:s', $now - 14 * 86400);
+                $anonCutoff = date('Y-m-d H:i:s', $now - 30 * 86400);
+                $prunedBots = 0;
+                $prunedAnonCust = 0;
+                if (Database::query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events_bot' LIMIT 1")) {
+                    $st = $conn->prepare("DELETE FROM events_bot WHERE created_at < ?");
+                    $st->execute([$botCutoff]);
+                    $prunedBots = $st->rowCount();
+                }
+                if (Database::query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cdp_customers' LIMIT 1")) {
+                    $st = $conn->prepare("DELETE FROM cdp_customers WHERE (email='' OR email IS NULL) AND (member_id='' OR member_id IS NULL) AND last_seen < ?");
+                    $st->execute([$anonCutoff]);
+                    $prunedAnonCust = $st->rowCount();
+                }
+                try { $conn->exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch (\Throwable $e) {}
+                $hyg = ['pruned_events_bot' => $prunedBots, 'pruned_anon_customers' => $prunedAnonCust];
+                $out['db_hygiene'] = ['status' => 'done', 'summary' => $hyg];
+                $state['db_hygiene'] = ['date' => $today, 'ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'summary' => $hyg];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['db_hygiene'] = ['status' => 'error', 'error' => $e->getMessage()];
             }
         }
 

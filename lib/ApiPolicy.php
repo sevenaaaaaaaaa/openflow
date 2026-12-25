@@ -264,11 +264,11 @@ if (!function_exists('api_policy_defaults')) {
             'geo-citable', 'growth-signal', 'help-feedback', 'hosted', 'indexnow-key',
             'landing', 'lang', 'live', 'mail-track', 'mainline-ai', 'mall', 'marketplace',
             'matrix', 'member', 'message', 'mp-login', 'nav-click', 'nav-submit', 'newsletter',
-            'nps-submit', 'oauth-callback', 'pages', 'pets', 'plugin', 'prodeck', 'promo',
+            'nps-submit', 'oauth-callback', 'pages', 'payflow-embed', 'pets', 'plugin', 'prodeck', 'promo',
             'provision', 'public-content', 'publish-adapters', 'recommend', 'report', 'reports',
             'scripts', 'sdk', 'search', 'search-public', 'seo', 'share', 'shop', 'site-agent',
             'site-structure', 'sso', 'survey-submit', 'theme', 'tob-apply', 'tools', 'track',
-            'trend-radar', 'unsubscribe',
+            'trend-radar', 'unsubscribe', 'course-study',
         ];
     }
 

@@ -253,17 +253,22 @@ function websflow_render_workspace(array $opts = []): void {
                 <iframe id="wf-preview-frame" title="魔块 WebsFlow 预览" sandbox="allow-same-origin" style="width:100%;height:460px;border:1px solid var(--border);border-radius:8px;background:#fff;transition:width .2s" srcdoc="<?=htmlspecialchars($activePreviewHtml, ENT_QUOTES)?>"></iframe>
               </div>
             </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--text-3)">
+              <span>💡 拖动区块卡片可自由排序；修改标题/副标题/CTA 后 800ms 自动保存并刷新预览</span>
+              <span id="wf-autosave-status" class="mono">自动保存就绪</span>
+            </div>
+            <div id="wf-block-list" data-slug="<?=htmlspecialchars((string)$activePage['slug'])?>">
             <?php $blkTotal = count((array)$activePage['blocks']); foreach ((array)$activePage['blocks'] as $idx => $blk): $bp = is_array($blk['props'] ?? null) ? $blk['props'] : []; ?>
-              <div class="wf-block-item">
+              <div class="wf-block-item" draggable="true" data-block-index="<?=$idx?>" style="cursor:grab">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-                  <span><strong>#<?=$idx + 1?> <?=htmlspecialchars((string)($blk['label'] ?? $blk['type'] ?? ''))?></strong> <code style="font-size:11px"><?=htmlspecialchars((string)($blk['type'] ?? ''))?></code></span>
+                  <span><span style="opacity:.5;margin-right:4px">⋮⋮</span><strong>#<?=$idx + 1?> <?=htmlspecialchars((string)($blk['label'] ?? $blk['type'] ?? ''))?></strong> <code style="font-size:11px"><?=htmlspecialchars((string)($blk['type'] ?? ''))?></code></span>
                   <span style="display:flex;gap:4px">
                     <?php if ($idx > 0): ?><form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$activePage['slug']]))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="move_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><input type="hidden" name="dir" value="up"><button class="btn btn-ghost btn-sm" title="上移">↑</button></form><?php endif; ?>
                     <?php if ($idx < $blkTotal - 1): ?><form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$activePage['slug']]))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="move_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><input type="hidden" name="dir" value="down"><button class="btn btn-ghost btn-sm" title="下移">↓</button></form><?php endif; ?>
                     <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$activePage['slug']]))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="wf_action" value="delete_block"><input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>"><input type="hidden" name="block_index" value="<?=$idx?>"><button class="btn btn-ghost btn-sm" title="删除">✕</button></form>
                   </span>
                 </div>
-                <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$activePage['slug']]))?>" class="wf-block-edit">
+                <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$activePage['slug']]))?>" class="wf-block-edit" data-autosave-idx="<?=$idx?>">
                   <?=csrf_field()?>
                   <input type="hidden" name="wf_action" value="edit_block">
                   <input type="hidden" name="slug" value="<?=htmlspecialchars((string)$activePage['slug'])?>">
@@ -276,6 +281,48 @@ function websflow_render_workspace(array $opts = []): void {
                 <?php if (!empty($blk['audience'])): ?><div class="muted" style="font-size:11px;margin-top:4px">定向：<?=htmlspecialchars(json_encode($blk['audience'], JSON_UNESCAPED_UNICODE) ?: '')?></div><?php endif; ?>
               </div>
             <?php endforeach; ?>
+            </div>
+            <script>
+            (function(){
+              var list=document.getElementById('wf-block-list');if(!list)return;
+              var slug=list.dataset.slug||'';var statusEl=document.getElementById('wf-autosave-status');
+              var dragged=null;
+              list.addEventListener('dragstart',function(e){var it=e.target.closest('.wf-block-item');if(!it)return;dragged=it;it.style.opacity='.45';});
+              list.addEventListener('dragend',function(){if(dragged)dragged.style.opacity='';dragged=null;});
+              list.addEventListener('dragover',function(e){
+                e.preventDefault();var it=e.target.closest('.wf-block-item');if(!it||!dragged||it===dragged)return;
+                var rect=it.getBoundingClientRect();
+                list.insertBefore(dragged,(e.clientY-rect.top>rect.height/2)?it.nextSibling:it);
+              });
+              list.addEventListener('drop',function(e){
+                e.preventDefault();
+                var order=Array.from(list.querySelectorAll('.wf-block-item')).map(function(n){return parseInt(n.dataset.blockIndex||'0',10);});
+                if(statusEl)statusEl.textContent='保存排序中…';
+                fetch('/api/plugin/websflow-builder/reorder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug:slug,order:order})})
+                  .then(function(r){return r.json();}).then(function(res){
+                    if(res&&res.ok){if(statusEl)statusEl.textContent='排序已保存';location.reload();}
+                  }).catch(function(){if(statusEl)statusEl.textContent='排序保存失败';});
+              });
+              var timer=null;
+              list.addEventListener('input',function(e){
+                var form=e.target.closest('.wf-block-edit');if(!form)return;
+                if(statusEl)statusEl.textContent='编辑中…';
+                clearTimeout(timer);
+                timer=setTimeout(function(){
+                  var fd=new FormData(form);
+                  fetch('/api/plugin/websflow-builder/autosave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+                    slug:slug,block_index:parseInt(form.dataset.autosaveIdx||'0',10),
+                    heading:fd.get('heading')||'',sub:fd.get('sub')||'',cta:fd.get('cta')||''
+                  })}).then(function(r){return r.json();}).then(function(res){
+                    if(res&&res.ok){
+                      if(statusEl)statusEl.textContent='已自动保存 '+new Date().toTimeString().slice(0,8);
+                      var fr=document.getElementById('wf-preview-frame');if(fr&&res.preview)fr.srcdoc=res.preview;
+                    }
+                  }).catch(function(){if(statusEl)statusEl.textContent='自动保存失败';});
+                },800);
+              });
+            })();
+            </script>
           </div>
           <div class="card">
             <h3>上线质检：<?=(int)($activeAudit['score'] ?? 0)?> 分</h3>

@@ -197,6 +197,23 @@ PluginSystem::register_api_route($PID, 'GET', 'export-html', function () use ($w
     return PluginApiResponse::json($pack);
 }, ['auth' => 'none']);
 
+// API ⑥：P1-G3 区块拖拽重排（管理员）
+PluginSystem::register_api_route($PID, 'POST', 'reorder', function (array $req) {
+    $d = (array)($req['body'] ?? []);
+    $slug = trim((string)($d['slug'] ?? ''));
+    $order = is_array($d['order'] ?? null) ? $d['order'] : [];
+    $r = wf_reorder_blocks($slug, $order);
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '重排失败'), 422);
+}, ['auth' => 'admin']);
+
+// API ⑦：P1-G3 无感防抖自动保存（管理员，不刷爆版本快照）
+PluginSystem::register_api_route($PID, 'POST', 'autosave', function (array $req) {
+    $d = (array)($req['body'] ?? []);
+    $slug = trim((string)($d['slug'] ?? ''));
+    $r = wf_autosave_draft($slug, $d);
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '自动保存失败'), 422);
+}, ['auth' => 'admin']);
+
 // ── 6 个 MCP 工具：供外部强 Agent 直接编排、质检与导出落地页 ──
 PluginSystem::register_mcp_tool(
     $PID,

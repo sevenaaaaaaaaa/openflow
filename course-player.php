@@ -215,7 +215,57 @@ foreach ($course['chapters'] ?? [] as $ch) {
             <!-- 直播课：同一堂课在课程内直接开播/倒计时/看回放（含章节） -->
             <div id="liveArea" style="display:none;margin-top:14px"></div>
             <div id="lessonContent" class="lesson-content" style="display:none"></div>
-            <div class="cta-row" style="margin-top:12px;align-items:center;gap:12px"><button type="button" onclick="markCurrentDone()" class="btn ghost" style="height:40px;padding:0 18px;font-size:14px;color:var(--ok)">✓ 标记本节完成</button><span class="note mono" style="margin:0" id="resumeHint"><?=$resume ? '已记住上次进度 ' . gmdate('i:s', (int)$resume['position']) : ''?></span></div>
+            <div class="cta-row" style="margin-top:12px;align-items:center;gap:12px"><button type="button" onclick="markCurrentDone()" class="btn ghost" style="height:40px;padding:0 18px;font-size:14px;color:var(--ok)">✓ 标记本节完成</button><button type="button" onclick="toggleStudyDrawer()" class="btn ghost" style="height:40px;padding:0 16px;font-size:14px">📝 笔记与 AI 助教</button><span class="note mono" style="margin:0" id="resumeHint"><?=$resume ? '已记住上次进度 ' . gmdate('i:s', (int)$resume['position']) : ''?></span></div>
+            <!-- P1-G2：课内笔记 / 文本高亮 / 课内 AI 助教问答 -->
+            <div id="studyDrawer" style="display:none;margin-top:14px;padding:16px;border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--border-soft)">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+                <div>
+                  <h4 style="margin:0 0 8px;font-size:14px">📝 本节笔记与高亮</h4>
+                  <textarea id="studyNoteInput" rows="3" class="inp" placeholder="记录本节心得，或先选中讲稿句子后点击「保存为高亮」…" style="width:100%;font-size:13px"></textarea>
+                  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                    <button type="button" class="btn primary sm" onclick="saveStudyNote('note')">保存笔记</button>
+                    <button type="button" class="btn ghost sm" onclick="saveStudyNote('highlight')">保存选中高亮</button>
+                  </div>
+                  <div id="studyNoteList" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;font-size:13px"></div>
+                </div>
+                <div>
+                  <h4 style="margin:0 0 8px;font-size:14px">🤖 课内 AI 助教问答</h4>
+                  <div style="display:flex;gap:6px">
+                    <input id="studyQaInput" class="inp sm" placeholder="针对本节内容提问，如：这一步如何落地？" style="flex:1">
+                    <button type="button" class="btn primary sm" onclick="askStudyTutor()">提问</button>
+                  </div>
+                  <div id="studyQaAnswer" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--surface);border:1px solid var(--border-soft);font-size:13px;line-height:1.7;white-space:pre-wrap;display:none"></div>
+                </div>
+              </div>
+            </div>
+            <script>
+            function toggleStudyDrawer(){var d=document.getElementById('studyDrawer');if(!d)return;var show=d.style.display==='none';d.style.display=show?'block':'none';if(show)loadStudyNotes();}
+            function currentStudyLessonId(){return (window.currentLessonId||(document.querySelector('.lesson.active')&&document.querySelector('.lesson.active').dataset.id)||'<?=htmlspecialchars((string)($resume['lesson_id'] ?? ''), ENT_QUOTES)?>');}
+            function loadStudyNotes(){
+              var lid=currentStudyLessonId();var box=document.getElementById('studyNoteList');if(!box||!lid)return;
+              fetch('/api/course-study.php?action=notes&course_id=<?=urlencode((string)$courseId)?>&lesson_id='+encodeURIComponent(lid))
+                .then(function(r){return r.json();}).then(function(res){
+                  if(!res||!res.ok)return;
+                  box.innerHTML=(res.items||[]).map(function(it){
+                    var tag=it.kind==='highlight'?'🖍 高亮':'📝 笔记';
+                    return '<div style="padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-soft)"><div style="font-size:11px;color:var(--faint)">'+tag+' · '+(it.created_at||'').slice(0,16)+'</div>'+(it.quote?'<blockquote style="margin:4px 0;padding-left:8px;border-left:2px solid var(--warn)">'+String(it.quote).replace(/</g,'&lt;')+'</blockquote>':'')+'<div>'+String(it.content||'').replace(/</g,'&lt;')+'</div></div>';
+                  }).join('')||'<div class="note">本节暂无笔记或高亮。</div>';
+                }).catch(function(){});
+            }
+            function saveStudyNote(kind){
+              var lid=currentStudyLessonId();var inp=document.getElementById('studyNoteInput');if(!lid||!inp)return;
+              var sel=(window.getSelection&&String(window.getSelection()).trim())||'';
+              fetch('/api/course-study.php?action=note_save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({course_id:'<?=htmlspecialchars((string)$courseId, ENT_QUOTES)?>',lesson_id:lid,kind:kind,quote:kind==='highlight'?sel:'',content:inp.value.trim()||(kind==='highlight'?sel:'')})})
+                .then(function(r){return r.json();}).then(function(res){if(res&&res.ok){inp.value='';loadStudyNotes();}});
+            }
+            function askStudyTutor(){
+              var lid=currentStudyLessonId();var qEl=document.getElementById('studyQaInput');var out=document.getElementById('studyQaAnswer');if(!qEl||!out)return;
+              var q=qEl.value.trim();if(!q)return;out.style.display='block';out.textContent='助教思考中…';
+              fetch('/api/course-study.php?action=ai_qa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({course_id:'<?=htmlspecialchars((string)$courseId, ENT_QUOTES)?>',lesson_id:lid,question:q})})
+                .then(function(r){return r.json();}).then(function(res){out.textContent=(res&&res.ok)?res.answer:((res&&res.error)||'暂时无法回答');})
+                .catch(function(){out.textContent='网络异常，请稍后重试';});
+            }
+            </script>
           </div>
           <?php endif; ?>
 

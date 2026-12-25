@@ -22,8 +22,9 @@ require_once __DIR__ . '/CrawlerDetect.php';
 
 if (!function_exists('traffic_classify')) {
 
-function traffic_classify(): array {
-    $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+function traffic_classify(string $extraUa = ''): array {
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
 
     // ── 开发/内部访问 ──
     // 1) 管理员登录后台时种的 of_dev cookie（30 天，覆盖外网测试线上的场景）
@@ -34,17 +35,23 @@ function traffic_classify(): array {
     if (!empty($_SESSION['admin_login'])) {
         return ['channel' => 'dev', 'bot' => null, 'ua' => $ua];
     }
-    // 3) 内网/本地 IP（开发机直连）
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    // 3) 已知爬虫 IPv6 网段快速拦截（Meta 爬虫段 2a03:2880::/32 等）
+    if ($ip !== '' && stripos($ip, '2a03:2880:') === 0) {
+        return ['channel' => 'bot_ai', 'bot' => 'meta-crawler-net', 'ua' => $ua ?: $extraUa];
+    }
+    // 4) 内网/本地 IP（开发机直连）
     if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
         return ['channel' => 'dev', 'bot' => null, 'ua' => $ua];
     }
 
-    // ── 爬虫 ──
-    $c = CrawlerDetect::detect();
+    // ── 爬虫（同时检查 HTTP User-Agent 与前端上报的 props.ua，防无头浏览器差异）──
+    $c = CrawlerDetect::detect($ua);
+    if (!$c['is_crawler'] && $extraUa !== '' && $extraUa !== $ua) {
+        $c = CrawlerDetect::detect($extraUa);
+    }
     if ($c['is_crawler']) {
         $ch = ['ai' => 'bot_ai', 'search' => 'bot_search'][$c['type']] ?? 'bot_other';
-        return ['channel' => $ch, 'bot' => $c['name'], 'ua' => $ua];
+        return ['channel' => $ch, 'bot' => $c['name'], 'ua' => $c['ua']];
     }
 
     return ['channel' => 'human', 'bot' => null, 'ua' => $ua];

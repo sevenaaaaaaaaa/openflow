@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_once __DIR__ . '/../lib/EventIdentity.php';
+require_once __DIR__ . '/../lib/TrafficFilter.php';
 
 header('Content-Type: application/json; charset=utf-8');
 cors_headers();
@@ -23,6 +24,27 @@ switch ($action) {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => '缺少事件名']);
             exit;
+        }
+
+        // 流量分流护栏：爬虫/无头采集（如 meta-webindexer）严禁写入 events 与 cdp_profiles
+        $__traffic = traffic_classify((string)($data['ua'] ?? ''));
+        if ($__traffic['channel'] !== 'human') {
+            if ($event === 'page_view' && class_exists('Database')) {
+                try {
+                    Database::insert('events_bot', [
+                        'event' => 'page_view', 'label' => '', 'variant' => '',
+                        'page' => mb_substr((string)($data['url_path'] ?? ($data['page'] ?? '/')), 0, 200),
+                        'uid' => mb_substr((string)$visitorId, 0, 64),
+                        'member_id' => '', 'member_email' => '', 'props' => '{}',
+                        'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+                        'message_id' => $eventId, 'created_at' => date('Y-m-d H:i:s'),
+                        'channel' => $__traffic['channel'],
+                        'ua' => mb_substr((string)$__traffic['ua'], 0, 250),
+                    ]);
+                } catch (\Throwable $e) {}
+            }
+            echo json_encode(['ok' => true, 'filtered' => $__traffic['channel']]);
+            break;
         }
 
         CdpSystem::track($event, $data + ['_event_id'=>$eventId], $visitorId);
@@ -49,6 +71,16 @@ switch ($action) {
 
     case 'track_batch':
         $events = json_decode($_POST['events'] ?? '[]', true) ?: [];
+        $firstUa = '';
+        foreach ($events as $ev) {
+            if (is_array($ev) && !empty($ev['properties']['ua'])) { $firstUa = (string)$ev['properties']['ua']; break; }
+            if (is_array($ev) && !empty($ev['data']['ua'])) { $firstUa = (string)$ev['data']['ua']; break; }
+        }
+        $__traffic = traffic_classify($firstUa);
+        if ($__traffic['channel'] !== 'human') {
+            echo json_encode(['ok' => true, 'count' => 0, 'filtered' => $__traffic['channel']]);
+            break;
+        }
         $count = CdpSystem::trackBatch($events);
         echo json_encode(['ok' => true, 'count' => $count]);
         break;

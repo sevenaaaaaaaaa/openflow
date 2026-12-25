@@ -669,6 +669,72 @@ PluginSystem::register_mcp_tool(
     }
 );
 
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_multilang_plan',
+    '将一篇内容任务扇出为最多 10 种语言的「重写非直译」本地化任务包（含每语种文化适配简报）',
+    [
+        'type'       => 'object',
+        'required'   => ['source_task_id', 'title'],
+        'properties' => [
+            'source_task_id' => ['type' => 'string'],
+            'title'          => ['type' => 'string'],
+            'languages'      => ['type' => 'array'],
+        ],
+    ],
+    function (array $args): array {
+        require_once __DIR__ . '/../../lib/MFlowMultiLang.php';
+        return mflow_multilang_plan((string)($args['source_task_id'] ?? ''), (string)($args['title'] ?? ''), (array)($args['languages'] ?? []));
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_citation_probe',
+    '记录 AI 引用感知探测结果（Perplexity/ChatGPT/Claude/Gemini/Kimi），未命中时自动生成 MFlow 补位任务',
+    [
+        'type'       => 'object',
+        'required'   => ['engine', 'query'],
+        'properties' => [
+            'engine'          => ['type' => 'string'],
+            'query'           => ['type' => 'string'],
+            'cited'           => ['type' => 'boolean'],
+            'cited_url'       => ['type' => 'string'],
+            'competitor_urls' => ['type' => 'array'],
+        ],
+    ],
+    function (array $args): array {
+        require_once __DIR__ . '/../../lib/MFlowMultiLang.php';
+        return mflow_citation_record($args);
+    }
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_distribution_gate',
+    '提交或审批 MFlow 四轨道站外分发人工闸门（owned_site/social_cn/social_global/newsletter_community）',
+    [
+        'type'       => 'object',
+        'required'   => ['action'],
+        'properties' => [
+            'action'   => ['type' => 'string', 'description' => 'submit / approve / reject'],
+            'task_id'  => ['type' => 'string'],
+            'tracks'   => ['type' => 'array'],
+            'gate_id'  => ['type' => 'string'],
+            'operator' => ['type' => 'string'],
+            'note'     => ['type' => 'string'],
+        ],
+    ],
+    function (array $args): array {
+        require_once __DIR__ . '/../../lib/MFlowMultiLang.php';
+        $act = (string)($args['action'] ?? 'submit');
+        if ($act === 'approve' || $act === 'reject') {
+            return mflow_four_track_gate_decide((string)($args['gate_id'] ?? ''), $act, (string)($args['operator'] ?? 'mcp'), (string)($args['note'] ?? ''));
+        }
+        return mflow_four_track_gate_submit((string)($args['task_id'] ?? ''), (array)($args['tracks'] ?? []), $args);
+    }
+);
+
 // ── 插件配置与诊断页（日常内容生产已原生融合至 /content-hub，此处默认进入 API 与协同配置页）──
 PluginSystem::register_admin_page($PID, function () use ($PID): void {
     require_once __DIR__ . '/../../lib/MFlowWorkspace.php';

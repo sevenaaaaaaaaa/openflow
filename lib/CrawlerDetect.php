@@ -19,7 +19,7 @@ class CrawlerDetect {
         'ClaudeBot', 'anthropic-ai', 'Claude-Web',
         'PerplexityBot', 'Perplexity-User',
         'Google-Extended', 'Gemini', 'Google-CloudVertexBot',
-        'cohere-ai', 'meta-externalagent', 'Amazonbot',
+        'cohere-ai', 'meta-externalagent', 'meta-webindexer', 'meta-externalfetcher', 'Amazonbot',
         'Applebot-Extended', 'CopilotBot', 'Bingbot-Extended',
         'Xbot', 'Bytespider', 'zhihu-crawler', 'Diffbot',
         'CCBot', 'KangarooBot', 'ImagesiftBot', 'YouBot', 'Applebot',
@@ -33,10 +33,10 @@ class CrawlerDetect {
     ];
 
     /**
-     * 检测当前请求的爬虫类型
+     * 检测当前请求（或给定 UA）的爬虫类型
      */
-    public static function detect(): array {
-        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+    public static function detect(?string $overrideUa = null): array {
+        $ua = $overrideUa !== null ? $overrideUa : ($_SERVER['HTTP_USER_AGENT'] ?? '');
         if ($ua === '') {
             // 无 UA：可能是命令行/脚本，保守视为非爬虫
             return ['is_crawler' => false, 'type' => null, 'name' => null, 'ua' => $ua];
@@ -48,7 +48,7 @@ class CrawlerDetect {
             if (stripos($ua, $p) !== false) return ['is_crawler' => true, 'type' => 'search', 'name' => $p, 'ua' => $ua];
         }
         // 通用爬虫/机器人特征
-        if (preg_match('/bot|crawler|spider|slurp|fetch|curl|wget|headless|python-requests/i', $ua)) {
+        if (preg_match('/bot|crawler|spider|slurp|fetch|curl|wget|headless|python-requests|webindexer/i', $ua)) {
             return ['is_crawler' => true, 'type' => 'bot', 'name' => 'generic', 'ua' => $ua];
         }
         return ['is_crawler' => false, 'type' => null, 'name' => null, 'ua' => $ua];

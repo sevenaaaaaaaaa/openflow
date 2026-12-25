@@ -34,7 +34,36 @@ try {
     if (!empty($issues)) EventDictionary::logQualityIssue($event, $issues);
 } catch (Throwable $e) {}
 
-// CDP：确保匿名客户记录存在
+// 关联会员（若已登录）
+$memberId = $_SESSION['member_id'] ?? '';
+$memberEmail = $_SESSION['member_email'] ?? '';
+
+// ── 流量分流：先判人/爬虫，再决定是否建档与落主表（防止爬虫污染 cdp_customers 与 events）──
+$__traffic = traffic_classify((string)($input['props']['ua'] ?? ''));
+if ($__traffic['channel'] !== 'human') {
+    // 高频噪音事件（scroll_depth/heartbeat/time_on_page）不落 events_bot，仅保留抓取类事件供爬虫洞察
+    if (!in_array($event, ['scroll_depth', 'heartbeat', 'time_on_page'], true)) {
+        Database::insert('events_bot', [
+            'event' => mb_substr($event, 0, 60),
+            'label' => mb_substr((string)($input['label'] ?? ''), 0, 200),
+            'variant' => mb_substr((string)($input['variant'] ?? ''), 0, 20),
+            'page' => mb_substr((string)($input['page'] ?? (($_SERVER['HTTP_REFERER'] ?? '') ? parse_url($_SERVER['HTTP_REFERER'], PHP_URL_PATH) : '/')), 0, 200),
+            'uid' => $uid,
+            'member_id' => $memberId,
+            'member_email' => $memberEmail,
+            'props' => json_encode($input['props'] ?? [], JSON_UNESCAPED_UNICODE),
+            'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+            'message_id' => $eventId,
+            'created_at' => date('Y-m-d H:i:s'),
+            'channel' => $__traffic['channel'],
+            'ua' => mb_substr($__traffic['ua'], 0, 250),
+        ]);
+    }
+    echo json_encode(['ok' => true, 'uid' => $uid, 'channel' => $__traffic['channel']]);
+    exit;
+}
+
+// CDP：仅对真实人类访客建档
 try { cdp_get_or_create($uid, '', '', ''); } catch (Exception $e) {}
 
 // UTM 归因：从 URL 参数捕获并存 cookie（供后续下单/线索归因）
@@ -73,34 +102,7 @@ if ($newUtm) {
     } catch (\Throwable $e) {}
 }
 
-// 关联会员（若已登录）
-$memberId = $_SESSION['member_id'] ?? '';
-$memberEmail = $_SESSION['member_email'] ?? '';
-
-// ── 流量分流：开发访问与爬虫不写主 events 表（否则测试浏览/抓取会污染 UV/DAU/漏斗），
-// 单独进 events_bot 表，后台「SEO 中心 → 爬虫洞察」可查看 AI/搜索爬虫抓取分布。
-$__traffic = traffic_classify();
-if ($__traffic['channel'] !== 'human') {
-    Database::insert('events_bot', [
-        'event' => mb_substr($event, 0, 60),
-        'label' => mb_substr((string)($input['label'] ?? ''), 0, 200),
-        'variant' => mb_substr((string)($input['variant'] ?? ''), 0, 20),
-        'page' => mb_substr((string)($input['page'] ?? (($_SERVER['HTTP_REFERER'] ?? '') ? parse_url($_SERVER['HTTP_REFERER'], PHP_URL_PATH) : '/')), 0, 200),
-        'uid' => $uid,
-        'member_id' => $memberId,
-        'member_email' => $memberEmail,
-        'props' => json_encode($input['props'] ?? [], JSON_UNESCAPED_UNICODE),
-        'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
-        'message_id' => $eventId,
-        'created_at' => date('Y-m-d H:i:s'),
-        'channel' => $__traffic['channel'],
-        'ua' => mb_substr($__traffic['ua'], 0, 250),
-    ]);
-    echo json_encode(['ok' => true, 'uid' => $uid, 'channel' => $__traffic['channel']]);
-    exit;
-}
-
-// 写入 SQLite
+// 写入 SQLite（仅真实人类访客到达此处）
 Database::insert('events', [
     'event' => mb_substr($event, 0, 60),
     'label' => mb_substr((string)($input['label'] ?? ''), 0, 200),
