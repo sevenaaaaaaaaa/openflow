@@ -289,6 +289,7 @@ function mflow_render_workspace(array $opts = []): void {
               <?php if (!empty($card['circuit_broken'])): ?><span class="mf-badge mf-badge-danger">熔断 ≥3 轮</span><?php endif; ?>
               <?php if (!empty($card['qa_score'])): ?><span class="mf-badge">QA <?=(int)$card['qa_score']?></span><?php endif; ?>
               <span class="mf-badge"><?=htmlspecialchars(implode('/', (array)($card['languages'] ?? ['zh'])))?></span>
+              <?php if (!str_starts_with((string)$card['id'], 'article:')): ?><button type="button" class="mf-badge" style="cursor:pointer;border:1px solid var(--border);background:var(--surface)" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("mflow_card",{id:<?=json_encode((string)$card['id'])?>})'>👁 速览</button><?php endif; ?>
               <?php if (!empty($card['article_id'])): ?><a class="mf-badge" style="text-decoration:none" href="/article-edit?id=<?=urlencode((string)$card['article_id'])?>">编辑原文 ↗</a><?php endif; ?>
             </div>
             <?php if ($canEdit): ?>

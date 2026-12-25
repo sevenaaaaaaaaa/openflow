@@ -158,6 +158,39 @@ EventBus::subscribe('mflow.distribution.gate_pending', function (array $env): vo
     ]);
 }, $PID);
 
+EventBus::subscribe('canvas.gate.waiting', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    linkto_enqueue_notice([
+        'kind'        => 'canvas_gate',
+        'title'       => '画布审批闸门挂起：' . (string)($d['title'] ?? ($d['flow_name'] ?? '增长画布')),
+        'summary'     => '画布：' . (string)($d['flow_name'] ?? '') . ' · 目标：' . (string)($d['target_email'] ?: '当前上下文') . '（批准后自动续跑）',
+        'target_type' => 'canvas_gate',
+        'target_id'   => (string)($d['gate_id'] ?? ''),
+    ]);
+}, $PID);
+
+EventBus::subscribe('flywheel.partner_candidates_ready', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    $cnt = (int)($d['created'] ?? 0);
+    if ($cnt <= 0) return;
+    linkto_enqueue_notice([
+        'kind'    => 'flywheel',
+        'title'   => "发现 {$cnt} 位高满意/复购客户可转为 /partner 裂变伙伴",
+        'summary' => '请在 LinkTo 审批台或 OpenFlow 统一拍板台一键批准发出专属分佣邀请。',
+    ]);
+}, $PID);
+
+EventBus::subscribe('action.verified', function (array $env): void {
+    $d = (array)($env['data'] ?? []);
+    if (($d['status'] ?? '') !== 'verified_win') return;
+    $rev = (float)($d['attributed_revenue'] ?? 0);
+    linkto_enqueue_notice([
+        'kind'    => 'outcome',
+        'title'   => '拍板战果回执：' . (string)($d['action_type'] ?? '执行有效') . ($rev > 0 ? (' · 带动 ¥' . number_format($rev, 2)) : ''),
+        'summary' => (string)($d['summary'] ?? '已通过效果回流核验为 verified_win'),
+    ]);
+}, $PID);
+
 // ① 配对兑换
 PluginSystem::register_api_route($PID, 'POST', 'pair/redeem', function (array $req) use ($PID) {
     $res = FamilyBridge::redeemPairingCode($PID, trim((string)($req['body']['code'] ?? '')), trim((string)($req['body']['device'] ?? 'LinkTo')));
@@ -165,7 +198,7 @@ PluginSystem::register_api_route($PID, 'POST', 'pair/redeem', function (array $r
     return PluginApiResponse::json($res);
 }, ['auth' => 'none']);
 
-// ② LinkTo 客户端拉取待处理通知与发布审批队列（Bearer PAT）
+// ② LinkTo 客户端拉取待处理通知与发布审批队列（Bearer PAT，同步汇聚统一拍板台 DecisionDesk）
 PluginSystem::register_api_route($PID, 'GET', 'inbox', function (array $req) use ($PID) {
     $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
     $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
@@ -177,7 +210,18 @@ PluginSystem::register_api_route($PID, 'GET', 'inbox', function (array $req) use
     if ($status !== 'all') {
         $list = array_values(array_filter($list, fn($x) => is_array($x) && (string)($x['status'] ?? '') === $status));
     }
-    return PluginApiResponse::json(['items' => array_slice($list, 0, 50), 'total' => count($list)]);
+    $dd = ['counts' => [], 'total' => 0, 'items' => []];
+    if (is_file(__DIR__ . '/../../lib/DecisionDesk.php')) {
+        try {
+            require_once __DIR__ . '/../../lib/DecisionDesk.php';
+            $dd = dd_inbox(['limit' => 50]);
+        } catch (\Throwable $e) {}
+    }
+    return PluginApiResponse::json([
+        'items'         => array_slice($list, 0, 50),
+        'total'         => count($list),
+        'decision_desk' => $dd,
+    ]);
 }, ['auth' => 'none']);
 
 // ③ 带 HMAC 签名的限时内容预览页（直接在 LinkTo 卡片内预览排版）
@@ -233,45 +277,44 @@ function linkto_handle_action(string $id, string $decision, string $device = 'Li
 
     $publishedArticle = false;
     $decisionResult = null;
+    $execution = null;
     $tType = (string)($target['target_type'] ?? '');
     $tId = (string)($target['target_id'] ?? '');
+    $op = 'linkto:' . $device;
+    $isApprove = in_array($decision, ['approve_publish', 'approve_decision'], true);
+    $isReject = in_array($decision, ['reject_draft', 'reject_decision'], true);
+    $ddVerb = $isApprove ? 'approve' : ($isReject ? 'reject' : '');
 
-    if ($decision === 'approve_publish' && $tType === 'article' && $tId !== '') {
-        $artFile = DATA_DIR . '/articles/index.json';
-        if (is_file($artFile)) {
-            json_update($artFile, function (array $arts) use ($tId, &$publishedArticle): array {
-                foreach ($arts as $i => $a) {
-                    if (is_array($a) && (string)($a['id'] ?? '') === $tId) {
-                        $arts[$i]['status'] = 'published';
-                        $arts[$i]['updated_at'] = date('Y-m-d H:i:s');
-                        $publishedArticle = true;
-                        break;
-                    }
-                }
-                return $arts;
-            });
+    // 收束至唯一单主干 DecisionDesk::dd_decide() → 自动触发 ActionExecutor 真实执行 + 验证倒计时 + 画布断点续跑
+    $ddKindMap = [
+        'article'        => 'draft_article',
+        'ai_decision'    => 'ai_decision',
+        'mflow_gate'     => 'mflow_gate',
+        'partner_invite' => 'partner_invite',
+        'canvas_gate'    => 'canvas_gate',
+    ];
+    if ($ddVerb !== '' && $tId !== '' && isset($ddKindMap[$tType]) && is_file(__DIR__ . '/../../lib/DecisionDesk.php')) {
+        require_once __DIR__ . '/../../lib/DecisionDesk.php';
+        $ddRes = dd_decide($ddKindMap[$tType], $tId, $ddVerb, $op, $note !== '' ? $note : ('Handled via LinkTo (' . $device . ')'));
+        if ($tType === 'article' && $isApprove && !empty($ddRes['ok'])) {
+            $publishedArticle = true;
         }
-        EventBus::publish('content.published', ['article_id' => $tId, 'via' => 'linkto'], 'plugin:connector-linkto');
-    } elseif ($tType === 'ai_decision' && $tId !== '' && in_array($decision, ['approve_publish', 'approve_decision', 'reject_draft', 'reject_decision'], true)) {
-        $ulLib = __DIR__ . '/../../lib/UserLoopNative.php';
-        if (is_file($ulLib)) {
-            require_once $ulLib;
-            $op = 'linkto:' . $device;
-            if (in_array($decision, ['approve_publish', 'approve_decision'], true) && function_exists('ul_decision_approve')) {
-                $decisionResult = ul_decision_approve($tId, $op, $note !== '' ? $note : 'Approved via LinkTo');
-            } elseif (in_array($decision, ['reject_draft', 'reject_decision'], true) && function_exists('ul_decision_reject')) {
-                $decisionResult = ul_decision_reject($tId, $op, $note !== '' ? $note : 'Rejected via LinkTo');
-            }
-        }
+        $decisionResult = $ddRes;
+        $execution = $ddRes['execution'] ?? null;
+    } elseif ($tType === 'ai_decision' && $tId !== '' && $ddVerb !== '' && is_file(__DIR__ . '/../../lib/UserLoopNative.php')) {
+        // 兼容兜底：仅当 DecisionDesk 不可用时直调 ul_decision_approve / ul_decision_reject
+        require_once __DIR__ . '/../../lib/UserLoopNative.php';
+        $decisionResult = $isApprove ? ul_decision_approve($tId, $op, $note ?: 'Approved via LinkTo') : ul_decision_reject($tId, $op, $note ?: 'Rejected via LinkTo');
     }
 
     if (class_exists('AuditLog')) {
         AuditLog::log('linkto_action', 'connector', [
-            'notice_id'   => $id,
-            'decision'    => $decision,
-            'target_type' => $tType,
-            'target_id'   => $tId,
-            'device'      => $device,
+            'notice_id'    => $id,
+            'decision'     => $decision,
+            'target_type'  => $tType,
+            'target_id'    => $tId,
+            'device'       => $device,
+            'execution_id' => (string)($execution['id'] ?? ''),
         ]);
     }
 
@@ -281,8 +324,328 @@ function linkto_handle_action(string $id, string $decision, string $device = 'Li
         'status'            => $target['status'],
         'published_article' => $publishedArticle,
         'decision_result'   => $decisionResult,
+        'execution'         => $execution,
     ];
 }
+
+/* ═══════════════ LinkTo 深度协同：今日简报 · 项目 · 知识库 · Agent ═══════════════ */
+
+/** LinkTo 今日简报：融合今日主线 + 统一拍板台 + 活跃战役进度 + 周报复盘 + 7 天拍板真实归因战果 */
+function linkto_daily_briefing(): array {
+    $mainline = [];
+    try {
+        require_once __DIR__ . '/../../lib/Mainline.php';
+        $items = mainline_items(['all' => true]);
+        $mainline = array_slice($items, 0, 5);
+    } catch (\Throwable $e) {}
+
+    $inbox = ['counts' => [], 'total' => 0, 'items' => []];
+    try {
+        require_once __DIR__ . '/../../lib/DecisionDesk.php';
+        $inbox = dd_inbox(['limit' => 20]);
+    } catch (\Throwable $e) {}
+
+    $campaigns = [];
+    try {
+        require_once __DIR__ . '/../../lib/OfferCampaignBackbone.php';
+        foreach (of_campaign_list(['status' => 'active'], 5) as $cp) {
+            $sb = of_campaign_scoreboard((string)$cp['id']);
+            $campaigns[] = [
+                'id'           => $cp['id'],
+                'title'        => $cp['title'],
+                'net_revenue'  => (float)($sb['finance']['net_revenue'] ?? 0),
+                'target'       => (float)($sb['finance']['target_revenue'] ?? 0),
+                'progress_pct' => (float)($sb['finance']['progress_pct'] ?? 0),
+                'paid_orders'  => (int)($sb['funnel']['paid_orders'] ?? 0),
+            ];
+        }
+    } catch (\Throwable $e) {}
+
+    $outcomes = ['total' => 0, 'wins' => 0, 'verifying' => 0, 'attributed_revenue' => 0.0];
+    try {
+        require_once __DIR__ . '/../../lib/ActionExecutor.php';
+        $outcomes = ae_outcome_summary(7);
+    } catch (\Throwable $e) {}
+
+    $latestWeekly = null;
+    try {
+        require_once __DIR__ . '/../../lib/GrowthFlywheelLoop.php';
+        $revs = flywheel_weekly_review_list(1);
+        $latestWeekly = $revs[0] ?? null;
+    } catch (\Throwable $e) {}
+
+    return [
+        'schema'         => 'linkto.briefing.v1',
+        'date'           => date('Y-m-d'),
+        'generated_at'   => gmdate('Y-m-d\TH:i:s\Z'),
+        'mainline_top5'  => $mainline,
+        'pending_count'  => (int)$inbox['total'],
+        'pending_counts' => $inbox['counts'],
+        'campaigns'      => $campaigns,
+        'action_roi_7d'  => $outcomes,
+        'weekly_review'  => $latestWeekly,
+    ];
+}
+
+/** LinkTo 项目协同读：聚合 OpenFlow Campaign 战役 + Teams+ 协作项目与任务 */
+function linkto_projects_overview(): array {
+    $campaigns = [];
+    try {
+        require_once __DIR__ . '/../../lib/OfferCampaignBackbone.php';
+        foreach (of_campaign_list([], 20) as $cp) {
+            $sb = of_campaign_scoreboard((string)$cp['id']);
+            $campaigns[] = [
+                'id'          => $cp['id'],
+                'slug'        => $cp['slug'],
+                'title'       => $cp['title'],
+                'status'      => $cp['status'],
+                'goal_text'   => $cp['goal_text'],
+                'finance'     => $sb['finance'] ?? [],
+                'funnel'      => $sb['funnel'] ?? [],
+            ];
+        }
+    } catch (\Throwable $e) {}
+
+    $teamProjects = [];
+    try {
+        require_once __DIR__ . '/../../lib/ProjectSystem.php';
+        foreach (ps_projects() as $p) {
+            $pid = (string)($p['id'] ?? '');
+            $tasks = $pid !== '' ? ps_tasks($pid) : [];
+            $teamProjects[] = [
+                'id'          => $pid,
+                'name'        => (string)($p['name'] ?? $pid),
+                'status'      => (string)($p['status'] ?? 'active'),
+                'task_count'  => count($tasks),
+                'open_tasks'  => count(array_filter($tasks, static fn($t) => ($t['status'] ?? '') !== 'done')),
+                'tasks'       => array_slice($tasks, 0, 20),
+            ];
+        }
+    } catch (\Throwable $e) {}
+
+    return ['schema' => 'linkto.projects.v1', 'campaigns' => $campaigns, 'team_projects' => $teamProjects];
+}
+
+/** LinkTo 项目协同写：从 LinkTo 项目创建/同步协作任务到 OpenFlow Teams+ ProjectSystem */
+function linkto_project_sync_task(array $in, string $device = 'LinkTo'): array {
+    require_once __DIR__ . '/../../lib/ProjectSystem.php';
+    $projId = trim((string)($in['project_id'] ?? 'linkto_synced_project'));
+    $projName = trim((string)($in['project_name'] ?? 'LinkTo 协同项目'));
+    if (ps_project_get($projId) === null) {
+        $pr = ps_project_save(['id' => $projId, 'name' => $projName, 'desc' => '与林可兔 LinkTo 双向同步的项目空间']);
+        if (empty($pr['ok'])) return $pr;
+        $projId = (string)$pr['id'];
+    }
+    $title = trim((string)($in['title'] ?? ''));
+    if ($title === '') return ['ok' => false, 'error' => '缺少任务标题 title'];
+    $stIn = (string)($in['status'] ?? 'todo');
+    $prIn = (string)($in['priority'] ?? 'normal');
+    $res = ps_task_save($projId, [
+        'title'    => $title,
+        'note'     => trim((string)($in['note'] ?? ('来自 LinkTo (' . $device . ')'))),
+        'status'   => in_array($stIn, ['todo', 'doing', 'review', 'done'], true) ? $stIn : 'todo',
+        'priority' => in_array($prIn, ['low', 'normal', 'high', 'urgent'], true) ? $prIn : 'normal',
+        'assignee' => trim((string)($in['assignee'] ?? '')),
+        'due'      => trim((string)($in['due'] ?? '')),
+    ]);
+    $res['project_id'] = $projId;
+    return $res;
+}
+
+/** LinkTo 知识库互通：检索 OpenFlow 知识库 + 已验证有效的拍板打法 Playbook */
+function linkto_knowledge_query(string $q = '', int $limit = 40): array {
+    $qLower = mb_strtolower(trim($q));
+    $items = [];
+    foreach ((array)json_read(DATA_DIR . '/knowledge/index.json') as $kd) {
+        if (!is_array($kd) || empty($kd['id'])) continue;
+        $title = (string)($kd['title'] ?? '');
+        $content = (string)($kd['content'] ?? '');
+        if ($qLower !== '' && !str_contains(mb_strtolower($title . ' ' . $content), $qLower)) continue;
+        $items[] = [
+            'id'         => (string)$kd['id'],
+            'kind'       => 'knowledge',
+            'source'     => (string)($kd['source'] ?? 'openflow'),
+            'title'      => $title,
+            'excerpt'    => mb_substr(strip_tags($content), 0, 260),
+            'tags'       => (array)($kd['tags'] ?? []),
+            'updated_at' => (string)($kd['updated_at'] ?? ($kd['created_at'] ?? '')),
+        ];
+    }
+    try {
+        require_once __DIR__ . '/../../lib/ActionExecutor.php';
+        foreach (ae_list('verified_win', 20) as $ex) {
+            $summary = (string)($ex['outcome']['summary'] ?? '');
+            if ($qLower !== '' && !str_contains(mb_strtolower($ex['title'] . ' ' . $summary), $qLower)) continue;
+            $items[] = [
+                'id'         => (string)$ex['id'],
+                'kind'       => 'verified_playbook',
+                'source'     => 'ActionExecutor',
+                'title'      => '[已验证有效打法] ' . (string)$ex['title'],
+                'excerpt'    => $summary,
+                'tags'       => ['playbook', (string)$ex['action_type']],
+                'updated_at' => (string)$ex['verified_at'],
+            ];
+        }
+    } catch (\Throwable $e) {}
+    return ['schema' => 'linkto.knowledge.v1', 'count' => count($items), 'items' => array_slice($items, 0, max(1, min(100, $limit)))];
+}
+
+/** LinkTo 知识库写入：将 LinkTo 沉淀的知识同步至 OpenFlow 知识库 */
+function linkto_knowledge_push(array $in, string $device = 'LinkTo'): array {
+    $title = trim((string)($in['title'] ?? ''));
+    $content = trim((string)($in['content'] ?? ''));
+    if ($title === '' || $content === '') return ['ok' => false, 'error' => '需要 title 与 content'];
+    require_once __DIR__ . '/../../lib/KnowledgeSystem.php';
+    $sid = trim((string)($in['source_id'] ?? '')) ?: ('lt_' . substr(hash('sha256', $title), 0, 12));
+    $tags = array_values(array_unique(array_merge(['LinkTo'], array_map('strval', (array)($in['tags'] ?? [])))));
+    $kbId = function_exists('knowledge_upsert') ? knowledge_upsert([
+        'source'    => 'linkto_kb',
+        'source_id' => $sid,
+        'title'     => $title,
+        'content'   => $content,
+        'tags'      => $tags,
+    ]) : '';
+    return ['ok' => true, 'kb_id' => $kbId, 'source_id' => $sid, 'device' => $device];
+}
+
+/** LinkTo Agent 桥接：列举 OpenFlow AI 岗位、画布与 MCP 工具，并支持一句话目标编排落盘 */
+function linkto_agents_catalog(): array {
+    $flows = [];
+    if (is_file(__DIR__ . '/../../lib/CanvasSystem.php')) {
+        require_once __DIR__ . '/../../lib/CanvasSystem.php';
+        foreach ((array)canvas_get() as $f) {
+            if (!is_array($f)) continue;
+            $flows[] = ['id' => (string)($f['id'] ?? ''), 'name' => (string)($f['name'] ?? ''), 'enabled' => !empty($f['enabled']), 'nodes_count' => count((array)($f['nodes'] ?? []))];
+        }
+    }
+    $posts = (array)json_read(DATA_DIR . '/agent-posts/posts.json');
+    $mcpTools = array_keys(PluginSystem::mcp_tools());
+    return [
+        'schema'       => 'linkto.agents.v1',
+        'agent_posts'  => array_slice($posts, 0, 20),
+        'canvas_flows' => $flows,
+        'mcp_tools'    => $mcpTools,
+    ];
+}
+
+function linkto_agent_dispatch(array $in, string $device = 'LinkTo'): array {
+    $goal = trim((string)($in['goal'] ?? ($in['prompt'] ?? '')));
+    if ($goal === '') return ['ok' => false, 'error' => '请提供业务目标 goal'];
+    require_once __DIR__ . '/../../lib/GoalOrchestrator.php';
+    return uo_orchestrate_goal($goal, [
+        'keyword'             => trim((string)($in['keyword'] ?? '')),
+        'product_slug'        => trim((string)($in['offer_slug'] ?? ($in['product_slug'] ?? ''))),
+        'target_revenue'      => isset($in['target_revenue']) ? (float)$in['target_revenue'] : null,
+        'materialize_actions' => !isset($in['materialize_actions']) || !empty($in['materialize_actions']),
+        'operator'            => 'linkto:' . $device,
+    ]);
+}
+
+// ⑤ LinkTo 深度协同 API：今日简报 / 项目 / 知识库 / Agent 编排
+PluginSystem::register_api_route($PID, 'GET', 'briefing', function () use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    if (!FamilyBridge::verifyClientToken($PID, $pat, 'notify.read')) return PluginApiResponse::error('无效的 LinkTo 凭据', 401);
+    return PluginApiResponse::json(linkto_daily_briefing());
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'projects', function () use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    if (!FamilyBridge::verifyClientToken($PID, $pat, 'notify.read')) return PluginApiResponse::error('无效的 LinkTo 凭据', 401);
+    return PluginApiResponse::json(linkto_projects_overview());
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'projects', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权同步项目任务', 401);
+    $r = linkto_project_sync_task((array)($req['body'] ?? []), (string)($tok['device'] ?? 'LinkTo'));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '同步失败'), 422);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'knowledge', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    if (!FamilyBridge::verifyClientToken($PID, $pat, 'notify.read')) return PluginApiResponse::error('无效的 LinkTo 凭据', 401);
+    return PluginApiResponse::json(linkto_knowledge_query((string)($req['query']['q'] ?? ''), (int)($req['query']['limit'] ?? 40)));
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'knowledge', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权写入知识库', 401);
+    $r = linkto_knowledge_push((array)($req['body'] ?? []), (string)($tok['device'] ?? 'LinkTo'));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '写入失败'), 422);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'agents', function () use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    if (!FamilyBridge::verifyClientToken($PID, $pat, 'notify.read')) return PluginApiResponse::error('无效的 LinkTo 凭据', 401);
+    return PluginApiResponse::json(linkto_agents_catalog());
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'agent/dispatch', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权调度 Agent 编排', 401);
+    $r = linkto_agent_dispatch((array)($req['body'] ?? []), (string)($tok['device'] ?? 'LinkTo'));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '调度失败'), 422);
+}, ['auth' => 'none']);
+
+// ⑥ Litmus ↔ LinkTo 邮件管道：出站发信流转 / 入站回复驱动审批与内容入库 / 流转审计日志
+PluginSystem::register_api_route($PID, 'POST', 'email-pipe/send', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权发送邮件管道消息', 401);
+    require_once __DIR__ . '/../../lib/EmailPipeRelay.php';
+    $r = email_pipe_send((array)($req['body'] ?? []));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '发送失败'), 422);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'POST', 'email-pipe/inbound', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    $tok = FamilyBridge::verifyClientToken($PID, $pat, 'publish.approve');
+    if (!$tok) return PluginApiResponse::error('无权提交入站邮件流转', 401);
+    require_once __DIR__ . '/../../lib/EmailPipeRelay.php';
+    $r = email_pipe_ingest((array)($req['body'] ?? []));
+    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '入站处理失败'), 422);
+}, ['auth' => 'none']);
+
+PluginSystem::register_api_route($PID, 'GET', 'email-pipe/log', function (array $req) use ($PID) {
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $pat = str_starts_with($auth, 'Bearer ') ? trim(substr($auth, 7)) : '';
+    if (!FamilyBridge::verifyClientToken($PID, $pat, 'notify.read')) return PluginApiResponse::error('无效的 LinkTo 凭据', 401);
+    require_once __DIR__ . '/../../lib/EmailPipeRelay.php';
+    $dir = trim((string)($req['query']['direction'] ?? ''));
+    return PluginApiResponse::json(['items' => email_pipe_list($dir, 50)]);
+}, ['auth' => 'none']);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'email_pipe_relay',
+    '通过 Litmus ↔ LinkTo 邮件管道发送可回复的内容/流程流转信，或投递入站邮件自动驱动审批与多项目入库',
+    ['type' => 'object', 'required' => ['mode', 'subject'], 'properties' => [
+        'mode'        => ['type' => 'string', 'description' => 'send 或 inbound'],
+        'to'          => ['type' => 'string'],
+        'from'        => ['type' => 'string'],
+        'subject'     => ['type' => 'string'],
+        'body'        => ['type' => 'string'],
+        'project_id'  => ['type' => 'string'],
+        'target_kind' => ['type' => 'string'],
+        'target_id'   => ['type' => 'string'],
+    ]],
+    function (array $args): array {
+        require_once __DIR__ . '/../../lib/EmailPipeRelay.php';
+        return (($args['mode'] ?? 'send') === 'inbound') ? email_pipe_ingest($args) : email_pipe_send($args);
+    }
+);
 
 // ④ LinkTo 客户端执行动作：approve_publish / reject_draft / approve_decision / reject_decision / ack
 PluginSystem::register_api_route($PID, 'POST', 'action', function (array $req) use ($PID) {

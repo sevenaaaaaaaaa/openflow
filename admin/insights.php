@@ -6,6 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/nps-lib.php';
 require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
 require_once dirname(__DIR__) . '/lib/SeoReportSystem.php';
+require_once dirname(__DIR__) . '/lib/InFlowProDeckBridge.php';
 require_login();
 require_perm('settings');
 
@@ -49,6 +50,26 @@ if ($insTab === 'seo_reports') {
                 $enq = seo_report_enqueue_decay_tasks((array)$loaded['decay_pages'], (string)($loaded['period_key'] ?? date('Y-m')));
                 $activeSeoReport = $loaded;
                 $ifPostMsg = '已将 ' . count($enq) . ' 个衰减页面推入 MFlow decay_rework 改稿队列。';
+            }
+        } elseif ($sAct === 'publish_prodeck') {
+            $rid = trim((string)($_POST['report_id'] ?? ''));
+            $op = (string)(current_admin()['username'] ?? 'admin');
+            $pdRes = inflow_publish_seo_report_to_prodeck($rid, $op);
+            if (!empty($pdRes['ok'])) {
+                $ifPostMsg = '已发布至 ProDeck 交互式报表（v' . (int)$pdRes['version'] . '）：' . (string)$pdRes['url'] . '（支持历史版本对比、团队批注与分享）。';
+                if ($rid !== '') $activeSeoReport = seo_report_get($rid);
+            } else {
+                $ifPostType = 'error';
+                $ifPostMsg = '同步 ProDeck 失败：' . (string)($pdRes['error'] ?? '未知错误');
+            }
+        } elseif ($sAct === 'publish_insights_prodeck') {
+            $op = (string)(current_admin()['username'] ?? 'admin');
+            $pdRes = inflow_publish_insights_digest_to_prodeck($op);
+            if (!empty($pdRes['ok'])) {
+                $ifPostMsg = '已将 inFlow 情报与 14 天验证看板同步至 ProDeck（v' . (int)$pdRes['version'] . '）：' . (string)$pdRes['url'];
+            } else {
+                $ifPostType = 'error';
+                $ifPostMsg = '同步失败：' . (string)($pdRes['error'] ?? '未知错误');
             }
         }
     }
@@ -163,6 +184,11 @@ admin_header('洞察中心 · CDP 与 inFlow');
               <input type="hidden" name="seo_act" value="generate_monthly">
               <button class="btn btn-ghost btn-sm">生成本月 SEO 环比月报</button>
             </form>
+            <form method="post" style="display:inline-flex;gap:6px;align-items:center">
+              <?=csrf_field()?>
+              <input type="hidden" name="seo_act" value="publish_insights_prodeck">
+              <button class="btn btn-ghost btn-sm">📊 同步情报看板到 ProDeck</button>
+            </form>
           </div>
         </div>
       </div>
@@ -178,14 +204,26 @@ admin_header('洞察中心 · CDP 与 inFlow');
                 <?php if (!empty($w['unequal_window'])): ?><span class="badge badge-gray">已启用日均值口径</span><?php endif; ?>
               </div>
             </div>
-            <?php if (!empty($activeSeoReport['decay_pages'])): ?>
-            <form method="post">
-              <?=csrf_field()?>
-              <input type="hidden" name="seo_act" value="enqueue_decay">
-              <input type="hidden" name="report_id" value="<?=htmlspecialchars((string)$activeSeoReport['id'])?>">
-              <button class="btn btn-primary btn-sm">将 <?=count($activeSeoReport['decay_pages'])?> 个衰减页推入 MFlow 回炉</button>
-            </form>
-            <?php endif; ?>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <form method="post" style="margin:0">
+                <?=csrf_field()?>
+                <input type="hidden" name="seo_act" value="publish_prodeck">
+                <input type="hidden" name="report_id" value="<?=htmlspecialchars((string)$activeSeoReport['id'])?>">
+                <button class="btn btn-primary btn-sm">📊 发布为 ProDeck 交互式报表</button>
+              </form>
+              <?php $pdSlug = 'inflow-seo-' . (strtolower((string)($activeSeoReport['period_type'] ?? 'weekly')) === 'monthly' ? 'monthly' : 'weekly'); ?>
+              <?php if (rh_project($pdSlug)): ?>
+                <a class="btn btn-ghost btn-sm" href="/r/<?=htmlspecialchars($pdSlug)?>" target="_blank">打开 ProDeck 报表 ↗</a>
+              <?php endif; ?>
+              <?php if (!empty($activeSeoReport['decay_pages'])): ?>
+              <form method="post" style="margin:0">
+                <?=csrf_field()?>
+                <input type="hidden" name="seo_act" value="enqueue_decay">
+                <input type="hidden" name="report_id" value="<?=htmlspecialchars((string)$activeSeoReport['id'])?>">
+                <button class="btn btn-ghost btn-sm">将 <?=count($activeSeoReport['decay_pages'])?> 个衰减页推入 MFlow 回炉</button>
+              </form>
+              <?php endif; ?>
+            </div>
           </div>
 
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-bottom:16px">

@@ -29,7 +29,11 @@ function canvas_execute(array $flow, array $context): void {
     foreach ($nodes as $n) if (($n['type'] ?? '') === 'trigger') { $start = $n; break; }
     if (!$start) return;
 
-    // 简单遍历：从起点沿边推进（支持条件分支）
+    $context['_canvas_flow_id'] = (string)($flow['id'] ?? '');
+    $context['_canvas_flow_name'] = (string)($flow['name'] ?? '');
+    $context['_canvas_campaign_id'] = (string)($flow['campaign_id'] ?? ($context['campaign_id'] ?? ''));
+
+    // 简单遍历：从起点沿边推进（支持条件分支与审批闸门挂起续跑）
     canvas_walk($start['id'], $byId, $edges, $context, [], 0);
 }
 
@@ -71,6 +75,20 @@ function canvas_walk(string $nodeId, array $byId, array $edges, array $context, 
         case 'stage':    canvas_action_stage($node, $context); break;
         case 'webhook':  canvas_action_webhook($node, $context); break;
         case 'connection': canvas_action_connection($node, $context); break;
+        case 'approval_gate':
+            // 人工审批闸门：挂起当前画布执行并落盘 of_canvas_gates，推至统一拍板台与 LinkTo，批准后断点续跑
+            $nextIds = [];
+            foreach ($edges as $e) {
+                if (($e['from'] ?? '') === $nodeId && empty($e['condition'])) {
+                    $nextIds[] = (string)$e['to'];
+                }
+            }
+            canvas_gate_suspend($node, $nextIds, $byId, $edges, $context);
+            return;
+        case 'issue_coupon':   canvas_action_issue_coupon($node, $context); break;
+        case 'grant_offer':    canvas_action_grant_offer($node, $context); break;
+        case 'mflow_enqueue':  canvas_action_mflow_enqueue($node, $context); break;
+        case 'partner_invite': canvas_action_partner_invite($node, $context); break;
     }
 
     // 找下一个节点（普通顺序）
@@ -87,16 +105,21 @@ function canvas_walk(string $nodeId, array $byId, array $edges, array $context, 
  */
 function canvas_action_types(): array {
     return [
-        'send_email' => ['icon' => '📧', 'label' => '发送邮件'],
-        'tag'        => ['icon' => '🏷', 'label' => '打标签'],
-        'score'      => ['icon' => '⭐', 'label' => '加分'],
-        'stage'      => ['icon' => '📊', 'label' => '改 CRM 阶段'],
-        'webhook'    => ['icon' => '🔗', 'label' => 'Webhook'],
-        'connection' => ['icon' => '🔌', 'label' => '连接动作'],
-        'notify'     => ['icon' => '📢', 'label' => '通知'],
-        'delay'      => ['icon' => '⏱', 'label' => '延迟'],
-        'condition'  => ['icon' => '🔀', 'label' => '条件分支'],
-        'split'      => ['icon' => '🧪', 'label' => 'A/B 分流'],
+        'send_email'     => ['icon' => '📧', 'label' => '发送邮件'],
+        'tag'            => ['icon' => '🏷', 'label' => '打标签'],
+        'score'          => ['icon' => '⭐', 'label' => '加分'],
+        'stage'          => ['icon' => '📊', 'label' => '改 CRM 阶段'],
+        'webhook'        => ['icon' => '🔗', 'label' => 'Webhook'],
+        'connection'     => ['icon' => '🔌', 'label' => '连接动作'],
+        'notify'         => ['icon' => '📢', 'label' => '通知'],
+        'delay'          => ['icon' => '⏱', 'label' => '延迟'],
+        'condition'      => ['icon' => '🔀', 'label' => '条件分支'],
+        'split'          => ['icon' => '🧪', 'label' => 'A/B 分流'],
+        'approval_gate'  => ['icon' => '🛡️', 'label' => '人工审批闸门（推拍板台+LinkTo）'],
+        'issue_coupon'   => ['icon' => '🎟️', 'label' => '真实发券（ActionExecutor）'],
+        'grant_offer'    => ['icon' => '🎁', 'label' => 'Offer / 开课履约'],
+        'mflow_enqueue'  => ['icon' => '✍️', 'label' => '推入 MFlow 统一选题池'],
+        'partner_invite' => ['icon' => '🔁', 'label' => '生成 /partner 裂变邀请'],
     ];
 }
 
@@ -382,4 +405,196 @@ function canvas_trigger(string $trigger, array $context): void {
         }
         canvas_execute($flow, $context);
     }
+}
+
+/* ═══════════════ OpenFlow 增长 OS 画布原生节点（5 类 + 审批闸门挂起续跑） ═══════════════ */
+
+function canvas_gate_ensure(): void {
+    require_once __DIR__ . '/Database.php';
+    static $readyConnId = 0;
+    $conn = Database::conn();
+    $cid = spl_object_id($conn);
+    if ($readyConnId === $cid) return;
+    $conn->exec("CREATE TABLE IF NOT EXISTS of_canvas_gates (
+        id            TEXT PRIMARY KEY,
+        flow_id       TEXT NOT NULL DEFAULT '',
+        flow_name     TEXT NOT NULL DEFAULT '',
+        node_id       TEXT NOT NULL DEFAULT '',
+        title         TEXT NOT NULL DEFAULT '',
+        target_email  TEXT NOT NULL DEFAULT '',
+        next_ids_json TEXT NOT NULL DEFAULT '[]',
+        graph_json    TEXT NOT NULL DEFAULT '{}',
+        context_json  TEXT NOT NULL DEFAULT '{}',
+        status        TEXT NOT NULL DEFAULT 'pending_approval',
+        operator      TEXT NOT NULL DEFAULT '',
+        note          TEXT NOT NULL DEFAULT '',
+        created_at    TEXT NOT NULL DEFAULT '',
+        updated_at    TEXT NOT NULL DEFAULT ''
+    )");
+    $conn->exec("CREATE INDEX IF NOT EXISTS idx_of_cg_status ON of_canvas_gates(status, created_at)");
+    $readyConnId = $cid;
+}
+
+/** 画布执行命中 approval_gate 时挂起断点，推入统一拍板台与 LinkTo */
+function canvas_gate_suspend(array $node, array $nextIds, array $byId, array $edges, array $context): array {
+    canvas_gate_ensure();
+    $flowId = (string)($context['_canvas_flow_id'] ?? 'canvas');
+    $flowName = (string)($context['_canvas_flow_name'] ?? $flowId);
+    $nodeId = (string)($node['id'] ?? 'gate');
+    $email = strtolower(trim((string)($context['email'] ?? '')));
+    $title = trim((string)($node['title'] ?? '')) ?: ('画布审批确认：' . $flowName);
+    $id = 'cg_' . substr(hash('sha256', $flowId . '|' . $nodeId . '|' . $email . '|' . microtime(true)), 0, 12);
+    $now = gmdate('Y-m-d\TH:i:s\Z');
+
+    Database::execute(
+        "INSERT INTO of_canvas_gates (id, flow_id, flow_name, node_id, title, target_email, next_ids_json, graph_json, context_json, status, operator, note, created_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            $id, $flowId, $flowName, $nodeId, $title, $email,
+            json_encode(array_values($nextIds), JSON_UNESCAPED_UNICODE),
+            json_encode(['by_id' => $byId, 'edges' => $edges], JSON_UNESCAPED_UNICODE),
+            json_encode($context, JSON_UNESCAPED_UNICODE),
+            'pending_approval', '', '', $now, $now,
+        ]
+    );
+
+    if (class_exists('EventBus')) {
+        EventBus::publish('canvas.gate.waiting', [
+            'gate_id'      => $id,
+            'flow_id'      => $flowId,
+            'flow_name'    => $flowName,
+            'title'        => $title,
+            'target_email' => $email,
+        ], 'core:canvas-system', 'cg_wait:' . $id);
+    }
+
+    return ['ok' => true, 'gate_id' => $id, 'status' => 'pending_approval'];
+}
+
+/** 批准或终止挂起的画布审批闸门；批准后自动从下一个节点断点续跑整条画布 */
+function canvas_gate_decide(string $gateId, string $decision, string $operator = 'admin', string $note = ''): array {
+    canvas_gate_ensure();
+    $decision = strtolower(trim($decision));
+    if (!in_array($decision, ['approve', 'reject'], true)) {
+        return ['ok' => false, 'error' => 'invalid_decision'];
+    }
+    $rows = Database::query("SELECT * FROM of_canvas_gates WHERE id = ? LIMIT 1", [$gateId]);
+    if (!$rows) return ['ok' => false, 'error' => 'canvas_gate_not_found'];
+    $g = $rows[0];
+    if ((string)$g['status'] !== 'pending_approval') {
+        return ['ok' => false, 'error' => 'already_decided', 'status' => (string)$g['status']];
+    }
+
+    $newStatus = $decision === 'approve' ? 'resumed' : 'rejected';
+    $now = gmdate('Y-m-d\TH:i:s\Z');
+    Database::execute(
+        "UPDATE of_canvas_gates SET status = ?, operator = ?, note = ?, updated_at = ? WHERE id = ?",
+        [$newStatus, $operator, $note, $now, $gateId]
+    );
+
+    $resumedNodes = 0;
+    if ($decision === 'approve') {
+        $nextIds = json_decode((string)$g['next_ids_json'], true) ?: [];
+        $graph = json_decode((string)$g['graph_json'], true) ?: [];
+        $ctx = json_decode((string)$g['context_json'], true) ?: [];
+        $ctx['_canvas_operator'] = $operator;
+        $ctx['_canvas_gate_id'] = $gateId;
+        $byId = (array)($graph['by_id'] ?? []);
+        $edges = (array)($graph['edges'] ?? []);
+        foreach ($nextIds as $nid) {
+            if (isset($byId[$nid])) {
+                canvas_walk((string)$nid, $byId, $edges, $ctx, [], 0);
+                $resumedNodes++;
+            }
+        }
+    }
+
+    return ['ok' => true, 'gate_id' => $gateId, 'status' => $newStatus, 'resumed_branches' => $resumedNodes];
+}
+
+/** 画布 OS 节点：真实发券（单主干 ActionExecutor） */
+function canvas_action_issue_coupon(array $node, array $context): void {
+    try {
+        require_once __DIR__ . '/ActionExecutor.php';
+        $email = strtolower(trim((string)($context['email'] ?? '')));
+        $code = strtoupper(trim((string)($node['coupon_code'] ?? '')));
+        $val = (float)($node['coupon_value'] ?? 15);
+        ae_execute([
+            'decision_kind' => 'canvas',
+            'decision_id'   => (string)($context['_canvas_flow_id'] ?? 'canvas') . ':' . (string)($node['id'] ?? 'n') . ':' . ($email ?: date('YmdHi')),
+            'action_type'   => 'issue_coupon',
+            'title'         => '画布自动发券：' . ($code ?: ($val . '% 折扣')),
+            'target_ref'    => $email,
+            'operator'      => (string)($context['_canvas_operator'] ?? 'canvas'),
+            'params'        => ['coupon_code' => $code, 'coupon_value' => $val, 'coupon_kind' => (string)($node['coupon_kind'] ?? 'percent')],
+        ]);
+    } catch (\Throwable $e) {}
+}
+
+/** 画布 OS 节点：全品类 Offer / 开课履约（单主干 ActionExecutor） */
+function canvas_action_grant_offer(array $node, array $context): void {
+    try {
+        require_once __DIR__ . '/ActionExecutor.php';
+        $email = strtolower(trim((string)($context['email'] ?? '')));
+        if ($email === '') return;
+        ae_execute([
+            'decision_kind' => 'canvas',
+            'decision_id'   => (string)($context['_canvas_flow_id'] ?? 'canvas') . ':' . (string)($node['id'] ?? 'n') . ':' . $email,
+            'action_type'   => 'grant_offer',
+            'title'         => '画布自动履约：' . (string)($node['offer_slug'] ?? ($node['course_slug'] ?? 'Offer')),
+            'target_ref'    => $email,
+            'operator'      => (string)($context['_canvas_operator'] ?? 'canvas'),
+            'params'        => [
+                'email'       => $email,
+                'offer_slug'  => (string)($node['offer_slug'] ?? ''),
+                'course_slug' => (string)($node['course_slug'] ?? ''),
+                'campaign_id' => (string)($context['_canvas_campaign_id'] ?? ''),
+            ],
+        ]);
+    } catch (\Throwable $e) {}
+}
+
+/** 画布 OS 节点：向 MFlow 统一选题池入队 */
+function canvas_action_mflow_enqueue(array $node, array $context): void {
+    try {
+        require_once __DIR__ . '/MFlowFactory.php';
+        $title = trim((string)($node['title'] ?? ($context['title'] ?? '')));
+        if ($title === '') return;
+        mflow_intake_topic_signal('canvas', [
+            'title'    => $title,
+            'priority' => (string)($node['priority'] ?? 'high'),
+            'excerpt'  => (string)($context['summary'] ?? ''),
+        ]);
+    } catch (\Throwable $e) {}
+}
+
+/** 画布 OS 节点：为高满意客户生成 /partner 裂变邀请进统一拍板台 */
+function canvas_action_partner_invite(array $node, array $context): void {
+    try {
+        require_once __DIR__ . '/GrowthFlywheelLoop.php';
+        flywheel_ensure();
+        $email = strtolower(trim((string)($context['email'] ?? '')));
+        if ($email === '') {
+            flywheel_scan_partner_candidates();
+            return;
+        }
+        $exists = Database::query("SELECT id FROM of_partner_invites WHERE email = ? LIMIT 1", [$email]);
+        if ($exists) return;
+        $code = flywheel_make_partner_code($email);
+        $rate = max(0.05, min(0.80, (float)($node['commission_rate'] ?? 0.20)));
+        $host = (string)($_SERVER['HTTP_HOST'] ?? 'nownexts.com');
+        if ($host === '' || $host === 'localhost') $host = 'nownexts.com';
+        $id = 'pinv_' . substr(hash('sha256', $email . '|' . $code), 0, 12);
+        $now = date('c');
+        Database::execute(
+            "INSERT INTO of_partner_invites (id, email, partner_code, trigger_reason, source_offer_id, source_campaign_id, commission_rate, referral_url, partner_url, status, evidence_json, operator, note, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                $id, $email, $code, 'canvas_trigger', '', (string)($context['_canvas_campaign_id'] ?? ''),
+                $rate, 'https://' . $host . '/?ref=' . urlencode($code), '/partner?code=' . urlencode($code),
+                'pending_approval', json_encode(['flow_id' => (string)($context['_canvas_flow_id'] ?? '')], JSON_UNESCAPED_UNICODE),
+                '', '', $now, $now,
+            ]
+        );
+    } catch (\Throwable $e) {}
 }

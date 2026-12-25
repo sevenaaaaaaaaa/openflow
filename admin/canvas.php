@@ -68,6 +68,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
                 $node['a_next'] = ($_POST['node_a_next'][$i] ?? '') !== '' ? (int)$_POST['node_a_next'][$i] : null;
                 $node['b_next'] = ($_POST['node_b_next'][$i] ?? '') !== '' ? (int)$_POST['node_b_next'][$i] : null;
                 break;
+            case 'approval_gate':
+                $node['title'] = trim((string)($_POST['node_title'][$i] ?? '画布人工审批确认'));
+                break;
+            case 'issue_coupon':
+                $node['coupon_code'] = strtoupper(trim((string)($_POST['node_coupon_code'][$i] ?? '')));
+                $node['coupon_value'] = (float)($_POST['node_coupon_value'][$i] ?? 15);
+                break;
+            case 'grant_offer':
+                $node['offer_slug'] = trim((string)($_POST['node_offer_slug'][$i] ?? ''));
+                $node['course_slug'] = trim((string)($_POST['node_course_slug'][$i] ?? ''));
+                break;
+            case 'mflow_enqueue':
+                $node['title'] = trim((string)($_POST['node_title'][$i] ?? ''));
+                break;
+            case 'partner_invite':
+                $node['commission_rate'] = (float)($_POST['node_commission_rate'][$i] ?? 0.20);
+                break;
         }
         $nodes[] = $node;
     }
@@ -102,6 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
     }
     $data = [
         'name' => trim($_POST['name'] ?? ''),
+        'campaign_id' => trim((string)($_POST['campaign_id'] ?? '')),
         'nodes' => $nodes,
         'edges' => $edges,
         'enabled' => isset($_POST['enabled']),

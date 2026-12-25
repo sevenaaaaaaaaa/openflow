@@ -370,6 +370,7 @@ if (!function_exists('wf_studio_ensure')) {
         ];
 
         $sectionsHtml = '';
+        $needsPayflowEmbed = false;
         foreach ($visibleBlocks as $blk) {
             $type = htmlspecialchars((string)($blk['type'] ?? 'section'), ENT_QUOTES, 'UTF-8');
             $props = is_array($blk['props'] ?? null) ? $blk['props'] : [];
@@ -378,6 +379,8 @@ if (!function_exists('wf_studio_ensure')) {
             $sub = htmlspecialchars((string)($props['sub'] ?? ($props['text'] ?? '')), ENT_QUOTES, 'UTF-8');
             $cta = htmlspecialchars((string)($props['cta'] ?? ''), ENT_QUOTES, 'UTF-8');
             $ctaUrl = htmlspecialchars((string)($props['cta_url'] ?? '#lead-form'), ENT_QUOTES, 'UTF-8');
+            $offerSlug = trim((string)($props['offer_slug'] ?? ($props['offer_id'] ?? '')));
+            $campaignId = trim((string)($props['campaign_id'] ?? ($seo['campaign_id'] ?? '')));
 
             $body = '';
             if ($h1 !== '') $body .= "<h1>{$h1}</h1>";
@@ -392,7 +395,29 @@ if (!function_exists('wf_studio_ensure')) {
                 $body .= '</div>';
             }
 
-            if ($type === 'lead_form') {
+            if ($offerSlug !== '') {
+                // 原生全品类 Offer 嵌入式收银台按钮（自动走服务端 Offer 定价 + 跨页归因）
+                $needsPayflowEmbed = true;
+                $offerPrice = '';
+                $offerTitle = $heading ?: $offerSlug;
+                if (is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
+                    try {
+                        require_once __DIR__ . '/OfferCampaignBackbone.php';
+                        $ofObj = of_offer_get($offerSlug);
+                        if ($ofObj) {
+                            $offerPrice = number_format((float)$ofObj['price'], 2, '.', '');
+                            $offerTitle = (string)$ofObj['title'];
+                        }
+                    } catch (\Throwable $e) {}
+                }
+                $btnText = $cta !== '' ? $cta : ('立即购买' . ($offerPrice !== '' ? (' · ¥' . $offerPrice) : ''));
+                $body .= '<button type="button" class="wf-btn" data-payflow-buy'
+                    . ' data-offer="' . htmlspecialchars($offerSlug, ENT_QUOTES, 'UTF-8') . '"'
+                    . ($campaignId !== '' ? (' data-campaign="' . htmlspecialchars($campaignId, ENT_QUOTES, 'UTF-8') . '"') : '')
+                    . ($offerPrice !== '' ? (' data-price="' . htmlspecialchars($offerPrice, ENT_QUOTES, 'UTF-8') . '"') : '')
+                    . ' data-title="' . htmlspecialchars($offerTitle, ENT_QUOTES, 'UTF-8') . '">'
+                    . htmlspecialchars($btnText, ENT_QUOTES, 'UTF-8') . '</button>';
+            } elseif ($type === 'lead_form') {
                 $body .= '<form id="lead-form" class="wf-form" method="post" action="/api/plugin/websflow-builder/lead-hook">'
                     . '<input type="hidden" name="slug" value="' . htmlspecialchars($slug, ENT_QUOTES, 'UTF-8') . '">'
                     . '<input type="email" name="email" placeholder="你的工作邮箱" required>'
@@ -429,7 +454,53 @@ if (!function_exists('wf_studio_ensure')) {
             . ".wf-form{display:grid;gap:10px;max-width:420px;margin-top:16px}.wf-form input{padding:11px 14px;border:1px solid #d1d5db;border-radius:10px;font-size:15px}</style>\n"
             . "</head><body>\n{$sectionsHtml}"
             . ($standalone ? "<script>window.__WF_SLUG=" . json_encode($slug) . ";</script>\n" : '')
+            . ($needsPayflowEmbed ? "<script src=\"/assets/payflow-embed.js\"></script>\n" : '')
             . "</body></html>";
+    }
+
+    /**
+     * 一键为魔块 WebsFlow 落地页的定价/CTA 区块绑定全品类 Offer 收银台与 Campaign 战役归因
+     *
+     * @return array{ok:bool,slug?:string,offer_slug?:string,campaign_id?:string,error?:string}
+     */
+    function wf_bind_offer_checkout(string $slug, string $offerIdOrSlug, string $campaignId = '', string $ctaLabel = ''): array {
+        $page = wf_get_page($slug);
+        if (!$page) return ['ok' => false, 'error' => 'page_not_found'];
+        $offerSlug = trim($offerIdOrSlug);
+        if ($offerSlug === '') return ['ok' => false, 'error' => 'missing_offer'];
+
+        $blocks = (array)($page['blocks'] ?? []);
+        $bound = false;
+        foreach ($blocks as &$b) {
+            if (!is_array($b)) continue;
+            if (in_array((string)($b['type'] ?? ''), ['pricing_tiers', 'cta_banner', 'coupon_callout'], true)) {
+                $b['props'] = is_array($b['props'] ?? null) ? $b['props'] : [];
+                $b['props']['offer_slug'] = $offerSlug;
+                if ($campaignId !== '') $b['props']['campaign_id'] = $campaignId;
+                if ($ctaLabel !== '') $b['props']['cta'] = $ctaLabel;
+                $bound = true;
+                break;
+            }
+        }
+        unset($b);
+        if (!$bound) {
+            $blocks[] = [
+                'id'    => 'blk_offer_' . substr(hash('sha256', $offerSlug), 0, 6),
+                'type'  => 'cta_banner',
+                'props' => array_filter([
+                    'title'       => '立即开通全套权益',
+                    'offer_slug'  => $offerSlug,
+                    'campaign_id' => $campaignId,
+                    'cta'         => $ctaLabel ?: '立即购买',
+                ]),
+            ];
+        }
+        $seo = is_array($page['seo'] ?? null) ? $page['seo'] : [];
+        if ($campaignId !== '') $seo['campaign_id'] = $campaignId;
+        $saved = wf_save_page(array_merge($page, ['blocks' => $blocks, 'seo' => $seo, 'note' => '绑定 Offer 收银台: ' . $offerSlug]));
+        return !empty($saved['ok'])
+            ? ['ok' => true, 'slug' => $slug, 'offer_slug' => $offerSlug, 'campaign_id' => $campaignId]
+            : ['ok' => false, 'error' => (string)($saved['error'] ?? 'save_failed')];
     }
 
     /**

@@ -31,6 +31,7 @@ $enabledCanvas = is_array($canvasFlows) ? count(array_filter($canvasFlows, fn($f
 admin_header('OpenFlow Studio');
 ?>
 <div class="admin-layout"><?php admin_sidebar('studio'); ?><div class="main">
+  <?=admin_canonical_notice('技术编排与桌面连接器底座', '日常经营指挥、战役战报与拍板已收口至「增长指挥舱」；本页专注画布编排、Agent 运行时与桌面连接器（Litmus / LinkTo / ZeroZen）。', '/command', '前往增长指挥舱', '/canvas', '打开增长画布')?>
   <div class="v-head">
     <div><h1>OpenFlow Studio <span class="st st-ok">增长操作系统</span></h1>
       <p class="v-sub">TIPS 视角的编排与洞察聚合台 · 画布/Flow/Loop/自动化/模块工厂 单一入口 · 全端复用（web / mac / win / linux / CLI）</p></div>

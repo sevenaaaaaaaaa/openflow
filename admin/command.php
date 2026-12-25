@@ -167,6 +167,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cmd_act'])) {
         $cmdMsg = !empty($r['ok'])
             ? ('已将该条周报建议一键落盘（类型：' . (string)($r['action_type'] ?? '') . '）。')
             : ('落盘失败：' . (string)($r['error'] ?? '未知错误'));
+    } elseif ($act === 'publish_weekly_prodeck') {
+        $cmdTab = 'flywheel';
+        require_once dirname(__DIR__) . '/lib/InFlowProDeckBridge.php';
+        $r = inflow_publish_weekly_review_to_prodeck(trim((string)($_POST['review_id'] ?? '')), $operator);
+        $cmdMsgType = !empty($r['ok']) ? 'success' : 'error';
+        $cmdMsg = !empty($r['ok'])
+            ? ('已将本周经营复盘单发布至 ProDeck 交互战报（v' . (int)$r['version'] . '）：' . (string)$r['url'])
+            : ('发布 ProDeck 失败：' . (string)($r['error'] ?? '未知错误'));
     }
 }
 
@@ -467,6 +475,7 @@ admin_header('增长指挥舱 · Command OS');
         <?php
         $ddFilters = [
             'all'               => '全部待拍板 (' . (int)$inbox['total'] . ')',
+            'canvas_gate'       => '画布审批闸门 (' . (int)($inbox['counts']['canvas_gate'] ?? 0) . ')',
             'partner_invite'    => '裂变伙伴邀请 (' . (int)($inbox['counts']['partner_invite'] ?? 0) . ')',
             'ai_decision'       => 'AI 触达决策 (' . (int)$inbox['counts']['ai_decision'] . ')',
             'mflow_gate'        => 'MFlow 四轨道闸门 (' . (int)$inbox['counts']['mflow_gate'] . ')',
@@ -498,7 +507,8 @@ admin_header('增长指挥舱 · Command OS');
             <div class="text-sm text-muted" style="margin-top:3px"><?=htmlspecialchars((string)$it['summary'])?></div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-            <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$it['link'])?>">详情</a>
+            <button type="button" class="btn btn-ghost btn-sm" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("decision",{dd_kind:<?=json_encode((string)$it['kind'])?>,id:<?=json_encode((string)$it['id'])?>})'>👁 抽屉速览</button>
+            <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$it['link'])?>">原页</a>
             <form method="post" style="display:inline">
               <?=csrf_field()?>
               <input type="hidden" name="cmd_act" value="decide">
@@ -558,7 +568,7 @@ admin_header('增长指挥舱 · Command OS');
                 $artifact = (string)($det['coupon_code'] ?? ($det['partner_code'] ?? ($det['order_no'] ?? ($det['course_slug'] ?? ($det['delivery_mode'] ?? ($det['tag'] ?? '已落盘'))))));
               ?>
               <tr>
-                <td><span class="badge badge-gray"><?=htmlspecialchars((string)$ex['action_label'])?></span> <strong><?=htmlspecialchars((string)$ex['title'])?></strong></td>
+                <td><span class="badge badge-gray"><?=htmlspecialchars((string)$ex['action_label'])?></span> <a href="javascript:void(0)" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("execution",{id:<?=json_encode((string)$ex['id'])?>})' style="color:inherit;text-decoration:none;font-weight:700"><?=htmlspecialchars((string)$ex['title'])?> 👁</a></td>
                 <td class="mono text-xs"><?=htmlspecialchars((string)($ex['target_ref'] ?: '—'))?></td>
                 <td class="mono text-xs"><?=htmlspecialchars($artifact)?></td>
                 <td><span class="badge <?=$stBadge?>"><?=htmlspecialchars($stText)?></span></td>
@@ -610,7 +620,7 @@ admin_header('增长指挥舱 · Command OS');
             <tbody>
               <?php foreach ($partnerInvites as $pi): ?>
               <tr>
-                <td class="mono"><?=htmlspecialchars((string)$pi['email'])?></td>
+                <td class="mono"><a href="javascript:void(0)" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("person",{id:<?=json_encode((string)$pi['email'])?>})' style="color:var(--accent);text-decoration:none"><?=htmlspecialchars((string)$pi['email'])?> 👁</a></td>
                 <td><span class="badge badge-gray"><?=htmlspecialchars((string)$pi['trigger_reason'])?></span></td>
                 <td class="mono"><?=htmlspecialchars((string)$pi['partner_code'])?> · <?=round((float)$pi['commission_rate'] * 100, 1)?>%<br><a class="text-xs" href="<?=htmlspecialchars((string)$pi['partner_url'])?>">查看 /partner 业绩页 ↗</a></td>
                 <td><span class="badge <?=($pi['status'] ?? '') === 'sent' ? 'badge-green' : 'badge-gray'?>"><?=htmlspecialchars((string)$pi['status'])?></span></td>
@@ -641,11 +651,20 @@ admin_header('增长指挥舱 · Command OS');
             <h2 style="margin:0">📈 每周经营复盘单（强制环比 + 自动下周行动建议）</h2>
             <p class="text-sm text-muted" style="margin:4px 0 0">每周一由 FlowCron 自动汇总全站净收入、退款、战役达成、MFlow 产能与裂变表现，每条下周建议均可一键落盘。</p>
           </div>
-          <form method="post" style="margin:0">
-            <?=csrf_field()?>
-            <input type="hidden" name="cmd_act" value="generate_weekly_review">
-            <button class="btn btn-primary btn-sm">▶ 立即生成/刷新本周经营复盘单</button>
-          </form>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <form method="post" style="margin:0">
+              <?=csrf_field()?>
+              <input type="hidden" name="cmd_act" value="generate_weekly_review">
+              <button class="btn btn-primary btn-sm">▶ 立即生成/刷新本周经营复盘单</button>
+            </form>
+            <form method="post" style="margin:0">
+              <?=csrf_field()?>
+              <input type="hidden" name="cmd_act" value="publish_weekly_prodeck">
+              <input type="hidden" name="review_id" value="<?=htmlspecialchars((string)($weeklyReviews[0]['id'] ?? ''))?>">
+              <button class="btn btn-ghost btn-sm">📊 发布到 ProDeck 交互战报</button>
+            </form>
+            <a class="btn btn-ghost btn-sm" href="/r/inflow-weekly-exec" target="_blank">打开 ProDeck 战报 ↗</a>
+          </div>
         </div>
         <?php if (empty($weeklyReviews)): ?>
           <div class="text-sm text-muted">尚未生成每周经营复盘单。点击右上角按钮立即生成本周首份复盘与下周建议。</div>
@@ -724,7 +743,10 @@ admin_header('增长指挥舱 · Command OS');
                 <td><?=htmlspecialchars((string)($u['level'] ?? 'free'))?></td>
                 <td><?=!empty($u['has_paid']) ? '✓ 已付费' : '未付费'?></td>
                 <td><?=!empty($u['is_student']) ? '✓ 学员' : '—'?></td>
-                <td><a class="btn btn-ghost btn-sm" href="/person?id=<?=urlencode((string)($u['email'] ?? ''))?>">360° 全景 →</a></td>
+                <td>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("person",{id:<?=json_encode((string)($u['email'] ?? ''))?>})'>👁 360° 抽屉</button>
+                  <a class="btn btn-ghost btn-sm" href="/person?id=<?=urlencode((string)($u['email'] ?? ''))?>">整页 →</a>
+                </td>
               </tr>
               <?php endforeach; ?>
             </tbody>

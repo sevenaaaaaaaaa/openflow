@@ -552,35 +552,87 @@ function admin_nav_render(string $current, string $script = ''): void {
 <nav class="sidebar" id="sidebar" aria-label="后台导航" data-area="<?=htmlspecialchars($loc['area'])?>">
   <?php /* 一级导航(触达/洞察/个性化/销售/Studio)在顶栏 main-tabs;侧栏只渲染当前区的功能明细,不再有竖排区切换条 */ ?>
   <div class="sb-panels">
-    <div class="sb-area-title" id="sbAreaTitle" style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+    <div class="sb-area-title" id="sbAreaTitle" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
       <span><?=htmlspecialchars(__a(($loc['areaLabel'] ?? '') ?: '触达 Touch'))?></span>
-      <button type="button" id="sbFocusToggle" title="在「老板 5 入口专注视图」与「全部模块」之间一键切换" style="border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:11px;padding:2px 7px;border-radius:99px;cursor:pointer">专注</button>
+      <div id="sbModeBar" style="display:inline-flex;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:99px;padding:2px" role="group" aria-label="后台工作模式切换">
+        <button type="button" id="sbFocusToggle" data-mode="boss" title="老板专注视图（默认 5 入口）" style="border:0;background:transparent;color:var(--text-2);font-size:10.5px;padding:2px 7px;border-radius:99px;cursor:pointer;font-weight:600">老板</button>
+        <button type="button" data-mode="ops" title="运营生产视图（8 个高频入口）" style="border:0;background:transparent;color:var(--text-2);font-size:10.5px;padding:2px 7px;border-radius:99px;cursor:pointer;font-weight:600">运营</button>
+        <button type="button" data-mode="full" title="专家全量视图（展开全部 TIPS 模块）" style="border:0;background:transparent;color:var(--text-2);font-size:10.5px;padding:2px 7px;border-radius:99px;cursor:pointer;font-weight:600">全量</button>
+      </div>
     </div>
-    <div id="sbFocusBox" style="display:none;margin-bottom:10px">
-      <div class="sb-group">老板专注视图（5 入口 · 默认首页 /command）</div>
+    <div id="sbFocusBox" style="display:none;margin-bottom:10px" data-current="<?=htmlspecialchars($current)?>">
+      <div class="sb-group">老板专注视图（5 入口 · 默认首页）</div>
       <?php foreach ([
-          ['id' => 'command',     'href' => '/command',     'label' => '🎯 增长指挥舱',   'hint' => '唯一首页 · 目标/拍板/圈人'],
+          ['id' => 'command',     'href' => '/command',     'label' => '🎯 增长指挥舱',   'hint' => '唯一首页 · 目标/战役/拍板'],
           ['id' => 'today',       'href' => '/today',       'label' => '📋 今日主线',     'hint' => '每日待办与 Teams+ 协作'],
           ['id' => 'content-hub', 'href' => '/content-hub', 'label' => '✍️ 内容与页面',   'hint' => 'MFlow 统一选题 · 魔块 · 学院'],
-          ['id' => 'automation',  'href' => '/automation',  'label' => '👥 客户与自动化', 'hint' => 'CDP · 旅程 · AI 触达'],
+          ['id' => 'canvas',      'href' => '/canvas',      'label' => '👥 客户与画布',   'hint' => '画布编排 · CDP · 旅程'],
           ['id' => 'commerce',    'href' => '/commerce',    'label' => '💰 交易与营收',   'hint' => '财务 · 订单 · 订阅 · 核账'],
       ] as $__fi): $fAct = ($current === $__fi['id']); ?>
       <a href="<?=htmlspecialchars($__fi['href'])?>" class="sb-link<?=$fAct ? ' active' : ''?>"><span><?=htmlspecialchars($__fi['label'])?></span><small><?=htmlspecialchars($__fi['hint'])?></small></a>
       <?php endforeach; ?>
+      <div style="margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--surface-2);font-size:11px;color:var(--text-2);display:flex;justify-content:space-between;align-items:center">
+        <span>按 ⌘K 可直达全部模块</span>
+        <button type="button" onclick="window.__ofSetWorkMode&&window.__ofSetWorkMode('full')" style="border:0;background:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;font-weight:600">展开全量</button>
+      </div>
+    </div>
+    <div id="sbOpsBox" style="display:none;margin-bottom:10px">
+      <div class="sb-group">运营生产视图（8 入口）</div>
+      <?php foreach ([
+          ['id' => 'command',       'href' => '/command',       'label' => '🎯 增长指挥舱',     'hint' => '战役战报 · 拍板 · 飞轮'],
+          ['id' => 'today',         'href' => '/today',         'label' => '📋 今日主线',       'hint' => '个人主线与团队协作'],
+          ['id' => 'content-hub',   'href' => '/content-hub',   'label' => '✍️ 内容中心 · MFlow','hint' => '5 路选题 · 看板 · 多渠道'],
+          ['id' => 'landing-pages', 'href' => '/landing-pages', 'label' => '🧱 魔块 WebsFlow',  'hint' => '44 区块落地页与转化'],
+          ['id' => 'insights',      'href' => '/insights',      'label' => '📡 洞察中心 · inFlow','hint' => '情报 · SEO 环比 · 14 天验证'],
+          ['id' => 'canvas',        'href' => '/canvas',        'label' => '🔄 增长画布',       'hint' => '可视化分支 · A/B · 自动化'],
+          ['id' => 'courses',       'href' => '/manage-courses','label' => '🎓 林下学院',       'hint' => '课程 · 训练营 · 学籍'],
+          ['id' => 'commerce',      'href' => '/commerce',      'label' => '💰 交易与客户',     'hint' => 'PayFlow · CRM · 360°'],
+      ] as $__oi): $oAct = ($current === $__oi['id']); ?>
+      <a href="<?=htmlspecialchars($__oi['href'])?>" class="sb-link<?=$oAct ? ' active' : ''?>"><span><?=htmlspecialchars($__oi['label'])?></span><small><?=htmlspecialchars($__oi['hint'])?></small></a>
+      <?php endforeach; ?>
+    </div>
+    <div id="sbSpecialistBar" style="display:none;margin-bottom:8px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);font-size:11px;color:var(--text-2);align-items:center;justify-content:space-between;gap:6px">
+      <span>当前为专项模块，已临时展开</span>
+      <button type="button" onclick="window.__ofSetWorkMode&&window.__ofSetWorkMode('boss')" style="border:0;background:none;color:var(--accent);font-size:11px;cursor:pointer;padding:0;font-weight:700">回专注</button>
     </div>
     <script>
     (function(){
-      var btn=document.getElementById('sbFocusToggle'),box=document.getElementById('sbFocusBox'),sb=document.getElementById('sidebar');
-      if(!btn||!box||!sb)return;
-      function apply(on){
-        box.style.display=on?'block':'none';
-        sb.querySelectorAll('.sb-pins,.sb-panel,.sb-panel-h,.sb-recent').forEach(function(n){n.style.display=on?'none':'';});
-        btn.textContent=on?'全部模块':'专注视图';
-        btn.style.borderColor=on?'var(--accent)':'var(--border)';
+      var bar=document.getElementById('sbModeBar'),bossBox=document.getElementById('sbFocusBox'),opsBox=document.getElementById('sbOpsBox'),specBar=document.getElementById('sbSpecialistBar'),sb=document.getElementById('sidebar');
+      if(!bar||!bossBox||!opsBox||!sb)return;
+      var curPage=bossBox.getAttribute('data-current')||'';
+      var bossPages={'command':1,'today':1,'content-hub':1,'canvas':1,'automation':1,'commerce':1,'person':1,'landing-pages':1,'insights':1,'courses':1,'':1};
+      var opsPages={'command':1,'today':1,'content-hub':1,'landing-pages':1,'insights':1,'canvas':1,'automation':1,'courses':1,'commerce':1,'crm':1,'person':1,'':1};
+      function getStored(){
+        var m=localStorage.getItem('of_work_mode');
+        if(m==='boss'||m==='ops'||m==='full')return m;
+        var legacy=localStorage.getItem('of_focus_mode');
+        if(legacy==='0')return 'full';
+        return 'boss'; // 默认进入老板专注模式，降低首次进入后台的认知噪音
       }
-      var cur=localStorage.getItem('of_focus_mode')==='1';
-      if(cur)apply(true);
-      btn.addEventListener('click',function(){cur=!cur;localStorage.setItem('of_focus_mode',cur?'1':'0');apply(cur);});
+      function apply(mode){
+        var effective=mode, autoExpanded=false;
+        if(mode==='boss'&&curPage&&!bossPages[curPage]){ effective='full'; autoExpanded=true; }
+        if(mode==='ops'&&curPage&&!opsPages[curPage]){ effective='full'; autoExpanded=true; }
+        bossBox.style.display=effective==='boss'?'block':'none';
+        opsBox.style.display=effective==='ops'?'block':'none';
+        if(specBar)specBar.style.display=autoExpanded?'flex':'none';
+        var hideFull=(effective==='boss'||effective==='ops');
+        sb.querySelectorAll('.sb-pins,.sb-panel,.sb-panel-h,.sb-recent').forEach(function(n){n.style.display=hideFull?'none':'';});
+        bar.querySelectorAll('button[data-mode]').forEach(function(b){
+          var on=b.getAttribute('data-mode')===mode;
+          b.style.background=on?'var(--accent)':'transparent';
+          b.style.color=on?'var(--on-accent,#fff)':'var(--text-2)';
+        });
+      }
+      window.__ofSetWorkMode=function(mode){
+        localStorage.setItem('of_work_mode',mode);
+        localStorage.setItem('of_focus_mode',mode==='boss'?'1':'0');
+        apply(mode);
+      };
+      apply(getStored());
+      bar.querySelectorAll('button[data-mode]').forEach(function(b){
+        b.addEventListener('click',function(){ window.__ofSetWorkMode(b.getAttribute('data-mode')||'boss'); });
+      });
     })();
     </script>
     <?php if ($pins): ?>

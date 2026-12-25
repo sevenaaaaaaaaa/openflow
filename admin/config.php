@@ -1888,6 +1888,127 @@ window.fcMarkErrors = function(errors) {
   return hasError;
 };
 </script>
+<!-- ═══ 全局右侧上下文抽屉（Batch 2 交互质变：不跳页预览与原地拍板） ═══ -->
+<style>
+  #ofDrawerBackdrop{display:none;position:fixed;inset:0;z-index:99980;background:rgba(15,23,42,.42);backdrop-filter:blur(2px)}
+  #ofDrawerPanel{position:fixed;top:0;right:0;bottom:0;width:min(520px,94vw);z-index:99981;background:var(--surface-strong,var(--surface,#fff));color:var(--fg,#111);border-left:1px solid var(--border);box-shadow:-12px 0 36px rgba(0,0,0,.22);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s cubic-bezier(.22,1,.36,1)}
+  #ofDrawerBackdrop.open{display:block}
+  #ofDrawerBackdrop.open #ofDrawerPanel{transform:translateX(0)}
+  .of-dr-head{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .of-dr-body{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+  .of-dr-sec{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface-2,var(--bg-soft))}
+  .of-dr-sec h4{margin:0 0 8px;font-size:13px;font-weight:700}
+  .of-dr-row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--border-soft,var(--border));font-size:12.5px}
+  .of-dr-row:last-child{border-bottom:none}
+  .of-dr-row .k{color:var(--muted);flex:0 0 auto}.of-dr-row .v{text-align:right;word-break:break-word;font-weight:500}
+  .of-dr-pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;max-height:240px;overflow:auto}
+  .of-dr-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+</style>
+<div id="ofDrawerBackdrop" aria-hidden="true">
+  <aside id="ofDrawerPanel" role="dialog" aria-modal="true" aria-labelledby="ofDrTitle">
+    <div class="of-dr-head">
+      <div style="min-width:0">
+        <div id="ofDrBadges" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px"></div>
+        <h3 id="ofDrTitle" style="margin:0;font-size:16px;font-weight:800;line-height:1.35">加载中…</h3>
+        <div id="ofDrSub" class="text-xs text-muted" style="margin-top:3px"></div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="ofDrClose" aria-label="关闭抽屉">✕</button>
+    </div>
+    <div id="ofDrBody" class="of-dr-body"><div class="text-sm text-muted">正在拉取上下文…</div></div>
+    <div id="ofDrFoot" class="of-dr-foot"></div>
+  </aside>
+</div>
+<script>
+(function(){
+  var bd=document.getElementById('ofDrawerBackdrop'),
+      titleEl=document.getElementById('ofDrTitle'),
+      subEl=document.getElementById('ofDrSub'),
+      badgesEl=document.getElementById('ofDrBadges'),
+      bodyEl=document.getElementById('ofDrBody'),
+      footEl=document.getElementById('ofDrFoot'),
+      closeBtn=document.getElementById('ofDrClose');
+  if(!bd)return;
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  function closeDrawer(){ bd.classList.remove('open'); bd.setAttribute('aria-hidden','true'); }
+  closeBtn.addEventListener('click', closeDrawer);
+  bd.addEventListener('click', function(e){ if(e.target===bd) closeDrawer(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape'&&bd.classList.contains('open')) closeDrawer(); });
+
+  window.ofCloseDrawer = closeDrawer;
+  window.ofOpenDrawer = function(kind, params){
+    params = params || {};
+    var qs = new URLSearchParams(Object.assign({kind: kind}, params));
+    badgesEl.innerHTML=''; titleEl.textContent='加载上下文…'; subEl.textContent='';
+    bodyEl.innerHTML='<div class="text-sm text-muted">正在拉取实时数据…</div>';
+    footEl.innerHTML='';
+    bd.classList.add('open'); bd.setAttribute('aria-hidden','false');
+
+    fetch('/api/context-drawer.php?' + qs.toString(), {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(!d || !d.ok){
+          titleEl.textContent='无法加载详情';
+          bodyEl.innerHTML='<div class="text-sm" style="color:var(--danger)">' + esc((d&&d.error)||'请求失败') + '</div>';
+          return;
+        }
+        titleEl.textContent = d.title || '详情速览';
+        subEl.textContent = d.subtitle || '';
+        badgesEl.innerHTML = (d.badges || []).map(function(b){ return '<span class="badge badge-gray">' + esc(b) + '</span>'; }).join('');
+        bodyEl.innerHTML = (d.sections || []).map(function(sec){
+          var inner = '';
+          if(sec.rows && sec.rows.length){
+            inner = sec.rows.map(function(r){ return '<div class="of-dr-row"><span class="k">' + esc(r.k) + '</span><span class="v">' + esc(r.v) + '</span></div>'; }).join('');
+          } else if(sec.text){
+            inner = '<pre class="of-dr-pre">' + esc(sec.text) + '</pre>';
+          }
+          return '<div class="of-dr-sec"><h4>' + esc(sec.title || '') + '</h4>' + inner + '</div>';
+        }).join('');
+
+        var footHtml = d.full_url ? ('<a class="btn btn-ghost btn-sm" href="' + esc(d.full_url) + '">打开完整页 ↗</a>') : '<span></span>';
+        if(d.decision_action){
+          var da = d.decision_action;
+          footHtml += '<div style="display:flex;gap:6px;margin-left:auto">'
+            + '<button type="button" class="btn btn-ghost btn-sm" id="ofDrReject">✕ ' + esc(da.reject_label||'驳回') + '</button>'
+            + '<button type="button" class="btn btn-primary btn-sm" id="ofDrApprove">✓ ' + esc(da.approve_label||'批准执行') + '</button>'
+            + '</div>';
+        }
+        footEl.innerHTML = footHtml;
+
+        if(d.decision_action){
+          var da = d.decision_action;
+          var runDecide = function(decision){
+            var btnA = document.getElementById('ofDrApprove'), btnR = document.getElementById('ofDrReject');
+            if(btnA) btnA.disabled = true; if(btnR) btnR.disabled = true;
+            fetch('/api/context-drawer.php?action=decide', {
+              method: 'POST', credentials: 'same-origin',
+              headers: {'Content-Type':'application/json', 'X-CSRF-Token': window.OF_CSRF || ''},
+              body: JSON.stringify({dd_kind: da.dd_kind, dd_id: da.dd_id, decision: decision})
+            }).then(function(r){return r.json();}).then(function(res){
+              if(res && res.ok){
+                if(window.fcToast) window.fcToast(decision==='approve' ? '已原地拍板并触发真实执行与验证倒计时' : '已驳回该提案', 'success');
+                closeDrawer();
+                setTimeout(function(){ location.reload(); }, 450);
+              } else {
+                if(window.fcToast) window.fcToast('处理失败：' + ((res&&res.error)||'未知错误'), 'error');
+                if(btnA) btnA.disabled = false; if(btnR) btnR.disabled = false;
+              }
+            }).catch(function(){
+              if(window.fcToast) window.fcToast('网络异常，请重试', 'error');
+              if(btnA) btnA.disabled = false; if(btnR) btnR.disabled = false;
+            });
+          };
+          var ba=document.getElementById('ofDrApprove'), br=document.getElementById('ofDrReject');
+          if(ba) ba.addEventListener('click', function(){ runDecide('approve'); });
+          if(br) br.addEventListener('click', function(){ runDecide('reject'); });
+        }
+      })
+      .catch(function(){
+        titleEl.textContent='网络异常';
+        bodyEl.innerHTML='<div class="text-sm text-muted">拉取上下文失败，请刷新重试。</div>';
+      });
+  };
+})();
+</script>
 <!-- ═══ 全局 AI 小助手 ═══ -->
 <style>
   /* 默认皮肤跟随后台 token（暗色模式自动适配）；其余四套是显式主题，保持原样 */

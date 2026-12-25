@@ -41,6 +41,7 @@ if (!function_exists('dd_inbox')) {
             'payflow_exception' => 0,
             'inflow_verify'     => 0,
             'partner_invite'    => 0,
+            'canvas_gate'       => 0,
         ];
         $items = [];
 
@@ -189,6 +190,28 @@ if (!function_exists('dd_inbox')) {
             } catch (\Throwable $e) {}
         }
 
+        // 7. 增长画布人工审批闸门（挂起等待拍板，批准后自动断点续跑画布后续节点）
+        if (dd_has_table('of_canvas_gates')) {
+            try {
+                foreach (Database::query("SELECT * FROM of_canvas_gates WHERE status = 'pending_approval' ORDER BY created_at DESC LIMIT 60") as $cg) {
+                    $counts['canvas_gate']++;
+                    $items[] = [
+                        'kind'          => 'canvas_gate',
+                        'kind_label'    => '画布审批闸门',
+                        'source'        => 'Canvas',
+                        'id'            => (string)$cg['id'],
+                        'title'         => (string)($cg['title'] ?: ('画布闸门 · ' . (string)$cg['flow_name'])),
+                        'summary'       => '画布：' . (string)$cg['flow_name'] . ' · 目标：' . (string)($cg['target_email'] ?: '当前上下文') . '（批准后自动续跑后续节点）',
+                        'risk'          => 'medium',
+                        'created_at'    => (string)($cg['created_at'] ?? ''),
+                        'approve_label' => '批准续跑画布',
+                        'reject_label'  => '终止画布',
+                        'link'          => '/canvas',
+                    ];
+                }
+            } catch (\Throwable $e) {}
+        }
+
         if ($filterKind !== '' && $filterKind !== 'all') {
             $items = array_values(array_filter($items, fn(array $x) => $x['kind'] === $filterKind));
         }
@@ -276,6 +299,9 @@ if (!function_exists('dd_inbox')) {
         } elseif ($kind === 'partner_invite') {
             require_once __DIR__ . '/GrowthFlywheelLoop.php';
             $res = flywheel_decide_partner_invite($id, $decision, $operator, $note ?: 'Decided in DecisionDesk');
+        } elseif ($kind === 'canvas_gate') {
+            require_once __DIR__ . '/CanvasSystem.php';
+            $res = canvas_gate_decide($id, $decision, $operator, $note ?: 'Decided in DecisionDesk');
         }
 
         // Step 2 真闭环单主干：拍板批准后立即自动进入 ActionExecutor 真实执行（发券/发信/发布/开课/裂变激活）+ 验证倒计时
