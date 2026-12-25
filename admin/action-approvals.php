@@ -14,6 +14,7 @@ admin_header('行动审批中心');
 <div class="admin-layout">
   <?php admin_sidebar('action-approvals'); ?>
   <div class="main">
+    <?=admin_canonical_notice('只读审计证据链', '所有待审批的 AI 触达提案、MFlow 外发闸门、草稿与异常核账已统一收口至「增长指挥舱 · 统一拍板台」一屏处理。', '/command?tab=decisions', '前往统一拍板台', '/command', '增长指挥舱')?>
     <div class="v-head"><div><h1>行动审批中心 <span class="st st-warn">只读</span></h1><p class="v-sub">查看 ActionProposal → Approval → Execution → Evaluation 审计链。这里不处理投稿或资质，也暂不开放批准和生产执行。</p></div><div class="v-actions"><a class="btn btn-s btn-sm" href="/loop-workspace">返回 Loop 工作台</a></div></div>
     <div class="kpi-grid">
       <div class="kpi"><div class="k-label">行动建议</div><div class="k-val mono"><?=$view['counts']['total']?></div><div class="k-sub">共享 ActionProposal</div></div>

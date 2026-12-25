@@ -3,6 +3,7 @@
  * 任务分配 — 管理员给其他角色分配任务
  */
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/../lib/ProjectSystem.php';
 require_login();
 require_perm('settings');
 
@@ -12,6 +13,19 @@ $users = get_users();
 
 $message = '';
 $error = '';
+
+// 一键将未完成历史待办迁入 Teams+ 协作看板（Step 3 减法降噪：任务体系收敛）
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['migrate_to_teams'])) {
+    csrf_verify();
+    $mr = ps_migrate_legacy_tasks($tasksFile);
+    if (!empty($mr['ok'])) {
+        flash('success', '已幂等迁移 ' . (int)$mr['migrated'] . ' 条未完成待办至 Teams+ 协作看板（跳过 ' . (int)$mr['skipped'] . ' 条）。');
+    } else {
+        flash('error', '迁移失败：' . (string)($mr['error'] ?? '未知错误'));
+    }
+    header('Location: /tasks');
+    exit;
+}
 
 // 创建任务（管理员）
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_task'])) {
@@ -43,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_task'])) {
         ];
         $tasks[] = $task;
         json_write($tasksFile, $tasks);
-        notify('任务', '您有新任务：' . $title, ($desc ?: '请尽快处理'), 'tasks.php');
+        notify('任务', '您有新任务：' . $title, ($desc ?: '请尽快处理'), '/tasks');
         flash('success', '任务已创建并通知 ' . ($users[$assignee]['name'] ?? $assignee));
         header('Location: /tasks');
         exit;
@@ -147,6 +161,18 @@ admin_header('任务分配');
 <div class="admin-layout">
   <?php admin_sidebar('tasks'); ?>
   <div class="main">
+    <?=admin_canonical_notice('历史待办兼容页', '任务体系已收敛为双轨：内容生产选题与排期统一走「风媒 MFlow 看板」，业务协作与项目跟进统一走「Teams+ 协作看板（今日主线）」。本页保留历史 tasks.json 兼容与一键迁移。', '/today?view=team', '前往 Teams+ 协作看板', '/content-hub?tab=mflow', '前往 MFlow 内容看板')?>
+    <?php
+    $pendingUnmigrated = count(array_filter($tasks, static fn($t) => is_array($t) && in_array((string)($t['status'] ?? 'pending'), ['pending', 'in_progress'], true) && empty($t['migrated_to_ps_id'])));
+    if ($pendingUnmigrated > 0 && $myRole === 'admin'): ?>
+    <div class="card" style="padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div class="text-sm">检测到 <strong><?=$pendingUnmigrated?></strong> 条历史未完成待办尚未迁入 Teams+ 协作看板（幂等迁移，不会重复创建）。</div>
+      <form method="post" style="margin:0">
+        <?= csrf_field() ?>
+        <button type="submit" name="migrate_to_teams" value="1" class="btn btn-primary btn-sm">一键迁入 Teams+ 协作看板 →</button>
+      </form>
+    </div>
+    <?php endif; ?>
     <h1>任务分配</h1>
     <p class="sub">管理员分配任务给其他角色 · 负责人可在「我的任务」中更新进度</p>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>

@@ -16,6 +16,7 @@ admin_header('热点雷达');
 <div class="admin-layout">
   <?php admin_sidebar('trend-radar'); ?>
   <div class="main">
+    <?=admin_canonical_notice('统一选题上游 · 热点雷达', '本页已接入「风媒 MFlow 统一选题池」：点击「转选题」会自动汇入 MFlow 生产看板（同步保留 GEO 选题记录），无需在多处重复跟进。', '/content-hub?tab=mflow', '查看 MFlow 选题池')?>
     <div class="v-head">
       <div><h1>热点雷达</h1><p class="v-sub">Hacker News / GitHub / RSS 多源抓取 → 去重 → AI 聚类成热点话题并给热度 → 一键转成 GEO 选题，进入内容链路。</p></div>
       <div class="v-actions"><span class="note mono" style="margin:0" id="trMsg"></span><button class="btn btn-p btn-sm" id="trRun" onclick="trRun()">▶ 立即扫描</button><a class="btn btn-s btn-sm" href="/geo">GEO 选题库</a></div>
@@ -96,7 +97,7 @@ async function trRun(){
 async function trPromote(title, angle, why, btn){
   btn.disabled=true; trMsg('转选题中…');
   const r = await trPost({action:'promote', title, angle, why});
-  if(r.ok){ btn.textContent='已转→GEO'; trMsg('已加入 GEO 选题库'); } else { trMsg(r.error||'失败'); btn.disabled=false; }
+  if(r.ok){ btn.textContent='已入 MFlow+GEO'; trMsg('已同步加入风媒 MFlow 统一选题池与 GEO 选题库'); } else { trMsg(r.error||'失败'); btn.disabled=false; }
 }
 </script>
 <?php admin_footer(); ?>

@@ -955,4 +955,133 @@ if (!function_exists('mflow_factory_ensure')) {
         @file_put_contents($marker, json_encode(['migrated_at' => date('c'), 'count' => $count]));
         return ['migrated' => true, 'count' => $count];
     }
+
+    /**
+     * 5 路选题信号统一汇入目录（Step 3 减法降噪：消除多头选题池）
+     *
+     * @return array<string,array{label:string,url:string,sources:list<string>}>
+     */
+    function mflow_topic_source_catalog(): array {
+        return [
+            'inflow' => [
+                'label'   => '洞澜 inFlow 情报',
+                'url'     => '/insights?tab=feed',
+                'sources' => ['inflow', 'inflow_insight', 'insight'],
+            ],
+            'trend_radar' => [
+                'label'   => '热点雷达',
+                'url'     => '/trend-radar',
+                'sources' => ['trend_radar', 'radar'],
+            ],
+            'product_scout' => [
+                'label'   => '产品发现 Loop',
+                'url'     => '/product-scout',
+                'sources' => ['product_scout', 'scout'],
+            ],
+            'zerozen_clip' => [
+                'label'   => '零真 ZeroZen 剪藏',
+                'url'     => '/content-hub?tab=mflow',
+                'sources' => ['zerozen_clip', 'zerozen'],
+            ],
+            'seo_gap' => [
+                'label'   => 'SEO 衰减 / AI 引用缺口',
+                'url'     => '/insights?tab=seo_reports',
+                'sources' => ['seo_report', 'ai_citation_gap', 'decay_audit'],
+            ],
+        ];
+    }
+
+    /**
+     * 规范化信号来源名 → 统一写入 MFlow 选题池（幂等去重）
+     *
+     * @param array<string,mixed> $payload
+     * @return array{ok:bool,source?:string,deduped?:bool,task?:array<string,mixed>,error?:string}
+     */
+    function mflow_intake_topic_signal(string $source, array $payload): array {
+        $alias = [
+            'radar'          => 'trend_radar',
+            'scout'          => 'product_scout',
+            'zerozen'        => 'zerozen_clip',
+            'inflow_insight' => 'inflow',
+            'insight'        => 'inflow',
+        ];
+        $norm = strtolower(trim($source));
+        if ($norm === '') $norm = 'manual';
+        $norm = $alias[$norm] ?? $norm;
+
+        $title = trim((string)($payload['title'] ?? ($payload['topic'] ?? '')));
+        if ($title === '') {
+            return ['ok' => false, 'error' => '缺少选题标题 title'];
+        }
+        $sourceId = trim((string)($payload['source_id'] ?? ''));
+        if ($sourceId === '') {
+            $sourceId = $norm . ':' . substr(hash('sha256', mb_strtolower($title)), 0, 12);
+        }
+        $stage = trim((string)($payload['stage'] ?? 'queued'));
+        if (!in_array($stage, MFLOW_STAGES, true)) $stage = 'queued';
+
+        $excerpt = trim((string)($payload['excerpt'] ?? ''));
+        if ($excerpt === '') {
+            $parts = array_filter([
+                trim((string)($payload['angle'] ?? '')),
+                trim((string)($payload['why'] ?? '')),
+                trim((string)($payload['summary'] ?? '')),
+            ]);
+            $excerpt = implode(' · ', $parts);
+        }
+
+        $res = mflow_task_upsert(array_merge($payload, [
+            'title'     => mb_substr($title, 0, 140),
+            'source'    => $norm,
+            'source_id' => $sourceId,
+            'stage'     => $stage,
+            'excerpt'   => $excerpt,
+        ]));
+        if (!empty($res['ok'])) {
+            $res['source'] = $norm;
+        }
+        return $res;
+    }
+
+    /**
+     * 统计 5 路选题信号在统一 MFlow 选题池中的实时汇入分布
+     *
+     * @return array{total:int,streams:array<string,array{key:string,label:string,url:string,count:int}>,other:int}
+     */
+    function mflow_topic_source_stats(string $projectId = ''): array {
+        mflow_factory_ensure();
+        $proj = $projectId !== '' ? $projectId : project_profile_active_id();
+        $where = ($proj !== '' && $proj !== '*') ? ' WHERE project_id = ?' : '';
+        $params = ($proj !== '' && $proj !== '*') ? [$proj] : [];
+        $rows = Database::query("SELECT source, COUNT(*) AS cnt FROM mf_tasks{$where} GROUP BY source", $params);
+        $raw = [];
+        $total = 0;
+        foreach ($rows as $r) {
+            $src = strtolower(trim((string)($r['source'] ?? 'manual')));
+            $cnt = (int)($r['cnt'] ?? 0);
+            $raw[$src] = ($raw[$src] ?? 0) + $cnt;
+            $total += $cnt;
+        }
+        $catalog = mflow_topic_source_catalog();
+        $streams = [];
+        $mapped = 0;
+        foreach ($catalog as $key => $meta) {
+            $c = 0;
+            foreach ($meta['sources'] as $s) {
+                $c += (int)($raw[$s] ?? 0);
+            }
+            $mapped += $c;
+            $streams[$key] = [
+                'key'   => $key,
+                'label' => $meta['label'],
+                'url'   => $meta['url'],
+                'count' => $c,
+            ];
+        }
+        return [
+            'total'   => $total,
+            'streams' => $streams,
+            'other'   => max(0, $total - $mapped),
+        ];
+    }
 }

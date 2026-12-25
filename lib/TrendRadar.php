@@ -183,10 +183,23 @@ function trend_run(bool $force = false): array {
 
 function trend_radar(): array { $d = json_read(trend_radar_file()); return array_merge(['generated_at' => '', 'clusters' => [], 'items' => [], 'item_count' => 0], is_array($d) ? $d : []); }
 
-/** 把热点话题转成 GEO 选题（进入内容链路） */
+/** 把热点话题转成统一选题（同步写入 GEO 选题库与风媒 MFlow 统一选题池） */
 function trend_promote(string $title, string $angle = '', string $why = ''): array {
     if (trim($title) === '') return ['ok' => false, 'error' => '标题为空'];
     if (!function_exists('geo_add_topic')) require_once __DIR__ . '/GeoSystem.php';
     geo_add_topic(['topic' => mb_substr($title, 0, 80), 'angle' => $angle, 'why' => $why, 'source' => 'radar']);
-    return ['ok' => true];
+    $mflowTaskId = '';
+    try {
+        if (!function_exists('mflow_intake_topic_signal')) require_once __DIR__ . '/MFlowFactory.php';
+        $mf = mflow_intake_topic_signal('trend_radar', [
+            'title'    => mb_substr($title, 0, 120),
+            'angle'    => $angle,
+            'why'      => $why,
+            'priority' => 'high',
+        ]);
+        if (!empty($mf['ok'])) {
+            $mflowTaskId = (string)($mf['task']['id'] ?? '');
+        }
+    } catch (\Throwable $e) { /* MFlow 数据库不可用时不阻断 GEO 入队 */ }
+    return ['ok' => true, 'mflow_task_id' => $mflowTaskId];
 }

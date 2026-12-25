@@ -39,6 +39,7 @@ if (!function_exists('flow_cron_state_file')) {
             'learnflow_health'      => ['status' => 'skipped'],
             'seo_reports'           => ['status' => 'skipped'],
             'db_hygiene'            => ['status' => 'skipped'],
+            'growth_flywheel'       => ['status' => 'skipped'],
         ];
         $dirty = false;
 
@@ -211,6 +212,37 @@ if (!function_exists('flow_cron_state_file')) {
                 $dirty = true;
             } catch (\Throwable $e) {
                 $out['db_hygiene'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 7. 增长飞轮 & 效果回流：执行验证倒计时回流 + 每日扫描 /partner 裂变候选 + 每周一经营复盘单 ──
+        $lastFwDate = (string)($state['growth_flywheel']['date'] ?? '');
+        $lastFwWeek = (string)($state['growth_flywheel']['week_key'] ?? '');
+        $lastAeTs = (int)($state['growth_flywheel']['ae_ts'] ?? 0);
+        if ($force || ($now - $lastAeTs) >= 900 || $lastFwDate !== $today || ($isMon && $lastFwWeek !== $weekKey)) {
+            try {
+                require_once __DIR__ . '/GrowthFlywheelLoop.php';
+                require_once __DIR__ . '/ActionExecutor.php';
+                $fwRes = [];
+                if ($force || ($now - $lastAeTs) >= 900) {
+                    $fwRes['action_verify'] = ae_verify_due($now);
+                    $state['growth_flywheel']['ae_ts'] = $now;
+                }
+                if ($force || $lastFwDate !== $today) {
+                    $scan = flywheel_scan_partner_candidates();
+                    $fwRes['partner_scan'] = ['scanned' => (int)($scan['scanned'] ?? 0), 'created' => (int)($scan['created'] ?? 0)];
+                    $state['growth_flywheel']['date'] = $today;
+                }
+                if ($force || ($isMon && $lastFwWeek !== $weekKey)) {
+                    $wr = flywheel_generate_weekly_review(['now_ts' => $now]);
+                    $fwRes['weekly_review'] = (string)($wr['review']['id'] ?? '');
+                    $state['growth_flywheel']['week_key'] = $weekKey;
+                }
+                $state['growth_flywheel']['at'] = date('Y-m-d H:i:s', $now);
+                $out['growth_flywheel'] = ['status' => 'done', 'summary' => $fwRes];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['growth_flywheel'] = ['status' => 'error', 'error' => $e->getMessage()];
             }
         }
 

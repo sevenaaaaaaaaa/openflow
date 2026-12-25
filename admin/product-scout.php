@@ -48,6 +48,7 @@ admin_header('产品发现');
 <div class="admin-layout">
   <?php admin_sidebar('product-scout'); ?>
   <div class="main">
+    <?=admin_canonical_notice('统一选题上游 · 产品发现', '每日发现的新产品草稿会自动同步进入「风媒 MFlow 统一选题池」，可在 MFlow 看板统一质检、排期与多渠道分发。', '/content-hub?tab=mflow', '查看 MFlow 看板')?>
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0">产品发现 Loop</h1>
       <div class="flex gap-2 ml-auto">
@@ -81,7 +82,7 @@ admin_header('产品发现');
             <td class="hint"><?=htmlspecialchars(mb_substr($d['excerpt'] ?? '', 0, 80))?>…</td>
             <td class="nowrap">
               <a href="/article-edit?id=<?=urlencode($d['id'])?>" class="btn btn-sm btn-primary">编辑 / 发布</a>
-              <a href="/content-hub?tab=articles?delete=<?=urlencode($d['id'])?>" class="btn btn-sm btn-ghost" data-confirm="丢弃这篇草稿？">丢弃</a>
+              <a href="/content-hub?tab=articles&amp;delete=<?=urlencode($d['id'])?>" class="btn btn-sm btn-ghost" data-confirm="丢弃这篇草稿？">丢弃</a>
             </td>
           </tr>
         <?php endforeach; ?>

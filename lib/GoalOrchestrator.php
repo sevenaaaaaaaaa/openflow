@@ -175,16 +175,16 @@ if (!function_exists('uo_orchestrate_goal')) {
             ],
         ];
 
-        $materialized = ['mflow_task_id' => '', 'approval_decision_id' => ''];
+        $materialized = ['mflow_task_id' => '', 'approval_decision_id' => '', 'campaign_id' => ''];
         if ($materialize) {
-            // 1. 仅写入安全选题草稿（stage=idea，绝不自动发布）
+            // 1. 仅写入安全选题草稿（stage=queued，绝不自动发布）
             if (is_file(__DIR__ . '/MFlowFactory.php')) {
                 try {
                     require_once __DIR__ . '/MFlowFactory.php';
                     if (function_exists('mflow_task_upsert')) {
                         $tRes = mflow_task_upsert([
                             'title'     => '[目标编排] ' . mb_substr($goalText, 0, 60),
-                            'stage'     => 'idea',
+                            'stage'     => 'queued',
                             'priority'  => 'high',
                             'source'    => 'goal_orchestrator',
                             'source_id' => $planId,
@@ -193,6 +193,32 @@ if (!function_exists('uo_orchestrate_goal')) {
                         if (!empty($tRes['ok'])) {
                             $materialized['mflow_task_id'] = (string)($tRes['task']['id'] ?? ($tRes['id'] ?? ''));
                         }
+                    }
+                } catch (\Throwable $e) {}
+            }
+
+            // 2. 落盘真实 Campaign 战役脊梁，自动绑定选题与匹配 Offer（Step 1）
+            if (is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
+                try {
+                    require_once __DIR__ . '/OfferCampaignBackbone.php';
+                    $bindOffers = [];
+                    foreach (array_filter([$productSlug, $courseSlug]) as $candSlug) {
+                        $of = of_offer_get($candSlug);
+                        if ($of) $bindOffers[] = (string)$of['id'];
+                    }
+                    $cRes = of_campaign_save([
+                        'slug'           => 'camp-' . $planId,
+                        'title'          => mb_substr($goalText, 0, 48),
+                        'goal_text'      => $goalText,
+                        'status'         => 'active',
+                        'offer_ids'      => array_values(array_unique($bindOffers)),
+                        'mflow_task_ids' => $materialized['mflow_task_id'] !== '' ? [$materialized['mflow_task_id']] : [],
+                        'segment_query'  => $keyword,
+                        'target_revenue' => $targetRevenue,
+                        'owner'          => $operator,
+                    ]);
+                    if (!empty($cRes['ok'])) {
+                        $materialized['campaign_id'] = (string)($cRes['campaign']['id'] ?? '');
                     }
                 } catch (\Throwable $e) {}
             }

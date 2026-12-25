@@ -101,6 +101,7 @@ admin_header('增长大脑');
   <?php admin_sidebar('brain'); ?>
   <div class="main">
   <div style="max-width:1080px">
+  <?=admin_canonical_notice('NBA 提议引擎子视图', '跨 TIPS 目标编排与统一审批拍板已升级收口至「增长指挥舱」；本页保留只读客户级 NBA 提议与自治级别设置。', '/command', '前往增长指挥舱', '/command?tab=decisions', '统一拍板台')?>
   <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap">
     <div>
       <h1 style="margin:0 0 4px">🧠 增长大脑 <span style="font-size:12px;font-weight:600;color:var(--faint);border:1px solid var(--border);padding:1px 8px;border-radius:999px;vertical-align:middle">胚胎 · 只读建议</span></h1>

@@ -43,6 +43,7 @@ admin_header('规则增长引擎');
 <div class="admin-layout">
   <?php admin_sidebar('driver'); ?>
   <div class="main">
+    <?=admin_canonical_notice('定时飞轮诊断子视图', '日常增长指挥请统一从「增长指挥舱」发起；本页仅用于查看/手动触发固定步骤定时飞轮状态。', '/command', '前往增长指挥舱')?>
     <div class="driver-hero">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <div style="font-size:36px">🔄</div>

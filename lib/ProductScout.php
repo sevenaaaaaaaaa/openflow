@@ -182,7 +182,33 @@ class ProductScout {
             'updated_at' => date('Y-m-d H:i:s'),
         ];
         json_write(ARTICLES_DIR . '/index.json', $articles);
+        // 同步汇入风媒 MFlow 统一选题池（Step 3 减法降噪：5 路选题统一进 MFlow 池）
+        try {
+            self::enqueueToMFlow($item, $id, $title);
+        } catch (\Throwable $e) { /* 不阻断草稿保存 */ }
         return $id;
+    }
+
+    /** 将发现的新产品信号幂等汇入风媒 MFlow 统一选题池 */
+    public static function enqueueToMFlow(array $item, string $articleId = '', string $titleOverride = ''): array {
+        if (!function_exists('mflow_intake_topic_signal')) {
+            require_once __DIR__ . '/MFlowFactory.php';
+        }
+        $repoName = basename((string)($item['name'] ?? '')) ?: (string)($item['name'] ?? '');
+        $title = trim($titleOverride) ?: ('新产品速览：' . $repoName);
+        if (trim($title) === '' || $title === '新产品速览：') {
+            return ['ok' => false, 'error' => '缺少产品名'];
+        }
+        return mflow_intake_topic_signal('product_scout', [
+            'title'      => $title,
+            'source_id'  => (string)($item['key'] ?? ('gh:' . strtolower((string)($item['name'] ?? $title)))),
+            'url'        => (string)($item['url'] ?? ''),
+            'excerpt'    => trim((string)($item['description'] ?? '')),
+            'category'   => 'product',
+            'article_id' => $articleId,
+            'stage'      => $articleId !== '' ? 'qa_review' : 'queued',
+            'priority'   => ((int)($item['stars'] ?? 0) >= 500) ? 'high' : 'normal',
+        ]);
     }
 
     /* ═══════════════ 4. 每日运行 ═══════════════ */

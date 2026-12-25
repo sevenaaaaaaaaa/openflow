@@ -63,6 +63,7 @@ admin_header('工作台');
 <div class="admin-layout">
   <?php admin_sidebar('workspace'); ?>
   <div class="main">
+    <?=admin_canonical_notice('运营脉搏子视图', '全局目标编排、统一拍板与今日主线已收口至「增长指挥舱」；本页专注底层实时运营脉搏与待办计数。', '/command', '前往增长指挥舱', '/command?tab=decisions', '统一拍板台')?>
     <div class="v-head">
       <div><h1>工作台</h1><p class="v-sub">运营脉搏 · 待办 · 增长引擎。数据实时读取自 openflow.db（快照 <?=htmlspecialchars(date('Y-m-d', time()))?>）。</p></div>
       <div class="v-actions">

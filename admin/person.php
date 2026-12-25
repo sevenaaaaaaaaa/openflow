@@ -35,6 +35,35 @@ $lead = $summary['lead'] ?? null;
 $member = $summary['member'] ?? null;
 $name = $person['name'] ?? ($member['name'] ?? ($lead['name'] ?? ($profile['properties']['name'] ?? '未命名')));
 
+// 补全 360° 最后三块拼图：全品类 Offer 权益发放 + /partner 裂变身份业绩 + 拍板执行与验证回流
+$personEmail = strtolower(trim((string)($person['emails'][0] ?? (str_contains($id, '@') ? $id : ''))));
+$personGrants = [];
+$personPartner = null;
+$personPartnerSum = null;
+$personExecutions = [];
+if ($personEmail !== '') {
+    try {
+        require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
+        $personGrants = of_offer_grants_list(['email' => $personEmail], 30);
+    } catch (\Throwable $e) {}
+    try {
+        require_once __DIR__ . '/../lib/GrowthFlywheelLoop.php';
+        require_once __DIR__ . '/../lib/PayFlowCommerce.php';
+        flywheel_ensure();
+        $piRows = Database::query("SELECT * FROM of_partner_invites WHERE email = ? LIMIT 1", [$personEmail]);
+        if ($piRows) {
+            $personPartner = $piRows[0];
+            $personPartnerSum = pf_partner_summary((string)$personPartner['partner_code']);
+        }
+    } catch (\Throwable $e) {}
+    try {
+        require_once __DIR__ . '/../lib/ActionExecutor.php';
+        ae_ensure();
+        $aeRows = Database::query("SELECT * FROM of_action_executions WHERE LOWER(target_ref) = ? ORDER BY executed_at DESC LIMIT 20", [$personEmail]);
+        $personExecutions = array_map('ae_hydrate', $aeRows);
+    } catch (\Throwable $e) {}
+}
+
 admin_header('统一用户 · ' . ($person ? $name : '查找'));
 ?>
 <style>
@@ -120,6 +149,44 @@ admin_header('统一用户 · ' . ($person ? $name : '查找'));
             <div class="pn-badges"><?php foreach ($tags as $t): ?><span class="pn-badge"><?=htmlspecialchars((string)$t)?></span><?php endforeach; ?></div>
           </div>
           <?php endif; ?>
+
+          <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🎁 全品类 Offer 权益包（<?=count($personGrants)?>）</div>
+            <?php if (!$personGrants): ?>
+              <div class="text-muted" style="font-size:12px">暂无 Offer 多态权益发放记录。</div>
+            <?php else: foreach ($personGrants as $gr): ?>
+              <div class="pn-attr">
+                <span class="k"><?=htmlspecialchars((string)($gr['entitlement_type'] ?? ''))?> · <?=htmlspecialchars((string)($gr['entitlement_target'] ?? ''))?></span>
+                <span class="v"><span class="pn-badge"><?=htmlspecialchars((string)($gr['status'] ?? 'active'))?></span></span>
+              </div>
+            <?php endforeach; endif; ?>
+          </div>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">🔁 /partner 裂变伙伴身份</div>
+            <?php if (!$personPartner): ?>
+              <div class="text-muted" style="font-size:12px">尚未进入裂变伙伴池 · <a href="/command?tab=flywheel">前往飞轮扫描 →</a></div>
+            <?php else: ?>
+              <div class="pn-attr"><span class="k">伙伴码 / 状态</span><span class="v mono"><?=htmlspecialchars((string)$personPartner['partner_code'])?> · <?=htmlspecialchars((string)$personPartner['status'])?></span></div>
+              <div class="pn-attr"><span class="k">分佣比例</span><span class="v mono"><?=round((float)$personPartner['commission_rate'] * 100, 1)?>%</span></div>
+              <?php if (is_array($personPartnerSum)): ?>
+              <div class="pn-attr"><span class="k">裂变业绩</span><span class="v mono"><?=(int)$personPartnerSum['orders_count']?> 单 · GMV ¥<?=number_format((float)$personPartnerSum['total_gmv'], 2)?></span></div>
+              <?php endif; ?>
+              <div style="margin-top:6px"><a class="btn btn-s btn-sm" href="<?=htmlspecialchars((string)$personPartner['partner_url'])?>">打开 /partner 业绩页 ↗</a></div>
+            <?php endif; ?>
+          </div>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+            <div style="font-weight:700;font-size:13px;margin-bottom:6px">⏱️ 拍板执行与验证回流（<?=count($personExecutions)?>）</div>
+            <?php if (!$personExecutions): ?>
+              <div class="text-muted" style="font-size:12px">暂无对该客户的拍板执行记录。</div>
+            <?php else: foreach ($personExecutions as $ex): ?>
+              <div class="pn-attr">
+                <span class="k"><?=htmlspecialchars((string)$ex['action_label'])?> · <?=htmlspecialchars((string)$ex['title'])?></span>
+                <span class="v"><span class="pn-badge"><?=htmlspecialchars((string)$ex['status'])?></span></span>
+              </div>
+            <?php endforeach; endif; ?>
+          </div>
         </div>
       </div>
 

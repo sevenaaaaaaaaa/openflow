@@ -127,24 +127,27 @@ echo "\n── 3. 发布闸门与拖拽改排期/分类双向同步 OpenFlow 文
 $agentTryPub = mflow_task_move($tid, ['stage' => 'published'], 'agent:claude-code');
 check('外部 Agent 尝试直接发布被硬闸门拒绝（publish_gate_human_only）', empty($agentTryPub['ok']) && ($agentTryPub['error'] ?? '') === 'publish_gate_human_only');
 
-$humanMove = mflow_task_move($tid, ['stage' => 'scheduled', 'scheduled_date' => '2026-12-25', 'category' => 'growth'], 'user:editor1');
+$schedDate1 = date('Y-m-d', strtotime('+2 days'));
+$schedDate2 = date('Y-m-d', strtotime('+5 days'));
+$schedMonth = substr($schedDate1, 0, 7);
+$humanMove = mflow_task_move($tid, ['stage' => 'scheduled', 'scheduled_date' => $schedDate1, 'category' => 'growth'], 'user:editor1');
 $syncedArt = get_article($artId);
 check('运营拖拽改排期与分类，真实 OpenFlow 文章同步更新（publish_at + category + scheduled）',
     !empty($humanMove['ok'])
     && !empty($humanMove['article_synced'])
     && is_array($syncedArt)
     && ($syncedArt['category'] ?? '') === 'growth'
-    && str_starts_with((string)($syncedArt['publish_at'] ?? ''), '2026-12-25')
+    && str_starts_with((string)($syncedArt['publish_at'] ?? ''), $schedDate1)
     && ($syncedArt['status'] ?? '') === 'scheduled');
 
 // 拖拽未关联任务的 OpenFlow 草稿文章（article:art_draft_002）
-$dragUnlinked = mflow_task_move('article:art_draft_002', ['scheduled_date' => '2026-12-28', 'category' => 'ai'], 'user:editor1');
+$dragUnlinked = mflow_task_move('article:art_draft_002', ['scheduled_date' => $schedDate2, 'category' => 'ai'], 'user:editor1');
 $unlinkedArtAfter = get_article('art_draft_002');
 check('在看板/日历直接拖拽未建任务的 OpenFlow 文章自动建联并回写分类与排期',
     !empty($dragUnlinked['ok'])
     && is_array($unlinkedArtAfter)
     && ($unlinkedArtAfter['category'] ?? '') === 'ai'
-    && str_starts_with((string)($unlinkedArtAfter['publish_at'] ?? ''), '2026-12-28'));
+    && str_starts_with((string)($unlinkedArtAfter['publish_at'] ?? ''), $schedDate2));
 
 // 人工发布通过闸门
 $humanPub = mflow_task_move($tid, ['stage' => 'published'], 'user:admin');
@@ -152,9 +155,10 @@ check('后台授权人员拖拽到已发布列同步文章 status=published', !e
 
 // ── 4. 日历月视图与看板列聚合 ──
 echo "\n── 4. 看板与排期日历聚合 ──\n";
-$cal = mflow_calendar_month('2026-12');
-check('2026-12 排期日历 12-25 与 12-28 均命中拖拽后卡片',
-    count($cal['by_date']['2026-12-25'] ?? []) >= 1 && count($cal['by_date']['2026-12-28'] ?? []) >= 1);
+$cal1 = mflow_calendar_month($schedMonth);
+$cal2 = substr($schedDate2, 0, 7) === $schedMonth ? $cal1 : mflow_calendar_month(substr($schedDate2, 0, 7));
+check('排期日历两处未来排期均命中拖拽后卡片',
+    count($cal1['by_date'][$schedDate1] ?? []) >= 1 && count($cal2['by_date'][$schedDate2] ?? []) >= 1);
 
 // ── 5. 协同角色权限与外部 Agent Bearer API / MCP ──
 echo "\n── 5. 协同权限 + 外部 Agent API + 7 个 MCP 工具 ──\n";

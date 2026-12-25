@@ -865,7 +865,8 @@ if (!function_exists('ul_native_ensure')) {
 
         // ── Medium 风险（进人工审批队列）──
         if ($explicitRisk === 'medium'
-            || in_array($actionType, ['discount_coupon', 'cart_rescue', 'churn_rescue', 'webhook_write', 'sms', 'ai.discount'], true)
+            || !empty($policy['force_approval'])
+            || in_array($actionType, ['discount_coupon', 'issue_coupon', 'grant_offer', 'cart_rescue', 'churn_rescue', 'webhook_write', 'sms', 'ai.discount'], true)
             || $audienceSize > 5
             || str_contains($text, '优惠券')
             || str_contains($text, '折扣')) {

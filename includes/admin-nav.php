@@ -79,18 +79,21 @@ function admin_nav_pinned(): array {
     $I = admin_nav_icons();
     $all = [
         [
-            'id' => 'today', 'label' => '今日主线', 'tag' => '主线', 'icon' => $I['home'], 'href' => '/today',
+            'id' => 'command', 'label' => '增长指挥舱', 'tag' => '主入口', 'icon' => $I['ai'], 'href' => '/command',
         ],
         [
-            'id' => 'deck', 'label' => 'Deck', 'tag' => '运营', 'icon' => $I['home'], 'href' => '/workspace',
+            'id' => 'today', 'label' => '今日主线', 'tag' => '执行', 'icon' => $I['home'], 'href' => '/today',
+        ],
+        [
+            'id' => 'deck', 'label' => '运营总览', 'tag' => '指标', 'icon' => $I['gauge'], 'href' => '/workspace',
             'subs' => [
-                ['id' => 'deck',            'label' => 'Deck',        'href' => '/workspace'],
+                ['id' => 'deck',            'label' => '工作台脉搏',  'href' => '/workspace'],
                 ['id' => 'dashboard',       'label' => '经营驾驶舱',   'href' => '/dashboard'],
                 ['id' => 'evolution',       'label' => '系统体检',     'href' => '/evolution'],
                 ['id' => 'driver',          'label' => '规则增长引擎', 'href' => '/driver'],
-                ['id' => 'action-approvals','label' => '行动审批',     'href' => '/action-approvals'],
+                ['id' => 'action-approvals','label' => '行动审批审计', 'href' => '/action-approvals'],
                 ['id' => 'demo-growth',     'label' => 'Demo 陪跑',   'href' => '/demo-growth'],
-                ['id' => 'health-check', 'label' => '上线体检', 'href' => '/health-check'],
+                ['id' => 'health-check',    'label' => '上线体检',     'href' => '/health-check'],
                 ['id' => 'provision',       'label' => '自动装配',     'href' => '/provision'],
             ],
         ],
@@ -506,6 +509,33 @@ function admin_nav_cluster_bar(string $current = '', string $script = ''): strin
     return $h . '</nav>';
 }
 
+/**
+ * 统一收口提示条（Step 3 减法降噪）：
+ * 明确标注当前页为「专项视图 / 历史兼容工具」，把日常唯一主入口收口至目标工作台，
+ * 不删历史路由、不破契约，同时彻底消除多头入口困惑。
+ */
+function admin_canonical_notice(
+    string $badge,
+    string $desc,
+    string $targetUrl,
+    string $targetLabel,
+    string $secondaryUrl = '',
+    string $secondaryLabel = ''
+): string {
+    $sec = ($secondaryUrl !== '' && $secondaryLabel !== '')
+        ? '<a class="btn btn-ghost btn-sm" href="' . htmlspecialchars($secondaryUrl) . '">' . htmlspecialchars($secondaryLabel) . '</a>'
+        : '';
+    return '<div class="of-canonical-banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border-radius:12px;border:1px solid color-mix(in oklch,var(--accent) 28%,var(--border));background:color-mix(in oklch,var(--accent) 6%,var(--surface))">'
+        . '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:220px">'
+        . '<span class="badge" style="background:color-mix(in oklch,var(--accent) 16%,transparent);color:var(--accent);font-weight:700">' . htmlspecialchars($badge) . '</span>'
+        . '<span class="text-sm text-muted">' . htmlspecialchars($desc) . '</span>'
+        . '</div>'
+        . '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+        . $sec
+        . '<a class="btn btn-primary btn-sm" href="' . htmlspecialchars($targetUrl) . '">' . htmlspecialchars($targetLabel) . ' →</a>'
+        . '</div></div>';
+}
+
 /** 渲染侧栏：置顶 + 区 rail（6 个）+ 当前区的条目；其它区折叠，点击展开（不记忆） */
 function admin_nav_render(string $current, string $script = ''): void {
     $tree = admin_nav_tree();
@@ -522,7 +552,37 @@ function admin_nav_render(string $current, string $script = ''): void {
 <nav class="sidebar" id="sidebar" aria-label="后台导航" data-area="<?=htmlspecialchars($loc['area'])?>">
   <?php /* 一级导航(触达/洞察/个性化/销售/Studio)在顶栏 main-tabs;侧栏只渲染当前区的功能明细,不再有竖排区切换条 */ ?>
   <div class="sb-panels">
-    <div class="sb-area-title" id="sbAreaTitle"><?=htmlspecialchars(__a(($loc['areaLabel'] ?? '') ?: '触达 Touch'))?></div>
+    <div class="sb-area-title" id="sbAreaTitle" style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+      <span><?=htmlspecialchars(__a(($loc['areaLabel'] ?? '') ?: '触达 Touch'))?></span>
+      <button type="button" id="sbFocusToggle" title="在「老板 5 入口专注视图」与「全部模块」之间一键切换" style="border:1px solid var(--border);background:var(--surface-2);color:var(--text-2);font-size:11px;padding:2px 7px;border-radius:99px;cursor:pointer">专注</button>
+    </div>
+    <div id="sbFocusBox" style="display:none;margin-bottom:10px">
+      <div class="sb-group">老板专注视图（5 入口 · 默认首页 /command）</div>
+      <?php foreach ([
+          ['id' => 'command',     'href' => '/command',     'label' => '🎯 增长指挥舱',   'hint' => '唯一首页 · 目标/拍板/圈人'],
+          ['id' => 'today',       'href' => '/today',       'label' => '📋 今日主线',     'hint' => '每日待办与 Teams+ 协作'],
+          ['id' => 'content-hub', 'href' => '/content-hub', 'label' => '✍️ 内容与页面',   'hint' => 'MFlow 统一选题 · 魔块 · 学院'],
+          ['id' => 'automation',  'href' => '/automation',  'label' => '👥 客户与自动化', 'hint' => 'CDP · 旅程 · AI 触达'],
+          ['id' => 'commerce',    'href' => '/commerce',    'label' => '💰 交易与营收',   'hint' => '财务 · 订单 · 订阅 · 核账'],
+      ] as $__fi): $fAct = ($current === $__fi['id']); ?>
+      <a href="<?=htmlspecialchars($__fi['href'])?>" class="sb-link<?=$fAct ? ' active' : ''?>"><span><?=htmlspecialchars($__fi['label'])?></span><small><?=htmlspecialchars($__fi['hint'])?></small></a>
+      <?php endforeach; ?>
+    </div>
+    <script>
+    (function(){
+      var btn=document.getElementById('sbFocusToggle'),box=document.getElementById('sbFocusBox'),sb=document.getElementById('sidebar');
+      if(!btn||!box||!sb)return;
+      function apply(on){
+        box.style.display=on?'block':'none';
+        sb.querySelectorAll('.sb-pins,.sb-panel,.sb-panel-h,.sb-recent').forEach(function(n){n.style.display=on?'none':'';});
+        btn.textContent=on?'全部模块':'专注视图';
+        btn.style.borderColor=on?'var(--accent)':'var(--border)';
+      }
+      var cur=localStorage.getItem('of_focus_mode')==='1';
+      if(cur)apply(true);
+      btn.addEventListener('click',function(){cur=!cur;localStorage.setItem('of_focus_mode',cur?'1':'0');apply(cur);});
+    })();
+    </script>
     <?php if ($pins): ?>
     <div class="sb-pins">
       <?php foreach ($pins as $p): $act = $loc['sub'] === $p['id'] || in_array($loc['sub'], array_column($p['subs'] ?? [], 'id')); ?>

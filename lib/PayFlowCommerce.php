@@ -56,6 +56,8 @@ if (!function_exists('pf_commerce_ensure')) {
             order_no              TEXT PRIMARY KEY,
             email                 TEXT NOT NULL DEFAULT '',
             product_slug          TEXT NOT NULL DEFAULT '',
+            offer_id              TEXT NOT NULL DEFAULT '',
+            campaign_id           TEXT NOT NULL DEFAULT '',
             amount                REAL NOT NULL DEFAULT 0,
             original_amount       REAL NOT NULL DEFAULT 0,
             discount_amount       REAL NOT NULL DEFAULT 0,
@@ -72,8 +74,13 @@ if (!function_exists('pf_commerce_ensure')) {
             created_at            TEXT NOT NULL DEFAULT '',
             updated_at            TEXT NOT NULL DEFAULT ''
         )");
+        pf_ensure_table_columns($conn, 'pf_orders', [
+            'offer_id'    => "TEXT NOT NULL DEFAULT ''",
+            'campaign_id' => "TEXT NOT NULL DEFAULT ''",
+        ]);
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_email ON pf_orders(email, status)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_ref ON pf_orders(ref_code, status)");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_camp ON pf_orders(campaign_id, status)");
 
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_entitlements (
             email      TEXT PRIMARY KEY,
@@ -344,6 +351,8 @@ if (!function_exists('pf_commerce_ensure')) {
         }
 
         $orderNo = trim((string)($in['order_no'] ?? '')) ?: ('PF-' . date('YmdHis') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6)));
+        $offerId = trim((string)($in['offer_id'] ?? ''));
+        $campaignId = trim((string)($in['campaign_id'] ?? ''));
         $refCode = trim((string)($in['ref_code'] ?? ''));
         $currency = strtoupper(trim((string)($in['currency'] ?? 'CNY'))) ?: 'CNY';
         $deliveryType = trim((string)($in['delivery_type'] ?? 'license')) ?: 'license';
@@ -351,9 +360,9 @@ if (!function_exists('pf_commerce_ensure')) {
 
         Database::execute(
             "INSERT INTO pf_orders
-             (order_no, email, product_slug, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [$orderNo, $email, $product, $finalAmount, $origAmount, $discount, $currency, $channel, $couponCode, $refCode, 'pending', $deliveryType, 'ord:' . $orderNo, '', '', '', $now, $now]
+             (order_no, email, product_slug, offer_id, campaign_id, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$orderNo, $email, $product, $offerId, $campaignId, $finalAmount, $origAmount, $discount, $currency, $channel, $couponCode, $refCode, 'pending', $deliveryType, 'ord:' . $orderNo, '', '', '', $now, $now]
         );
         if ($couponCode !== '') {
             Database::execute("UPDATE pf_coupons SET used_count = used_count + 1 WHERE code = ?", [$couponCode]);
@@ -557,11 +566,25 @@ if (!function_exists('pf_commerce_ensure')) {
         // 虚拟货自动发货（签名下载 + License + 发票）
         $deliveryRes = pf_auto_deliver($order, $opts);
 
+        // 若订单绑定了统一 Offer（全品类权益包），优先继承 Offer 的分佣比例与冻结天数
+        $matchedOffer = null;
+        if (is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
+            try {
+                require_once __DIR__ . '/OfferCampaignBackbone.php';
+                $oKey = trim((string)($order['offer_id'] ?? '')) ?: trim((string)($order['product_slug'] ?? ''));
+                if ($oKey !== '') $matchedOffer = of_offer_get($oKey);
+            } catch (\Throwable $e) {}
+        }
+
         // 推荐归因 → 生成冻结佣金（默认冻结 14 天防退款套利）
         $commission = null;
         if (!empty($order['ref_code']) && (float)$order['amount'] > 0.0) {
-            $rate = (float)($opts['commission_rate'] ?? 0.20);
-            $freezeDays = max(0, (int)($opts['freeze_days'] ?? 14));
+            $rate = isset($opts['commission_rate'])
+                ? (float)$opts['commission_rate']
+                : ($matchedOffer ? (float)$matchedOffer['commission_rate'] : 0.20);
+            $freezeDays = isset($opts['freeze_days'])
+                ? max(0, (int)$opts['freeze_days'])
+                : ($matchedOffer ? max(0, (int)$matchedOffer['freeze_days']) : 14);
             $cRes = pf_commission_record(
                 (string)$order['ref_code'],
                 (string)($opts['partner_email'] ?? ''),
@@ -574,27 +597,39 @@ if (!function_exists('pf_commerce_ensure')) {
             $commission = $cRes['commission'] ?? null;
         }
 
+        // 统一 Offer 全品类多态权益自动履约（课程/会员/数字产品/咨询/社群/实体组合包）
+        $offerGrants = [];
+        if ($matchedOffer && function_exists('of_offer_fulfill_order')) {
+            try {
+                $ofRes = of_offer_fulfill_order($order, $opts);
+                $offerGrants = (array)($ofRes['grants'] ?? []);
+            } catch (\Throwable $e) {}
+        }
+
         // 广播全生态 EventBus（驱动 LearnFlow 按 SKU 自动开课 + UserLoop 实名归因与复购旅程）
         if (class_exists('EventBus')) {
             EventBus::publish('commerce.order.paid', [
-                'order_no' => $orderNo,
-                'email'    => (string)$order['email'],
-                'product'  => (string)$order['product_slug'],
-                'amount'   => (float)$order['amount'],
-                'level'    => $level,
-                'ref_code' => (string)$order['ref_code'],
-                'raw_type' => 'order.paid',
-                'products' => $opts['products'] ?: [$order['product_slug']],
+                'order_no'    => $orderNo,
+                'email'       => (string)$order['email'],
+                'product'     => (string)$order['product_slug'],
+                'offer_id'    => (string)($order['offer_id'] ?? ($matchedOffer['id'] ?? '')),
+                'campaign_id' => (string)($order['campaign_id'] ?? ''),
+                'amount'      => (float)$order['amount'],
+                'level'       => $level,
+                'ref_code'    => (string)$order['ref_code'],
+                'raw_type'    => 'order.paid',
+                'products'    => $opts['products'] ?: [$order['product_slug']],
             ], 'plugin:payflow-commerce', 'pf_native_paid:' . $orderNo);
         }
 
         $refreshed = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
         return [
-            'ok'         => true,
-            'deduped'    => false,
-            'order'      => $refreshed[0] ?? $order,
-            'delivery'   => $deliveryRes['delivery'] ?? null,
-            'commission' => $commission,
+            'ok'           => true,
+            'deduped'      => false,
+            'order'        => $refreshed[0] ?? $order,
+            'delivery'     => $deliveryRes['delivery'] ?? null,
+            'commission'   => $commission,
+            'offer_grants' => $offerGrants,
         ];
     }
 
@@ -619,6 +654,14 @@ if (!function_exists('pf_commerce_ensure')) {
             "UPDATE pf_commissions SET status = 'clawed_back', updated_at = ? WHERE order_no = ? AND status IN ('frozen','available')",
             [$now, $orderNo]
         );
+
+        // 对称撤销该订单通过 Offer 发放的所有多态权益（含课程/咨询/社群/数字/实体）
+        if (is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
+            try {
+                require_once __DIR__ . '/OfferCampaignBackbone.php';
+                of_offer_revoke_order($order, $reason);
+            } catch (\Throwable $e) {}
+        }
 
         if (class_exists('EventBus')) {
             EventBus::publish('commerce.refunded', [

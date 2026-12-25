@@ -1699,3 +1699,63 @@ function ps_seed_default(): array
     }
     return ['ok' => true, 'created' => true, 'error' => '', 'project' => $pid, 'tasks' => $n];
 }
+
+/**
+ * 幂等将历史 data/tasks.json 中未完成待办迁入 Teams+ 协作看板（Step 3 减法降噪：收敛多套任务系统）
+ *
+ * @return array{ok:bool,migrated:int,skipped:int,project_id:string,error?:string}
+ */
+function ps_migrate_legacy_tasks(string $tasksFile = ''): array
+{
+    $file = $tasksFile !== '' ? $tasksFile : (DATA_DIR . '/tasks.json');
+    $list = is_file($file) ? json_read($file) : [];
+    if (!is_array($list) || $list === []) {
+        return ['ok' => true, 'migrated' => 0, 'skipped' => 0, 'project_id' => ''];
+    }
+    $projId = 'legacy_tasks_inbox';
+    if (ps_project_get($projId) === null) {
+        $pr = ps_project_save([
+            'id'   => $projId,
+            'name' => '历史待办收口（Teams+ 统一协作）',
+            'desc' => '由历史 /tasks 待办页一键迁入的未完成业务协作事项；内容选题请统一走风媒 MFlow 看板。',
+        ]);
+        if (empty($pr['ok'])) {
+            return ['ok' => false, 'migrated' => 0, 'skipped' => 0, 'project_id' => '', 'error' => (string)($pr['error'] ?? '创建收口项目失败')];
+        }
+    }
+    $migrated = 0;
+    $skipped = 0;
+    $changed = false;
+    foreach ($list as $idx => $t) {
+        if (!is_array($t)) continue;
+        $st = (string)($t['status'] ?? 'pending');
+        if (!in_array($st, ['pending', 'in_progress'], true) || !empty($t['migrated_to_ps_id'])) {
+            $skipped++;
+            continue;
+        }
+        $prioMap = ['high' => 'high', 'medium' => 'normal', 'low' => 'low'];
+        $due = trim((string)($t['due_date'] ?? ''));
+        if ($due !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) !== 1) $due = '';
+        $saved = ps_task_save($projId, [
+            'title'    => (string)($t['title'] ?? '未命名待办'),
+            'note'     => (string)($t['description'] ?? ''),
+            'status'   => $st === 'in_progress' ? 'doing' : 'todo',
+            'priority' => $prioMap[(string)($t['priority'] ?? 'medium')] ?? 'normal',
+            'assignee' => (string)($t['assignee'] ?? ''),
+            'due'      => $due,
+            'ref'      => ['type' => 'other', 'id' => (string)($t['id'] ?? ('legacy_' . $idx)), 'label' => '历史待办迁移'],
+        ]);
+        if (!empty($saved['ok'])) {
+            $list[$idx]['migrated_to_ps_id'] = (string)($saved['task']['id'] ?? 'migrated');
+            $list[$idx]['migrated_at'] = date('Y-m-d H:i:s');
+            $migrated++;
+            $changed = true;
+        } else {
+            $skipped++;
+        }
+    }
+    if ($changed) {
+        json_write($file, $list);
+    }
+    return ['ok' => true, 'migrated' => $migrated, 'skipped' => $skipped, 'project_id' => $projId];
+}

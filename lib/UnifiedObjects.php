@@ -229,6 +229,15 @@ if (!function_exists('uo_catalog')) {
                 break;
 
             case 'Campaign':
+                if (uo_has_table('of_campaigns')) {
+                    foreach (Database::query("SELECT * FROM of_campaigns ORDER BY updated_at DESC LIMIT 200") as $oc) {
+                        $items[] = uo_envelope('Campaign', (string)$oc['id'], (string)$oc['title'], (string)$oc['status'], 'OfferCampaignBackbone', '', (string)$oc['updated_at'], '/command?tab=campaigns', [
+                            'slug'           => (string)$oc['slug'],
+                            'target_revenue' => (float)$oc['target_revenue'],
+                            'utm_campaign'   => (string)$oc['utm_campaign'],
+                        ]);
+                    }
+                }
                 if (defined('DATA_DIR') && function_exists('json_read')) {
                     $goal = json_read(DATA_DIR . '/growth_goal.json');
                     if (is_array($goal) && !empty($goal['metric'])) {
@@ -309,6 +318,11 @@ if (!function_exists('uo_catalog')) {
                 if (uo_has_table('lf_enrollments')) {
                     foreach (Database::query("SELECT * FROM lf_enrollments ORDER BY updated_at DESC LIMIT 200") as $en) {
                         $items[] = uo_envelope('Entitlement', (string)($en['id'] ?? ('enr:' . $en['email'] . ':' . $en['course_slug'])), '课程学籍：' . (string)$en['course_slug'], (string)$en['status'], 'LearnFlowAcademy', (string)$en['email'], (string)($en['updated_at'] ?? $en['created_at'] ?? ''), '/manage-courses?tab=enrollments', ['kind' => 'course_enrollment', 'course_slug' => (string)$en['course_slug'], 'order_no' => (string)($en['order_no'] ?? '')]);
+                    }
+                }
+                if (uo_has_table('of_offer_grants')) {
+                    foreach (Database::query("SELECT * FROM of_offer_grants ORDER BY granted_at DESC LIMIT 200") as $og) {
+                        $items[] = uo_envelope('Entitlement', (string)$og['id'], 'Offer 权益：' . (string)$og['entitlement_type'] . ' (' . (string)$og['entitlement_target'] . ')', (string)$og['status'], 'OfferCampaignBackbone', (string)$og['email'], (string)$og['granted_at'], '/command?tab=campaigns', ['kind' => (string)$og['entitlement_type'], 'offer_id' => (string)$og['offer_id'], 'order_no' => (string)$og['order_no']]);
                     }
                 }
                 break;

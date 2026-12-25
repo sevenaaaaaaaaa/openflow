@@ -54,4 +54,29 @@ if (!function_exists('action_gateway_catalog')) {
             'ready'=>empty($issues),
         ];
     }
+
+    /**
+     * 吸收旧 ActionGateway 进入统一单主干 ActionExecutor（Step 2：零分支真实执行 + 验证倒计时）
+     *
+     * @param array<string,mixed> $request
+     * @return array<string,mixed>
+     */
+    function action_gateway_execute(array $request, string $operator = 'admin'): array {
+        require_once __DIR__ . '/ActionExecutor.php';
+        $type = trim((string)($request['action_type'] ?? ''));
+        $subjectId = trim((string)($request['subject_id'] ?? ''));
+        $params = is_array($request['params'] ?? null) ? $request['params'] : [];
+        $key = trim((string)($request['idempotency_key'] ?? ''));
+        return ae_execute([
+            'idempotency_key'    => $key !== '' ? ('gw:' . $key) : '',
+            'decision_kind'      => 'action_gateway',
+            'decision_id'        => $key ?: ($type . ':' . $subjectId),
+            'action_type'        => $type,
+            'title'              => trim((string)($request['title'] ?? '')) ?: ('网关执行：' . $type . ' · ' . $subjectId),
+            'target_ref'         => $subjectId,
+            'operator'           => $operator,
+            'params'             => $params,
+            'verify_window_days' => isset($request['verify_window_days']) ? (int)$request['verify_window_days'] : null,
+        ]);
+    }
 }

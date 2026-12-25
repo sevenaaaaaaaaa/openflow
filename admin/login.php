@@ -15,7 +15,7 @@ $defaultHome = static function (): string {
         }
     }
     $ob = json_read(DATA_DIR . '/onboarding.json');
-    return empty($ob['completed']) ? '/onboarding' : '/workspace';
+    return empty($ob['completed']) ? '/onboarding' : '/command';
 };
 
 if (is_logged_in()) {

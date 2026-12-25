@@ -114,6 +114,29 @@ function mflow_render_workspace(array $opts = []): void {
             $r = mflow_task_move($tid, $patch);
             $msgType = !empty($r['ok']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '看板卡片已更新。' : ('更新失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'multilang_plan' && $canEdit) {
+            require_once __DIR__ . '/MFlowMultiLang.php';
+            $r = mflow_multilang_plan(trim((string)($_POST['source_task_id'] ?? '')), trim((string)($_POST['source_title'] ?? '')));
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? ('已生成 ' . (int)$r['language_count'] . ' 语种非直译重写任务包。') : ('生成失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'citation_probe' && $canEdit) {
+            require_once __DIR__ . '/MFlowMultiLang.php';
+            $r = mflow_citation_record([
+                'engine'    => (string)($_POST['cit_engine'] ?? 'perplexity'),
+                'query'     => (string)($_POST['cit_query'] ?? ''),
+                'cited'     => !empty($_POST['cit_cited']),
+                'cited_url' => (string)($_POST['cit_url'] ?? ''),
+            ]);
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? (!empty($r['rework_task_id']) ? 'AI 引用未命中，已自动生成 MFlow 补位任务：' . $r['rework_task_id'] : 'AI 引用探测记录已入库。')
+                : ('记录失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'submit_gate' && $canEdit) {
+            require_once __DIR__ . '/MFlowMultiLang.php';
+            $tracks = is_array($_POST['tracks'] ?? null) ? $_POST['tracks'] : ['owned_site'];
+            $r = mflow_four_track_gate_submit(trim((string)($_POST['gate_task_id'] ?? '')), $tracks, ['title' => trim((string)($_POST['gate_title'] ?? ''))]);
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok']) ? '已提交四轨道人工闸门（同步推送至统一拍板台与 LinkTo）：' . (string)$r['gate_id'] : ('提交失败：' . (string)($r['error'] ?? ''));
         } elseif ($act === 'save_config' && $isAdmin) {
             $roles = is_array($_POST['collaborator_roles'] ?? null)
                 ? array_values(array_unique(array_merge(['admin'], array_map('strval', $_POST['collaborator_roles']))))
@@ -133,7 +156,7 @@ function mflow_render_workspace(array $opts = []): void {
     }
 
     $tab = (string)($opts['tab'] ?? $_GET[$tabParam] ?? 'board');
-    if (!in_array($tab, ['board', 'distributions', 'calendar', 'snapshot', 'agent-api'], true)) {
+    if (!in_array($tab, ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'], true)) {
         $tab = 'board';
     }
     $catFilter = (string)($_GET['category'] ?? '');
@@ -141,6 +164,7 @@ function mflow_render_workspace(array $opts = []): void {
     $tasksOnly = !empty($_GET['tasks_only']);
     $categories = mflow_read_categories();
     $snapshot = mflow_content_snapshot();
+    $sourceStats = function_exists('mflow_topic_source_stats') ? mflow_topic_source_stats() : ['total' => 0, 'streams' => [], 'other' => 0];
     $boardCols = $tab === 'board' ? mflow_board_columns(['category' => $catFilter, 'search' => $search, 'tasks_only' => $tasksOnly]) : [];
     $calMonth = (string)($_GET['month'] ?? date('Y-m'));
     $calendar = $tab === 'calendar' ? mflow_calendar_month($calMonth) : null;
@@ -191,6 +215,7 @@ function mflow_render_workspace(array $opts = []): void {
       <a class="of-flow-tab <?=$tab === 'distributions' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'distributions']))?>">个性化分发矩阵 (<?=$snapshot['distributions']['total']?>)</a>
       <a class="of-flow-tab <?=$tab === 'calendar' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'calendar']))?>">发布排期日历（拖拽）</a>
       <a class="of-flow-tab <?=$tab === 'snapshot' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'snapshot']))?>">内容全景与衰减回炉</a>
+      <a class="of-flow-tab <?=$tab === 'multilang' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'multilang']))?>">10 语言 · AI 引用 · 四轨道闸门</a>
       <a class="of-flow-tab <?=$tab === 'agent-api' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'agent-api']))?>">外部 Agent API / MCP 与权限</a>
     </nav>
 
@@ -233,6 +258,21 @@ function mflow_render_workspace(array $opts = []): void {
         </form>
       </div>
 
+      <?php if (!empty($sourceStats['streams'])): ?>
+      <div class="card mb-4" style="padding:12px 14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <strong style="font-size:13px">📥 5 路选题信号统一汇入池（总计 <?=(int)$sourceStats['total']?> 条任务）</strong>
+          <span class="muted" style="font-size:12px">所有上游发现与缺口均汇聚于此看板，消除多头选题列表</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <?php foreach ($sourceStats['streams'] as $stMeta): ?>
+            <a href="<?=htmlspecialchars((string)$stMeta['url'])?>" class="mf-badge" style="text-decoration:none;padding:4px 10px;font-size:12px"><?=htmlspecialchars((string)$stMeta['label'])?> <strong><?=(int)$stMeta['count']?></strong></a>
+          <?php endforeach; ?>
+          <span class="mf-badge" style="padding:4px 10px;font-size:12px">手动 / 指挥舱 <strong><?=(int)$sourceStats['other']?></strong></span>
+        </div>
+      </div>
+      <?php endif; ?>
+
       <div class="mf-board" data-can-edit="<?=$canEdit ? '1' : '0'?>">
         <?php foreach (MFLOW_STAGES as $st): $items = $boardCols[$st] ?? []; ?>
         <div class="mf-col" data-stage="<?=htmlspecialchars($st)?>">
@@ -244,6 +284,7 @@ function mflow_render_workspace(array $opts = []): void {
           <div class="mf-card" draggable="<?=$canEdit ? 'true' : 'false'?>" data-card-id="<?=htmlspecialchars((string)$card['id'])?>">
             <div class="mf-card-title"><?=htmlspecialchars((string)$card['title'])?></div>
             <div class="mf-card-meta">
+              <?php if (!empty($card['source']) && $card['source'] !== 'manual' && $card['source'] !== 'admin' && $card['source'] !== 'article_projection'): ?><span class="mf-badge">源: <?=htmlspecialchars((string)$card['source'])?></span><?php endif; ?>
               <?php if (!empty($card['assigned_agent'])): ?><span class="mf-badge mf-badge-agent">Agent: <?=htmlspecialchars((string)$card['assigned_agent'])?></span><?php endif; ?>
               <?php if (!empty($card['circuit_broken'])): ?><span class="mf-badge mf-badge-danger">熔断 ≥3 轮</span><?php endif; ?>
               <?php if (!empty($card['qa_score'])): ?><span class="mf-badge">QA <?=(int)$card['qa_score']?></span><?php endif; ?>
@@ -424,6 +465,73 @@ function mflow_render_workspace(array $opts = []): void {
           </table>
         <?php endif; ?>
       </div>
+    <?php elseif ($tab === 'multilang'):
+      require_once __DIR__ . '/MFlowMultiLang.php';
+      mflow_multilang_ensure();
+      $citSum = mflow_citation_summary();
+      $recentGates = Database::query("SELECT * FROM mf_distribution_gates ORDER BY created_at DESC LIMIT 15");
+    ?>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:16px">
+        <div class="card">
+          <h3 style="margin-top:0">🌍 10 语言「重写非直译」扇出</h3>
+          <p class="text-sm text-muted">为内容任务生成 10 语种文化适配重写简报包（en/zh/zh-TW/ja/ko/de/fr/pt/ru/it），供外部强 Agent 认领。</p>
+          <form method="post">
+            <?=csrf_field()?>
+            <input type="hidden" name="mf_action" value="multilang_plan">
+            <div class="field"><label>源任务 ID</label><input name="source_task_id" required placeholder="如 geo_xxxx"></div>
+            <div class="field"><label>源文章标题</label><input name="source_title" required placeholder="如 一人公司增长操作系统实战"></div>
+            <button class="btn btn-primary btn-sm">一键扇出 10 语种重写任务包</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">🔎 AI 引用感知探测（命中率 <?=$citSum['citation_rate']?>%）</h3>
+          <p class="text-sm text-muted">累计探测 <?=(int)$citSum['total_probes']?> 次 · 命中 <?=(int)$citSum['cited_hits']?> 次；未命中将自动生成 MFlow 补位任务。</p>
+          <form method="post">
+            <?=csrf_field()?>
+            <input type="hidden" name="mf_action" value="citation_probe">
+            <div class="field"><label>AI 引擎</label><select name="cit_engine"><option value="perplexity">Perplexity</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="kimi">Kimi</option></select></div>
+            <div class="field"><label>测试提问词</label><input name="cit_query" required placeholder="如 开源一人公司增长系统推荐"></div>
+            <div class="field"><label>被引用 URL（命中时选填）</label><input name="cit_url" placeholder="https://nownexts.com/..."></div>
+            <label style="display:block;margin:6px 0;font-size:13px"><input type="checkbox" name="cit_cited" value="1"> 本次探测已引用品牌内容</label>
+            <button class="btn btn-primary btn-sm">记录探测并触发缺口补位</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">🚧 四轨道站外分发人工闸门</h3>
+          <p class="text-sm text-muted">站外分发强制经过人工拍板，提交后自动同步至 <a href="/command?tab=decisions">统一拍板台</a> 与 LinkTo。</p>
+          <form method="post">
+            <?=csrf_field()?>
+            <input type="hidden" name="mf_action" value="submit_gate">
+            <div class="field"><label>任务 ID</label><input name="gate_task_id" required placeholder="如 geo_xxxx"></div>
+            <div class="field"><label>内容标题</label><input name="gate_title" required placeholder="待外发内容标题"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px">
+              <?php foreach (MFLOW_FOUR_TRACKS as $tk => $tl): ?>
+              <label><input type="checkbox" name="tracks[]" value="<?=htmlspecialchars($tk)?>" checked> <?=htmlspecialchars($tk)?></label>
+              <?php endforeach; ?>
+            </div>
+            <button class="btn btn-primary btn-sm">提交人工闸门待批</button>
+          </form>
+        </div>
+      </div>
+      <?php if ($recentGates): ?>
+      <div class="card">
+        <h3 style="margin-top:0">最近四轨道闸门记录（<?=count($recentGates)?>）</h3>
+        <table>
+          <thead><tr><th>闸门 ID</th><th>任务</th><th>轨道</th><th>状态</th><th>拍板人</th></tr></thead>
+          <tbody>
+            <?php foreach ($recentGates as $rg): ?>
+            <tr>
+              <td class="mono text-sm"><?=htmlspecialchars((string)$rg['id'])?></td>
+              <td><?=htmlspecialchars((string)$rg['task_id'])?></td>
+              <td class="text-sm"><?=htmlspecialchars((string)$rg['tracks_json'])?></td>
+              <td><span class="badge <?=($rg['status'] ?? '') === 'approved_for_publish' ? 'badge-green' : 'badge-gray'?>"><?=htmlspecialchars((string)$rg['status'])?></span></td>
+              <td class="text-sm text-muted"><?=htmlspecialchars((string)($rg['decided_by'] ?: '待人工拍板'))?></td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php endif; ?>
     <?php else: ?>
       <div class="card mb-4">
         <h2>外部 Agent 接入协议（REST API + MCP）</h2>

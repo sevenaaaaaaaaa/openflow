@@ -177,6 +177,7 @@ admin_header('落地页构建器');
 <div class="admin-layout">
   <?php admin_sidebar('page-builder'); ?>
   <div class="main">
+    <?=admin_canonical_notice('历史兼容构建器', '新建营销落地页与活动页请统一使用「魔块 WebsFlow」（44 区块 / 13 模板 / 版本回滚 / 实时拖拽）；本页仅保留历史 Builder 页面与自定义模块兼容维护。', '/landing-pages', '前往魔块 WebsFlow', '/pages?page=index', '站点静态页')?>
     <h1>落地页构建器</h1>
     <p class="sub">模块化搭建营销落地页 · 广告页独立入口 · 支持 Hero/CTA/表单等 13 种区块</p>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>

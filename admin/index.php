@@ -125,11 +125,13 @@ admin_header('工作台');
 <div class="admin-layout">
   <?php admin_sidebar('dashboard'); ?>
   <div class="main">
+    <?=admin_canonical_notice('快捷目录', '日常总控已统一收口至「增长指挥舱」；本页保留个人常用入口与站点快捷检索。', '/command', '打开增长指挥舱', '/today', '今日主线')?>
     <!-- 问候横幅 -->
     <div class="wb-hero">
       <h1><?=htmlspecialchars($greet)?>，<?=htmlspecialchars($name ?: '管理员')?> 👋</h1>
-      <p><?=date('Y年m月d日 l')?> · 这是你今天的 OpenFlow 工作台。点下方快捷工具或按 <kbd style="background:rgba(255,255,255,.18);border-radius:4px;padding:1px 6px;font-size:11px">⌘K</kbd> 快速跳转。</p>
+      <p><?=date('Y年m月d日 l')?> · 日常经营决策请从「增长指挥舱」启动，或按 <kbd style="background:rgba(255,255,255,.18);border-radius:4px;padding:1px 6px;font-size:11px">⌘K</kbd> 快速跳转。</p>
       <div class="wb-tools">
+        <a class="wb-tool" href="/command">🎯 增长指挥舱</a>
         <a class="wb-tool" href="/article-edit">✍️ 写文章</a>
         <a class="wb-tool" href="/ingest">🔌 外部导入</a>
         <a class="wb-tool" href="/knowledge">📚 知识库</a>
