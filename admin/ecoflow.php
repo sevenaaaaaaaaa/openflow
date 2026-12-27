@@ -20,7 +20,19 @@ if (!has_perm('commerce') && !has_perm('marketplace') && !has_perm('crm') && !ha
 }
 
 $tab = (string)($_GET['tab'] ?? 'overview');
-if (!in_array($tab, ['overview', 'ecosystem', 'payflow', 'learnflow', 'crm'], true)) {
+// 旧 PayFlow / LearnFlow / CRM 目录页签已收口到各自 canonical 工作台；GET 旧链接 302 过去，POST 不重定向。
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $legacyEcoflowTabs = [
+        'payflow'   => '/commerce',
+        'learnflow' => '/manage-courses',
+        'crm'       => '/crm',
+    ];
+    if (isset($legacyEcoflowTabs[$tab])) {
+        header('Location: ' . $legacyEcoflowTabs[$tab], true, 302);
+        exit;
+    }
+}
+if (!in_array($tab, ['overview', 'ecosystem'], true)) {
     $tab = 'overview';
 }
 
@@ -157,30 +169,26 @@ admin_header('EcoFlow · 商业与插件生态中枢');
 <div class="admin-layout">
   <?php admin_sidebar('ecoflow'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin:0">EcoFlow 商业与生态中枢</h1>
-          <span class="of-flow-banner-tag">销售 Sales · PayFlow × LearnFlow × CRM × 开放生态</span>
-        </div>
-        <p class="sub" style="margin:4px 0 0">统一整合 PayFlow 交易、LearnFlow 林下学院与活动、CRM 客户商机，以及 TIPS 全阶段 AI 自适应插件市场</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/manage-marketplace">🏪 生态市场管理</a>
-        <a class="btn btn-ghost btn-sm" href="/ecosystem">🤖 开源适配审核</a>
-        <a class="btn btn-primary btn-sm" href="/ecoflow?tab=ecosystem">✨ AI 自适应上架插件</a>
-      </div>
-    </div>
+    <?=admin_page_head([
+        'title' => 'EcoFlow 商业与生态中枢',
+        'tag' => '销售 Sales · PayFlow × LearnFlow × CRM × 开放生态',
+        'tagline' => '交易、学院、CRM 与插件生态。',
+        'help' => ['title' => 'EcoFlow 生态中枢', 'text' => '统一整合 PayFlow 交易、LearnFlow 林下学院与活动、CRM 客户商机，以及 TIPS 全阶段 AI 自适应插件市场。'],
+        'actions' => [
+            ['label' => '✨ AI 自适应上架插件', 'href' => '/ecoflow?tab=ecosystem', 'class' => 'btn btn-primary btn-sm'],
+        ],
+        'more' => [
+            ['label' => '🏪 生态市场管理', 'href' => '/manage-marketplace'],
+            ['label' => '🤖 开源适配审核', 'href' => '/ecosystem'],
+        ],
+    ]) ?>
 
     <?= admin_tab_nav([
       ['label' => '🌐 商业与生态总览', 'href' => '/ecoflow?tab=overview', 'on' => $tab === 'overview'],
       ['label' => '🧩 插件生态 & AI 入驻 (' . count($ecoPlugins) . ')', 'href' => '/ecoflow?tab=ecosystem', 'on' => $tab === 'ecosystem'],
-      ['label' => '💰 PayFlow 交易', 'href' => '/ecoflow?tab=payflow', 'on' => $tab === 'payflow'],
-      ['label' => '🎓 LearnFlow 学院与活动', 'href' => '/ecoflow?tab=learnflow', 'on' => $tab === 'learnflow'],
-      ['label' => '🤝 CRM 客户与商机', 'href' => '/ecoflow?tab=crm', 'on' => $tab === 'crm'],
     ], ['aria' => 'EcoFlow 功能']) ?>
 
-    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'sales', 'expanded' => false, 'title' => '✨ 生态 EcoFlow · Agent 能力画布：描述你的收款/卖课/CRM/插件需求，画布直执并保存为 Flow']); ?>
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'sales']); ?>
 
     <?php if ($ecoMsg !== ''): ?><?=msg($ecoMsgType, $ecoMsg)?><?php endif; ?>
 
@@ -213,8 +221,11 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <div class="card" style="margin-bottom:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
-            <h2 style="margin:0 0 4px">🏆 OpenFlow 官方插件生态标杆示范</h2>
-            <p class="text-sm text-muted" style="margin:0">以 ConFlow（MFlow 内容导入导出）与 LinkTo（UserLoop 邮件与审批）作为官方范本，定义第三方工具入驻标准。</p>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+              <h2 style="margin:0">🏆 OpenFlow 官方插件生态标杆示范</h2>
+              <?=admin_help('官方示范插件', '以 ConFlow（MFlow 内容导入导出）与 LinkTo（UserLoop 邮件与审批）作为官方范本，定义第三方工具入驻标准。')?>
+            </div>
+            <p class="text-sm text-muted" style="margin:0">ConFlow 与 LinkTo 官方范本，定义第三方入驻标准。</p>
           </div>
           <a class="btn btn-ghost btn-sm" href="/manage-plugins">管理全部内置模块 →</a>
         </div>
@@ -241,8 +252,11 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <div class="card" style="margin-bottom:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
           <div>
-            <h2 style="margin:0 0 4px">⚡ 无头 CMS API v1 & 官方前端双模同步</h2>
-            <p class="text-sm text-muted" style="margin:0">内置 PHP 前台与外部 Astro / Next.js 前端共享同一套内容、WebsFlow 44 区块 AST JSON、oklch 主题变量与 PayFlow 收银，杜绝前后端脱节。</p>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+              <h2 style="margin:0">⚡ 无头 CMS API v1 & 官方前端双模同步</h2>
+              <?=admin_help('双模同步说明', '内置 PHP 前台与外部 Astro / Next.js 前端共享同一套内容、WebsFlow 44 区块 AST JSON、oklch 主题变量与 PayFlow 收银，杜绝前后端脱节。')?>
+            </div>
+            <p class="text-sm text-muted" style="margin:0">PHP 与 Astro / Next.js 共享内容、44 区块与 PayFlow 收银。</p>
           </div>
           <span class="badge badge-green mono">Headless Schema v<?=htmlspecialchars((string)$hlSite['schema_version'])?> · 兼容 <?=htmlspecialchars((string)$hlSite['frontend_compat'])?></span>
         </div>
@@ -277,7 +291,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <h2 style="margin:0 0 4px">🗺️ TIPS × Studio 全阶段插件槽位蓝图（16 个标准槽位）</h2>
-            <p class="text-sm text-muted" style="margin:0">任何分发工具、发布工具、Agent 工具、MCP 工具、AI 供应商均可按此蓝图通过 AI Agent 自适应导入并免费或付费上架。</p>
+            <p class="text-sm text-muted" style="margin:0" title="任何分发工具、发布工具、Agent 工具、MCP 工具、AI 供应商均可按此蓝图通过 AI Agent 自适应导入并免费或付费上架。">分发 / 发布 / Agent / MCP / AI 工具均可自适应入驻。</p>
           </div>
           <a class="btn btn-primary btn-sm" href="/ecoflow?tab=ecosystem">✨ 立即自适应导入工具 →</a>
         </div>
@@ -352,7 +366,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <!-- 1. AI Agent 自适应导入与上架（支持免费 / 付费商业化） -->
       <div class="card" id="ef-adapt-form" style="margin-bottom:16px">
         <h2 style="margin:0 0 4px">✨ AI Agent 自适应工具导入与上架（免费 / 付费插件）</h2>
-        <p class="text-sm text-muted" style="margin:0 0 14px">输入外部工具的 GitHub 仓库、OpenAPI 地址、MCP Server 或官网链接，AI Agent 自动识别品类与 TIPS 槽位、编译 <code>openflow-plugin.json</code> v3 清单；若设定付费定价，系统自动在 PayFlow 生成可售卖商品 Offer 与开发者分成规则。</p>
+        <p class="text-sm text-muted" style="margin:0 0 14px" title="输入外部工具的 GitHub 仓库、OpenAPI 地址、MCP Server 或官网链接，AI Agent 自动识别品类与 TIPS 槽位、编译 openflow-plugin.json v3 清单；若设定付费定价，系统自动在 PayFlow 生成可售卖商品 Offer 与开发者分成规则。">粘贴工具链接，AI 生成 v3 插件清单并自动上架。</p>
         <form method="post">
           <?=csrf_field()?>
           <input type="hidden" name="ef_act" value="adapt_tool">
@@ -399,7 +413,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <!-- 2. 定向邀请外部生态工具入驻（分发 / 发布 / Agent / MCP / AI 供应商） -->
       <div class="card" style="margin-bottom:16px">
         <h2 style="margin:0 0 4px">💌 邀请外部工具入驻成为 EcoFlow 生态插件</h2>
-        <p class="text-sm text-muted" style="margin:0 0 12px">向现有分发工具、发布工具、Agent 工具、MCP 工具、AI 供应商发出专属入驻邀请码；对方凭码调用 <code>POST /api/ecoflow?action=invite_redeem</code> 即可自动完成 AI 适配并进入上架审核。</p>
+        <p class="text-sm text-muted" style="margin:0 0 12px" title="向现有分发工具、发布工具、Agent 工具、MCP 工具、AI 供应商发出专属入驻邀请码；对方凭码调用 POST /api/ecoflow?action=invite_redeem 即可自动完成 AI 适配并进入上架审核。">邀请外部工具入驻；对方凭码完成 AI 适配并进入审核。</p>
         <form method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;align-items:end">
           <?=csrf_field()?>
           <input type="hidden" name="ef_act" value="create_invite">
@@ -448,7 +462,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <div class="card">
         <h2 style="margin:0 0 10px">📦 EcoFlow 自适应生态插件目录（<?=count($ecoPlugins)?>）</h2>
         <?php if (empty($ecoPlugins)): ?>
-          <?=empty_state('还没有自适应导入的生态插件', '在上方输入任意分发工具、发布工具、Agent/MCP 工具或 AI 供应商链接，AI Agent 将自动生成标准 v3 插件清单并支持免费或付费上架。', '✨ 立即导入首个工具', '#ef-adapt-form')?>
+          <?=empty_state('还没有自适应导入的生态插件', '在上方输入任意分发工具、发布工具、Agent/MCP 工具或 AI 供应商链接，AI Agent 将自动生成标准 v3 插件清单并支持免费或付费上架。', '✨ 立即导入首个工具', '#ef-adapt-form', '用 AI 自适应导入一个外部 GitHub 或 MCP 工具插件')?>
         <?php else: ?>
         <div style="overflow:auto">
           <table>
@@ -520,63 +534,6 @@ admin_header('EcoFlow · 商业与插件生态中枢');
         <?php endif; ?>
       </div>
 
-    <?php elseif ($tab === 'payflow'): ?>
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-          <div>
-            <h2 style="margin:0 0 4px">💰 芭乐 Pay · PayFlow 统一交易与商业变现</h2>
-            <p class="text-sm text-muted" style="margin:0">四通道自动收款、全品类 Offer 权益包、订阅自动重试、分销结算与财务核账。</p>
-          </div>
-          <a class="btn btn-primary btn-sm" href="/commerce">进入 PayFlow 统一交易中心 →</a>
-        </div>
-        <div class="ef-grid">
-          <a class="ef-card" href="/commerce?tab=finance"><strong>📊 财务看板</strong><span class="text-xs text-muted">全渠道营收、净收入、退款与提现统计</span></a>
-          <a class="ef-card" href="/commerce?tab=orders"><strong>🧾 四通道订单</strong><span class="text-xs text-muted">支付宝 / 微信 / Stripe / USDT / 人工收款统一订单</span></a>
-          <a class="ef-card" href="/commerce?tab=exceptions"><strong>🚨 异常订单核账</strong><span class="text-xs text-muted">掉单补发、差额预警与人工闭环核销</span></a>
-          <a class="ef-card" href="/commerce?tab=subscriptions"><strong>🔁 统一订阅与重试</strong><span class="text-xs text-muted">自动续费周期、宽限期提醒与扣款重试</span></a>
-          <a class="ef-card" href="/mall"><strong>🛍️ 商城与商品目录</strong><span class="text-xs text-muted">数字商品、API 套餐、优惠券与商城设置</span></a>
-          <a class="ef-card" href="/membership"><strong>👑 会员体系与订阅</strong><span class="text-xs text-muted">会员等级权益与订阅状态管理</span></a>
-          <a class="ef-card" href="/distribution"><strong>🤝 分销与佣金结算</strong><span class="text-xs text-muted">裂变伙伴 /partner 推广返佣、结算与 API 分佣</span></a>
-          <a class="ef-card" href="/ecom-reports"><strong>📈 电商经营报表</strong><span class="text-xs text-muted">商品转化、复购率与客单价趋势报表</span></a>
-        </div>
-      </div>
-
-    <?php elseif ($tab === 'learnflow'): ?>
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-          <div>
-            <h2 style="margin:0 0 4px">🎓 林下学院 · LearnFlow 课程与活动交付</h2>
-            <p class="text-sm text-muted" style="margin:0">原触达阶段的「学院与活动」已完整归入 EcoFlow 商业交付体系，与 PayFlow 自动开课/退款撤权、结业裂变深度联动。</p>
-          </div>
-          <a class="btn btn-primary btn-sm" href="/manage-courses">进入林下学院 LearnFlow →</a>
-        </div>
-        <div class="ef-grid">
-          <a class="ef-card" href="/manage-courses"><strong>📚 课程与训练营</strong><span class="text-xs text-muted">课程目录、章节内容、训练营排期与结业证书</span></a>
-          <a class="ef-card" href="/manage-courses?tab=enrollments"><strong>🎓 学员学籍与进度</strong><span class="text-xs text-muted">购买自动开课、学习健康度监测与结业自动转推广伙伴</span></a>
-          <a class="ef-card" href="/manage-events"><strong>🗓️ 线上/线下活动</strong><span class="text-xs text-muted">沙龙、工作坊、训练营公开课报名与签到</span></a>
-          <a class="ef-card" href="/manage-live"><strong>📡 直播中心</strong><span class="text-xs text-muted">直播排期、推流管理与回放沉淀</span></a>
-          <a class="ef-card" href="/manage-consultation"><strong>💬 1v1 付费咨询</strong><span class="text-xs text-muted">专家时段预约、咨询履约与复购转化</span></a>
-          <a class="ef-card" href="/manage-navigation"><strong>🧭 增长导航</strong><span class="text-xs text-muted">面向学员与访客的精选工具/资源导航目录</span></a>
-        </div>
-      </div>
-
-    <?php elseif ($tab === 'crm'): ?>
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-          <div>
-            <h2 style="margin:0 0 4px">🤝 EcoFlow CRM · 客户与商机全生命周期</h2>
-            <p class="text-sm text-muted" style="margin:0">承接超越 PayFlow 与 LearnFlow 范畴的线索公海、B2B 企业客户、客户 360° 全景档案、收款链接与激活码交付。</p>
-          </div>
-          <a class="btn btn-primary btn-sm" href="/crm">进入 CRM 线索管理 →</a>
-        </div>
-        <div class="ef-grid">
-          <a class="ef-card" href="/crm"><strong>📋 CRM 线索与公海</strong><span class="text-xs text-muted">线索评分、阶段跟进、销售分配与成交转化</span></a>
-          <a class="ef-card" href="/orgs"><strong>🏢 企业客户（B2B 组织）</strong><span class="text-xs text-muted">大客户档案、联系人关联与团购/企业版跟进</span></a>
-          <a class="ef-card" href="/person"><strong>🪪 客户 360° 档案</strong><span class="text-xs text-muted">一屏看全画像、全品类 Offer 权益、/partner 业绩与拍板执行记录</span></a>
-          <a class="ef-card" href="/quotes"><strong>🔗 收款链接与报价单</strong><span class="text-xs text-muted">定制化报价单与一键直付收款链接</span></a>
-          <a class="ef-card" href="/activation"><strong>🔑 激活码与兑换发放</strong><span class="text-xs text-muted">批量生成课程/会员/软件 License 兑换码</span></a>
-        </div>
-      </div>
     <?php endif; ?>
   </div>
 </div>

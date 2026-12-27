@@ -72,35 +72,37 @@ admin_header('落地页模块');
 <div class="admin-layout">
   <?php admin_sidebar('page-modules'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4">
-      <h1 style="margin-bottom:0"> 落地页模块库</h1>
-      <div class="flex gap-2 ml-auto">
-        <button class="btn btn-primary" onclick="document.getElementById('addModal').style.display='flex'">+ 新建模块</button>
-      </div>
-    </div>
-    <p class="sub">模块化管理前端页面组件 · 可复用到任意落地页 · 共 <?=count($blockTypes)?> 种区块类型</p>
+    <?=admin_page_head([
+        'title' => '落地页模块库',
+        'tag' => '触达 Touch · 可复用区块',
+        'tagline' => '模块化管理前端页面组件 · 可复用到任意落地页 · 共 ' . count($blockTypes) . ' 种区块类型',
+        'actions' => [
+            ['label' => '模块工厂', 'href' => '/modules', 'class' => 'btn btn-ghost btn-sm'],
+            ['html' => '<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById(\'addModal\').style.display=\'flex\'">＋ 新建模块</button>'],
+        ],
+    ]) ?>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
-    <!-- 统计卡片 -->
-    <div class="stat-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">
-      <div class="stat-card"><div class="num"><?=count($modules)?></div><div class="label">模块总数</div></div>
-      <div class="stat-card"><div class="num" style="color:var(--ok)"><?=count(array_filter($modules, fn($m) => $m['enabled'] ?? false))?></div><div class="label">启用中</div></div>
-      <div class="stat-card"><div class="num" style="color:var(--warn)"><?=count($blockTypes)?></div><div class="label">区块类型</div></div>
-      <div class="stat-card"><div class="num" style="color:var(--accent)"><?=count(get_landing_pages())?></div><div class="label">落地页</div></div>
+    <!-- 统计卡片（紧凑条） -->
+    <div class="of-flow-kpis mf-kpi-strip">
+      <div class="of-flow-kpi"><div class="k-l">模块总数</div><div class="k-v"><?=count($modules)?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">启用中</div><div class="k-v" style="color:var(--ok)"><?=count(array_filter($modules, fn($m) => $m['enabled'] ?? false))?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">区块类型</div><div class="k-v" style="color:var(--warn)"><?=count($blockTypes)?></div></div>
+      <div class="of-flow-kpi"><div class="k-l">落地页</div><div class="k-v" style="color:var(--accent)"><?=count(get_landing_pages())?></div></div>
     </div>
 
-    <!-- 模块类型速查 -->
-    <div class="card" style="margin-bottom:24px;padding:16px">
-      <h2 style="margin-bottom:12px">📦 可用区块类型</h2>
-      <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <!-- 模块类型速查（默认折叠，避免 47 个徽标占据首屏） -->
+    <details class="card pm-types">
+      <summary>📦 可用区块类型（<?=count($blockTypes)?>）</summary>
+      <div class="pm-types-grid">
         <?php foreach ($blockTypes as $bt => $bl): ?>
-        <span class="badge badge-gray" style="font-size:12px;padding:4px 12px"><?=$bl?></span>
+        <span class="badge badge-gray"><?=$bl?></span>
         <?php endforeach; ?>
       </div>
-    </div>
+    </details>
 
     <!-- 模块列表 -->
-    <div class="card" style="padding:0;overflow:auto;margin-bottom:24px">
+    <div class="card of-table-wrap" style="padding:0;margin-bottom:12px">
       <table>
         <thead><tr><th>模块</th><th>类型</th><th>描述</th><th>状态</th><th>使用中</th><th>操作</th></tr></thead>
         <tbody>
@@ -122,7 +124,7 @@ admin_header('落地页模块');
               <button class="btn btn-ghost btn-sm" onclick="toggleModule('<?=htmlspecialchars($m['id'])?>')"><?=($m['enabled'] ?? false) ? '<span style="color:var(--ok)">● 启用</span>' : '<span style="color:var(--text-3)">○ 停用</span>'?></button>
             </td>
             <td><span class="badge badge-gray"><?=$usageCount?> 页</span></td>
-            <td>
+            <td style="white-space:nowrap">
               <a href="/page-builder?module=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">➕ 应用到页面</a>
               <a href="?edit=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">✏️</a>
               <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteModule('<?=htmlspecialchars($m['id'])?>')">🗑</button>
@@ -133,16 +135,16 @@ admin_header('落地页模块');
       </table>
     </div>
 
-    <!-- 模块预览 / 使用说明 -->
-    <div class="card" style="padding:16px">
-      <h2 style="margin-bottom:12px">🔌 在落地页中使用模块</h2>
-      <div style="font-size:13.5px;line-height:1.9;color:var(--text-3)">
+    <!-- 模块预览 / 使用说明（折叠） -->
+    <details class="card pm-help">
+      <summary>🔌 在落地页中使用模块</summary>
+      <div class="pm-help-body">
         <p>1. 在「落地页构建器」中新建或编辑页面</p>
         <p>2. 点击「+ 从模块库插入」，选择已创建的模块</p>
         <p>3. 模块的内容会自动带入页面区块，可再微调</p>
         <p style="color:var(--muted)">当前版本：模块库用于统一管理可复用区块。应用按钮会跳转构建器并预填模块参数。</p>
       </div>
-    </div>
+    </details>
   </div>
 </div>
 

@@ -214,17 +214,16 @@ admin_header('增长指挥舱 · Command OS');
 <div class="admin-layout">
   <?php admin_sidebar('command'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
-      <div>
-        <h1 style="margin-bottom:4px">🎯 OpenFlow 增长指挥舱</h1>
-        <p class="sub" style="margin:0">不再在 11 个工具之间切来切去——围绕「目标、拍板、客户与结果」在一屏组织整套 TIPS 家族能力。</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/today">今日主线</a>
-        <a class="btn btn-ghost btn-sm" href="/person">客户 360°</a>
-        <a class="btn btn-ghost btn-sm" href="/commerce">统一交易</a>
-      </div>
-    </div>
+    <?=admin_page_head([
+        'title' => '🎯 OpenFlow 增长指挥舱',
+        'tag' => 'TIPS 指挥中枢',
+        'tagline' => '目标、拍板、客户与结果，一屏指挥。',
+        'help' => ['title' => '增长指挥舱', 'text' => '不再在 11 个工具之间切来切去——围绕「目标、拍板、客户与结果」在一屏组织整套 TIPS 家族能力。'],
+        'actions' => [
+            ['label' => '客户 360°', 'href' => '/person', 'class' => 'btn btn-ghost btn-sm'],
+            ['label' => '统一交易', 'href' => '/commerce', 'class' => 'btn btn-ghost btn-sm'],
+        ],
+    ]) ?>
 
     <?= admin_tab_nav([
       ['label' => '🎯 目标指挥舱（跨 TIPS 编排）', 'href' => '/command?tab=goal', 'on' => $cmdTab === 'goal'],
@@ -250,7 +249,7 @@ admin_header('增长指挥舱 · Command OS');
           </div>
         </div>
         <?php if (empty($mainlineTop3)): ?>
-          <div class="text-sm text-muted">🎉 今日主线暂无紧急阻塞项，可以直接在下方发起下一阶段增长目标。</div>
+          <div class="text-sm text-muted">🎉 今日主线暂无阻塞项，可直接发起增长目标。</div>
         <?php else: ?>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
             <?php foreach ($mainlineTop3 as $ml): ?>
@@ -272,7 +271,7 @@ admin_header('增长指挥舱 · Command OS');
 
       <div class="cmd-hero">
         <h2 style="margin:0 0 6px;font-size:18px">输入一句业务目标，自动组织全部 11 件家族能力</h2>
-        <p class="text-sm text-muted" style="margin:0 0 14px">系统实时读取当前情报、内容资产、落地页、分群、交易与课程基线，输出可执行作战图；勾选「落盘待审提案」后所有外发动作均自动进入统一拍板台，绝不越权执行。</p>
+        <p class="text-sm text-muted" style="margin:0 0 14px" title="系统实时读取当前情报、内容资产、落地页、分群、交易与课程基线，输出可执行作战图；勾选「落盘待审提案」后所有外发动作均自动进入统一拍板台，绝不越权执行。">读取全站基线输出作战图；外发动作先入拍板台。</p>
         <form method="post">
           <?=csrf_field()?>
           <input type="hidden" name="cmd_act" value="orchestrate">
@@ -340,7 +339,7 @@ admin_header('增长指挥舱 · Command OS');
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:16px">
         <div class="card">
           <h2 style="margin-top:0">🎁 新建 / 更新全品类 Offer（商品权益包）</h2>
-          <p class="text-sm text-muted">不限于卖课：一个 Offer 可自由组合「课程 + 会员订阅 + 数字产品/License + 1v1 咨询 + 社群圈子 + 实体履约」，支付成功自动全部履约、退款自动对称撤权。</p>
+          <p class="text-sm text-muted" title="不限于卖课：一个 Offer 可自由组合「课程 + 会员订阅 + 数字产品/License + 1v1 咨询 + 社群圈子 + 实体履约」，支付成功自动全部履约、退款自动对称撤权。">课程、会员、数字产品与咨询自由组合履约。</p>
           <form method="post">
             <?=csrf_field()?>
             <input type="hidden" name="cmd_act" value="save_offer">
@@ -374,7 +373,7 @@ admin_header('增长指挥舱 · Command OS');
 
         <div class="card">
           <h2 style="margin-top:0">🚀 发起统一增长战役（Campaign）</h2>
-          <p class="text-sm text-muted">将「内容选题 + 落地页 + 圈人分群 + Offer 权益包 + 成交佣金」挂在同一场战役下，自动计算单战役漏斗与净收入达成率。</p>
+          <p class="text-sm text-muted" title="将「内容选题 + 落地页 + 圈人分群 + Offer 权益包 + 成交佣金」挂在同一场战役下，自动计算单战役漏斗与净收入达成率。">选题、落地页、分群、Offer 与佣金同场归因。</p>
           <form method="post">
             <?=csrf_field()?>
             <input type="hidden" name="cmd_act" value="save_campaign">
@@ -534,7 +533,7 @@ admin_header('增长指挥舱 · Command OS');
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <h2 style="margin:0">⏱️ 真闭环执行与效果验证倒计时（单主干 ActionExecutor）</h2>
-            <p class="text-sm text-muted" style="margin:4px 0 0">每次拍板批准都会真实执行（发券 / 发信 / 发布 / 开课与 Offer 履约 / 伙伴激活 / 打标）并自动进入验证倒计时，结果回流至每周经营复盘单。</p>
+            <p class="text-sm text-muted" style="margin:4px 0 0" title="每次拍板批准都会真实执行（发券 / 发信 / 发布 / 开课与 Offer 履约 / 伙伴激活 / 打标）并自动进入验证倒计时，结果回流至每周经营复盘单。">批准即真实执行并进入验证倒计时。</p>
           </div>
           <form method="post" style="margin:0">
             <?=csrf_field()?>
@@ -550,7 +549,7 @@ admin_header('增长指挥舱 · Command OS');
         </div>
 
         <?php if (empty($aeExecutions)): ?>
-          <div class="text-sm text-muted">暂无执行追踪记录。在上方点击任意「✓ 批准」按钮后，真实执行单与验证倒计时将自动出现在此处。</div>
+          <div class="text-sm text-muted">暂无执行记录，批准任意提案后自动出现。</div>
         <?php else: ?>
           <table>
             <thead><tr><th>动作类型 / 标题</th><th>目标</th><th>真实执行产物</th><th>验证状态 / 倒计时</th><th>回流结果</th></tr></thead>
@@ -604,7 +603,7 @@ admin_header('增长指挥舱 · Command OS');
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <h2 style="margin:0">🔁 口碑裂变飞轮：高满意买家 / 结业学员 → <code>/partner</code></h2>
-            <p class="text-sm text-muted" style="margin:4px 0 0">自动识别全品类高复购、高客单、NPS≥9 与结业学员，生成专属分佣链接并进入统一拍板台，批准即开启零广告费裂变。</p>
+            <p class="text-sm text-muted" style="margin:4px 0 0" title="自动识别全品类高复购、高客单、NPS≥9 与结业学员，生成专属分佣链接并进入统一拍板台，批准即开启零广告费裂变。">识别高信任客户，批准后生成专属分佣链接。</p>
           </div>
           <form method="post" style="margin:0">
             <?=csrf_field()?>
@@ -649,7 +648,7 @@ admin_header('增长指挥舱 · Command OS');
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <h2 style="margin:0">📈 每周经营复盘单（强制环比 + 自动下周行动建议）</h2>
-            <p class="text-sm text-muted" style="margin:4px 0 0">每周一由 FlowCron 自动汇总全站净收入、退款、战役达成、MFlow 产能与裂变表现，每条下周建议均可一键落盘。</p>
+            <p class="text-sm text-muted" style="margin:4px 0 0" title="每周一由 FlowCron 自动汇总全站净收入、退款、战役达成、MFlow 产能与裂变表现，每条下周建议均可一键落盘。">FlowCron 每周汇总净收入与产能，建议可一键落盘。</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <form method="post" style="margin:0">

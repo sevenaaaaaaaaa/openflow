@@ -839,10 +839,89 @@ function json_update(string $path, callable $mutator): array {
  * 就退出了。各页手写会越写越不一样，也没法统一审计；这里给一个组件，
  * 审计脚本按 empty-next 标记即可准确统计"有多少空态给了出路"。
  */
-function empty_state(string $title, string $hint = '', string $cta = '', string $href = ''): string {
+function empty_state(string $title, string $hint = '', string $cta = '', string $href = '', string $agentIntent = ''): string {
     $html = '<div class="empty empty-next"><b class="empty-t">' . htmlspecialchars($title) . '</b>';
     if ($hint !== '') $html .= '<p class="empty-h">' . htmlspecialchars($hint) . '</p>';
-    if ($cta !== '' && $href !== '') $html .= '<a class="btn btn-p btn-sm" href="' . htmlspecialchars($href) . '">' . htmlspecialchars($cta) . '</a>';
+    $actions = [];
+    if ($cta !== '' && $href !== '') {
+        $actions[] = '<a class="btn btn-p btn-sm" href="' . htmlspecialchars($href) . '">' . htmlspecialchars($cta) . '</a>';
+    }
+    if ($agentIntent !== '') {
+        $actions[] = '<button type="button" class="btn btn-ghost btn-sm" data-of-agent-open data-agent-intent="' . htmlspecialchars($agentIntent) . '">让 Agent 帮我做</button>';
+    }
+    if ($actions) $html .= '<div class="empty-actions">' . implode('', $actions) . '</div>';
+    return $html . '</div>';
+}
+
+/**
+ * 可复用帮助气泡：? 按钮 + 浮层；点击 / 键盘可开合，Esc 或点外部关闭（交互在 assets/admin-ui.js）。
+ * 页面首屏的说明文字尽量收进这里，不再铺长段解释。
+ */
+function admin_help(string $title, string $text, string $label = '?'): string {
+    static $seq = 0;
+    $seq++;
+    $id = 'ofHelp' . $seq;
+    return '<span class="of-help">'
+        . '<button type="button" class="of-help-btn" data-of-help aria-expanded="false" aria-controls="' . $id . '" aria-label="' . htmlspecialchars($title . ' 说明') . '">' . htmlspecialchars($label) . '</button>'
+        . '<span class="of-help-pop" id="' . $id . '" role="note" hidden><strong>' . htmlspecialchars($title) . '</strong><span>' . htmlspecialchars($text) . '</span></span>'
+        . '</span>';
+}
+
+/**
+ * 统一后台页头（h1 + banner tag + 一句话副标题 + 右侧动作 + 可选 ? 帮助气泡）。
+ * TIPS 五大入口 / Studio / Command 等顶级工作台均通过本函数输出，避免各页自造一套头图/长文案。
+ *
+ * $opts:
+ *   title, tag, tagline, help (string|['title'=>..,'text'=>..]),
+ *   actions (list: ['label'=>..,'href'=>..?,'class'=>..?,'attrs'=>[..],'html'=>raw])
+ *   more    (list: 同 actions；渲染进「更多 ▾」下拉，低频动作收这里)
+ */
+function admin_page_head(array $opts): string {
+    $title = (string)($opts['title'] ?? '');
+    $tag = (string)($opts['tag'] ?? '');
+    $tagline = (string)($opts['tagline'] ?? '');
+    $help = $opts['help'] ?? null;
+    $html = '<div class="of-page-head"><div class="of-page-head-main"><div class="of-page-head-row"><h1>' . htmlspecialchars($title) . '</h1>';
+    if ($tag !== '') $html .= '<span class="of-flow-banner-tag">' . htmlspecialchars($tag) . '</span>';
+    if (is_array($help)) {
+        $html .= admin_help((string)($help['title'] ?? '说明'), (string)($help['text'] ?? ''));
+    } elseif (is_string($help) && $help !== '') {
+        $html .= admin_help('说明', $help);
+    }
+    $html .= '</div>';
+    if ($tagline !== '') $html .= '<p class="sub of-page-head-tagline">' . htmlspecialchars($tagline) . '</p>';
+    $html .= '</div>';
+
+    $renderItems = static function (array $items): string {
+        $out = '';
+        foreach ($items as $it) {
+            if (!is_array($it)) continue;
+            if (isset($it['html'])) { $out .= (string)$it['html']; continue; }
+            $label = (string)($it['label'] ?? '');
+            if ($label === '') continue;
+            $cls = (string)($it['class'] ?? 'btn btn-ghost btn-sm');
+            $attrs = '';
+            if (!empty($it['id'])) $attrs .= ' id="' . htmlspecialchars((string)$it['id']) . '"';
+            if (!empty($it['title'])) $attrs .= ' title="' . htmlspecialchars((string)$it['title']) . '"';
+            foreach ((array)($it['attrs'] ?? []) as $k => $v) {
+                if (!preg_match('/^[a-z0-9_.-]+$/i', (string)$k)) continue;
+                $attrs .= ' ' . $k . '="' . htmlspecialchars((string)$v) . '"';
+            }
+            if (!empty($it['href'])) {
+                $out .= '<a class="' . htmlspecialchars($cls) . '" href="' . htmlspecialchars((string)$it['href']) . '"' . $attrs . '>' . htmlspecialchars($label) . '</a>';
+            } else {
+                $out .= '<button type="button" class="' . htmlspecialchars($cls) . '"' . $attrs . '>' . htmlspecialchars($label) . '</button>';
+            }
+        }
+        return $out;
+    };
+
+    $actionsHtml = $renderItems(is_array($opts['actions'] ?? null) ? $opts['actions'] : []);
+    $moreHtml = $renderItems(is_array($opts['more'] ?? null) ? $opts['more'] : []);
+    if ($moreHtml !== '') {
+        $actionsHtml .= '<details class="of-menu of-head-more"><summary class="btn btn-ghost btn-sm">更多 ▾</summary><div class="of-menu-list">' . $moreHtml . '</div></details>';
+    }
+    if ($actionsHtml !== '') $html .= '<div class="of-page-head-actions">' . $actionsHtml . '</div>';
     return $html . '</div>';
 }
 
@@ -1165,7 +1244,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261228a');   // 20261228a: 后台页内主标签统一组件 admin_tab_nav + 二级页签层级
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261228d');   // 20261228d: 三期空间布局微调（壳层留白/看板/工作区/画布/入口目录）
 
 function admin_header(string $title): void {
 security_headers();
@@ -1202,7 +1281,7 @@ security_headers();
   --fs-2xl:17px;    /* 卡片标题 / 对话框标题 */
   --fs-3xl:clamp(21px,2.2vw,26px); /* 页标题 */
   --fs-metric:30px; /* KPI 大数字 */
-  --main-max:1240px;
+  --main-max:1360px;
   --grad:linear-gradient(135deg,oklch(52% .17 258),oklch(58% .16 285));
   --font-body: "Space Grotesk",-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","MiSans","Segoe UI",system-ui,sans-serif;
   --font-display: "Space Grotesk","PingFang SC","HarmonyOS Sans SC","MiSans","Segoe UI",system-ui,sans-serif;
@@ -1475,10 +1554,11 @@ code{font-family:var(--font-mono); font-size:var(--fs-md); background:var(--hove
 /* 顶距 20px：chrome 是 sticky 在文档流里（高 56），内容顶线 = 56+20 = 76，与侧栏顶线对齐；
    旧值 96px 是 fixed 顶栏时代的遗留，会让内容比侧栏矮一截。
    左距：宽屏时在「侧栏右侧的可用区域」里居中，不再左贴边右留白。 */
-.main{flex:1; padding:20px 32px 60px; min-width:0; max-width:var(--main-max); position:relative; z-index:10;
-  margin-left:calc(var(--sb-w) + 26px + max(0px,(100vw - var(--sb-w) - 40px - var(--main-max))/2)); margin-right:14px}
+.main{flex:1; padding:20px 24px 56px; min-width:0; max-width:var(--main-max); position:relative; z-index:10;
+  margin-left:calc(var(--sb-w) + 20px + max(0px,(100vw - var(--sb-w) - 32px - var(--main-max))/2)); margin-right:12px}
 .main h1{font-size:var(--fs-3xl); font-weight:800; letter-spacing:-.02em; margin-bottom:6px}
-.main p.sub{color:var(--muted); font-size:var(--fs-lg); margin-bottom:28px; max-width:560px; line-height:1.6}
+.main p.sub{color:var(--muted); font-size:var(--fs-lg); margin-bottom:22px; max-width:560px; line-height:1.6}
+.main p.sub.of-page-head-tagline{margin:4px 0 0; max-width:68ch; font-size:var(--fs-md)}
 .field{margin-bottom:16px}
 .field label{display:block; font-size:var(--fs-lg); font-weight:600; margin-bottom:6px; color:var(--fg)}
 .field label .hint{font-weight:400; color:var(--faint); font-size:var(--fs-md)}

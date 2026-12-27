@@ -11,6 +11,13 @@ require_once __DIR__ . '/../lib/PayFlowWorkspace.php';
 require_login();
 require_perm('settings');
 
+// 与 content-hub 相同的嵌入约定：下方旧页面（orders/mall/membership/distribution/ecom-reports）
+// 统一走 OF_EMBED 守卫，跳过各自的外壳与 GET 重定向，只输出正文。
+define('OF_EMBED', 1);
+
+$rawTab = (string)($_GET['tab'] ?? '');
+$isLegacyEmbeddedTab = in_array($rawTab, ['mall', 'membership', 'reports'], true);
+
 $message = '';
 $error = '';
 $pfEnabled = class_exists('PluginSystem') && PluginSystem::is_enabled('payflow-commerce');
@@ -24,7 +31,7 @@ $skills = skills_all();
 $productPosted = false;
 
 // 发布 skill 为商品
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_skill'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_skill'])) {
     csrf_verify();
     $productPosted = true;
     $skillId = $_POST['skill_id'] ?? '';
@@ -42,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish_skill'])) {
 }
 
 // 保存商品编辑
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
     csrf_verify();
     $productPosted = true;
     $id = $_POST['product_id'] ?? '';
@@ -59,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_product'])) {
 }
 
 // 快速修改库存
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
     csrf_verify();
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['stock' => (int)($_POST['stock'] ?? -1)]);
     header('Location: /commerce?tab=products');
@@ -67,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
 }
 
 // 设置限时折扣
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_promo'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_promo'])) {
     csrf_verify();
     $promo = ['price' => (float)($_POST['promo_price'] ?? 0)];
     if (!empty($_POST['promo_start'])) $promo['start'] = $_POST['promo_start'];
@@ -84,7 +91,7 @@ if (isset($_GET['clear_promo'])) {
 }
 
 // 删除商品
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_product'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_product'])) {
     csrf_verify();
     $productPosted = true;
     CommerceSystem::deleteProduct($_POST['product_id'] ?? '');
@@ -93,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_product'])) {
 }
 
 // 手动创建 API 套餐商品
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_api_plan'])) {
+if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_api_plan'])) {
     csrf_verify();
     $productPosted = true;
     $prod = CommerceSystem::createProduct([
@@ -110,7 +117,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_api_plan'])) {
 }
 
 $pfBusinessTabs = ['finance', 'orders', 'exceptions', 'subscriptions', 'coupons', 'commissions', 'deliveries'];
-$validTabs = $pfEnabled ? array_merge(['finance', 'orders', 'exceptions', 'subscriptions', 'products', 'coupons', 'commissions', 'deliveries']) : ['products'];
+$validTabs = $pfEnabled
+    ? ['finance', 'orders', 'exceptions', 'subscriptions', 'products', 'mall', 'membership', 'coupons', 'commissions', 'deliveries', 'reports']
+    : ['orders', 'products', 'mall', 'membership', 'commissions', 'reports'];
 $defaultTab = $productPosted ? 'products' : ($pfEnabled ? 'finance' : 'products');
 $tab = (string)($_GET['tab'] ?? $defaultTab);
 if (!in_array($tab, $validTabs, true)) $tab = $defaultTab;
@@ -139,7 +148,7 @@ admin_header('统一交易中心');
           <h1 style="margin:0">统一交易中心</h1>
           <?php if ($pfEnabled): ?><span class="of-flow-banner-tag">芭乐 Pay · PayFlow</span><?php endif; ?>
         </div>
-        <p class="sub" style="margin:4px 0 0">统一财务看板 · 四通道收款与异常核账 · 单轨订阅重试 · 数字商品 · 优惠券与分销提现</p>
+        <p class="sub" style="margin:4px 0 0">统一财务看板 · 四通道收款与异常核账 · 订单退款 · 实体商城与积分 · 会员订阅 · 佣金分销 · 电商报表</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a href="/marketplace" class="btn btn-ghost btn-sm">生态市场</a>
@@ -150,18 +159,29 @@ admin_header('统一交易中心');
       </div>
     </div>
 
-    <?php if ($pfEnabled): ?>
-    <?= admin_tab_nav([
-      ['label' => '财务看板', 'href' => '/commerce?tab=finance', 'on' => $tab === 'finance'],
-      ['label' => '四通道订单', 'href' => '/commerce?tab=orders', 'on' => $tab === 'orders'],
-      ['label' => '异常订单中心' . ($pfExcOpen > 0 ? ' (' . $pfExcOpen . ')' : ''), 'href' => '/commerce?tab=exceptions', 'on' => $tab === 'exceptions'],
-      ['label' => '统一订阅与重试', 'href' => '/commerce?tab=subscriptions', 'on' => $tab === 'subscriptions'],
-      ['label' => '数字商品 (' . (int)$stats['published'] . ')', 'href' => '/commerce?tab=products', 'on' => $tab === 'products'],
-      ['label' => '优惠券与兑换券', 'href' => '/commerce?tab=coupons', 'on' => $tab === 'coupons'],
-      ['label' => '佣金与提现 (' . (int)($pfRev['pending_withdrawals'] ?? 0) . ')', 'href' => '/commerce?tab=commissions', 'on' => $tab === 'commissions'],
-      ['label' => '虚拟货发货', 'href' => '/commerce?tab=deliveries', 'on' => $tab === 'deliveries'],
-    ], ['provider' => 'payflow-commerce', 'aria' => '统一交易中心功能']) ?>
-    <?php endif; ?>
+    <?php
+    $commerceTabItems = [];
+    if ($pfEnabled) {
+        $commerceTabItems[] = ['label' => '财务看板', 'href' => '/commerce?tab=finance', 'on' => $tab === 'finance'];
+        $commerceTabItems[] = ['label' => '订单与退款', 'href' => '/commerce?tab=orders', 'on' => $tab === 'orders'];
+        $commerceTabItems[] = ['label' => '异常订单中心' . ($pfExcOpen > 0 ? ' (' . $pfExcOpen . ')' : ''), 'href' => '/commerce?tab=exceptions', 'on' => $tab === 'exceptions'];
+        $commerceTabItems[] = ['label' => '统一订阅与重试', 'href' => '/commerce?tab=subscriptions', 'on' => $tab === 'subscriptions'];
+    } else {
+        $commerceTabItems[] = ['label' => '订单与退款', 'href' => '/commerce?tab=orders', 'on' => $tab === 'orders'];
+    }
+    $commerceTabItems[] = ['label' => '数字商品 (' . (int)$stats['published'] . ')', 'href' => '/commerce?tab=products', 'on' => $tab === 'products'];
+    $commerceTabItems[] = ['label' => '商城与积分', 'href' => '/commerce?tab=mall', 'on' => $tab === 'mall'];
+    $commerceTabItems[] = ['label' => '会员与订阅', 'href' => '/commerce?tab=membership', 'on' => $tab === 'membership'];
+    if ($pfEnabled) {
+        $commerceTabItems[] = ['label' => '优惠券与兑换券', 'href' => '/commerce?tab=coupons', 'on' => $tab === 'coupons'];
+    }
+    $commerceTabItems[] = ['label' => '佣金与提现' . ($pfEnabled && (int)($pfRev['pending_withdrawals'] ?? 0) > 0 ? ' (' . (int)$pfRev['pending_withdrawals'] . ')' : ''), 'href' => '/commerce?tab=commissions', 'on' => $tab === 'commissions'];
+    if ($pfEnabled) {
+        $commerceTabItems[] = ['label' => '虚拟货发货', 'href' => '/commerce?tab=deliveries', 'on' => $tab === 'deliveries'];
+    }
+    $commerceTabItems[] = ['label' => '电商报表', 'href' => '/commerce?tab=reports', 'on' => $tab === 'reports'];
+    echo admin_tab_nav($commerceTabItems, ['provider' => 'payflow-commerce', 'aria' => '统一交易中心功能']);
+    ?>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
@@ -179,6 +199,43 @@ admin_header('统一交易中心');
           'post_result' => $pfPostRes,
       ]);
       ?>
+      <?php if ($tab === 'orders'): ?>
+        <div class="commerce-legacy" style="margin-top:24px">
+          <h2 style="margin:0 0 4px">商城 / 课程 / 会员订单与退款</h2>
+          <p class="text-sm text-muted" style="margin:0 0 12px">PayFlow 四通道订单与旧商城订单双源合并展示；退款会同步回收分销佣金、作者分成、积分、订阅与技能解锁。</p>
+          <?php (static function (): void { include __DIR__ . '/orders.php'; })(); ?>
+        </div>
+      <?php elseif ($tab === 'commissions'): ?>
+        <div class="commerce-legacy" style="margin-top:24px">
+          <h2 style="margin:0 0 4px">商城推荐分销与提现</h2>
+          <p class="text-sm text-muted" style="margin:0 0 12px">老商城推荐码 / 大使体系的佣金明细、提现审核与分销配置，与上方 PayFlow 合作伙伴佣金并行管理。</p>
+          <?php (static function (): void { include __DIR__ . '/distribution.php'; })(); ?>
+        </div>
+      <?php endif; ?>
+    <?php elseif ($tab === 'mall'): ?>
+      <div class="commerce-legacy">
+        <?php (static function (): void { include __DIR__ . '/mall.php'; })(); ?>
+      </div>
+    <?php elseif ($tab === 'membership'): ?>
+      <div class="commerce-legacy">
+        <?php (static function (): void { include __DIR__ . '/membership.php'; })(); ?>
+      </div>
+    <?php elseif ($tab === 'reports'): ?>
+      <div class="commerce-legacy">
+        <?php (static function (): void { include __DIR__ . '/ecom-reports.php'; })(); ?>
+      </div>
+    <?php elseif ($tab === 'orders' || $tab === 'commissions'): ?>
+      <div class="commerce-legacy">
+        <?php if ($tab === 'orders'): ?>
+          <h2 style="margin:0 0 4px">商城 / 课程 / 会员订单与退款</h2>
+          <p class="text-sm text-muted" style="margin:0 0 12px">退款会同步回收分销佣金、作者分成、积分、订阅与技能解锁。</p>
+          <?php (static function (): void { include __DIR__ . '/orders.php'; })(); ?>
+        <?php else: ?>
+          <h2 style="margin:0 0 4px">商城推荐分销与提现</h2>
+          <p class="text-sm text-muted" style="margin:0 0 12px">推荐大使、佣金明细、提现审核与分销配置。</p>
+          <?php (static function (): void { include __DIR__ . '/distribution.php'; })(); ?>
+        <?php endif; ?>
+      </div>
     <?php else: ?>
     <!-- 统计 -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:24px">
@@ -310,4 +367,11 @@ admin_header('统一交易中心');
     <?php endif; ?>
   </div>
 </div>
+
+<style>
+.commerce-legacy h1{display:none}
+.commerce-legacy > p.sub:first-of-type{margin-top:0}
+.commerce-legacy .ml-head{margin-bottom:12px}
+.commerce-legacy .of-flow-tabs-sub{margin-top:0}
+</style>
 <?php admin_footer(); ?>

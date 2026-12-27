@@ -586,6 +586,26 @@ class PluginSystem {
         ];
     }
 
+    /**
+     * 校验当前请求是否携带有效 CSRF Token（仅用于后台会话态写请求；Bearer 外部 Agent 不走此校验）。
+     * 接受 X-CSRF-Token 头、表单 _csrf_token 或 JSON body _csrf_token。
+     */
+    public static function csrf_request_valid(?array $body = null): bool {
+        $token = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['_csrf_token'] ?? $_GET['_csrf_token'] ?? $_GET['csrf_token'] ?? '');
+        if ($token === '' && is_array($body) && isset($body['_csrf_token'])) {
+            $token = (string)$body['_csrf_token'];
+        }
+        if ($token === '') {
+            $raw = (string)file_get_contents('php://input');
+            if ($raw !== '') {
+                $json = json_decode($raw, true);
+                if (is_array($json) && isset($json['_csrf_token'])) $token = (string)$json['_csrf_token'];
+            }
+        }
+        $expect = (string)($_SESSION['csrf_token'] ?? '');
+        return $token !== '' && $expect !== '' && hash_equals($expect, $token);
+    }
+
     /** 分发插件 API 请求（由 api/plugin.php 调用）。返回 false 表示无此路由。 */
     public static function dispatch_api_route(string $pluginId, string $method, string $path): bool {
         $routes = self::$apiRoutes[$pluginId] ?? [];
@@ -619,10 +639,18 @@ class PluginSystem {
             }
 
             $raw = (string)file_get_contents('php://input');
+            $body = $_POST ?: (json_decode($raw, true) ?: []);
+            // 后台会话态写请求必须带 CSRF Token（防止已登录管理员被跨站 POST 伪造操作）
+            if ($route['auth'] === 'admin' && !in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)
+                && !self::csrf_request_valid(is_array($body) ? $body : null)) {
+                http_response_code(403);
+                echo json_encode(['ok' => false, 'error' => 'CSRF 验证失败，请刷新页面重试。'], JSON_UNESCAPED_UNICODE);
+                return true;
+            }
             $req = [
                 'params' => $params,
                 'query'  => $_GET,
-                'body'   => $_POST ?: (json_decode($raw, true) ?: []),
+                'body'   => $body,
                 'raw'    => $raw,   // 原始请求体：验签类端点（HMAC over raw body）需要
                 'member' => $member,
                 'method' => $method,

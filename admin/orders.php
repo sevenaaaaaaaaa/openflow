@@ -11,7 +11,14 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 require_login();
-require_perm('shop-settings');
+if (!defined('OF_EMBED')) require_perm('shop-settings');
+
+if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $q = $_GET;
+    $q['tab'] = 'orders';
+    header('Location: /commerce?' . http_build_query($q), true, 302);
+    exit;
+}
 
 $message = ''; $error = '';
 
@@ -115,14 +122,15 @@ a.od-kpi:hover{border-color:var(--border-strong)}
 
     <?php if (!empty($stats)): ?>
     <div class="od-kpis">
-      <a href="?" class="od-kpi <?=$status===''?'on':''?>"><div class="n">¥<?=number_format($stats['revenue'],0)?></div><div class="l">已支付金额 · <?=$stats['paid']?> 笔</div></a>
-      <a href="?status=refunded" class="od-kpi <?=$status==='refunded'?'on':''?>"><div class="n" style="color:var(--danger)">¥<?=number_format($stats['refund'],0)?></div><div class="l">已退款 · <?=$stats['refunded']?> 笔</div></a>
-      <a href="?status=pending" class="od-kpi <?=$status==='pending'?'on':''?>"><div class="n" style="color:var(--warn)"><?=$stats['pending']?></div><div class="l">待支付</div></a>
+      <a href="<?=htmlspecialchars(of_hub_url(['tab' => 'orders']))?>" class="od-kpi <?=$status===''?'on':''?>"><div class="n">¥<?=number_format($stats['revenue'],0)?></div><div class="l">已支付金额 · <?=$stats['paid']?> 笔</div></a>
+      <a href="<?=htmlspecialchars(of_hub_url(['tab' => 'orders', 'status' => 'refunded']))?>" class="od-kpi <?=$status==='refunded'?'on':''?>"><div class="n" style="color:var(--danger)">¥<?=number_format($stats['refund'],0)?></div><div class="l">已退款 · <?=$stats['refunded']?> 笔</div></a>
+      <a href="<?=htmlspecialchars(of_hub_url(['tab' => 'orders', 'status' => 'pending']))?>" class="od-kpi <?=$status==='pending'?'on':''?>"><div class="n" style="color:var(--warn)"><?=$stats['pending']?></div><div class="l">待支付</div></a>
       <div class="od-kpi"><div class="n" style="color:var(--muted)"><?=$stats['n']?></div><div class="l">全部订单</div></div>
     </div>
     <?php endif; ?>
 
     <form method="get" class="lst-filter" role="search">
+      <input type="hidden" name="tab" value="orders">
       <div class="lst-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg><input type="search" name="q" value="<?=htmlspecialchars($q)?>" placeholder="订单号 / 邮箱 / 会员 ID" aria-label="搜索订单"></div>
       <select name="status" class="lst-sel" onchange="this.form.submit()" aria-label="状态">
         <option value="">全部状态</option>
@@ -131,7 +139,7 @@ a.od-kpi:hover{border-color:var(--border-strong)}
         <?php endforeach; ?>
       </select>
       <button class="btn btn-ghost btn-sm">查询</button>
-      <?php if ($q || $status): ?><a href="?" class="btn btn-ghost btn-sm">清除</a><?php endif; ?>
+      <?php if ($q || $status): ?><a href="<?=htmlspecialchars(of_hub_url(['tab' => 'orders']))?>" class="btn btn-ghost btn-sm">清除</a><?php endif; ?>
       <span class="lst-count"><?=(int)($total ?? 0)?> 笔<?=(($total ?? 0) > 200) ? ' · 显示最近 200' : ''?></span>
     </form>
 

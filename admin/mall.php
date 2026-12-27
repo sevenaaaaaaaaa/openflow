@@ -4,11 +4,27 @@ require_once __DIR__ . '/../lib/MallSystem.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 
 require_login();
-if (!has_perm('shop-settings') && !has_perm('settings')) { http_response_code(403); exit('无权限'); }
+if (!defined('OF_EMBED') && !has_perm('shop-settings') && !has_perm('settings')) { http_response_code(403); exit('无权限'); }
+
+if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $inner = (string)($_GET['tab'] ?? 'products');
+    if (!in_array($inner, ['products', 'points', 'redemptions'], true)) $inner = 'products';
+    $q = $_GET;
+    unset($q['tab']);
+    $q['tab'] = 'mall';
+    $q['mtab'] = $inner;
+    header('Location: /commerce?' . http_build_query($q), true, 302);
+    exit;
+}
 
 $message = '';
 $error = '';
-$tab = $_GET['tab'] ?? 'products';
+$mallTabParam = defined('OF_EMBED') ? 'mtab' : 'tab';
+$tab = (string)($_GET[$mallTabParam] ?? 'products');
+if (!in_array($tab, ['products', 'points', 'redemptions'], true)) $tab = 'products';
+$mallUrl = static function (array $params = []): string {
+    return '/commerce?' . http_build_query(array_merge(['tab' => 'mall', 'mtab' => 'products'], $params));
+};
 
 // ─── 实体商品 ───
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_product'])) {
@@ -61,7 +77,7 @@ if (!empty($_GET['edit'])) foreach ($products as $x) if ($x['id'] === $_GET['edi
 if (!empty($_GET['edit_points'])) foreach ($pointsProducts as $x) if ($x['id'] === $_GET['edit_points']) { $editPP = $x; break; }
 $openForm = $editP || $editPP || isset($_GET['new']) || $error;
 
-admin_header('商城管理');
+if (!defined('OF_EMBED')) admin_header('商城管理');
 ?>
 <style>
 .ml-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:6px}
@@ -77,23 +93,25 @@ admin_header('商城管理');
 .ml-stock.low{color:var(--warn)}.ml-stock.out{color:var(--danger)}
 .ml-price{font-family:var(--font-mono);font-weight:800}
 </style>
+<?php if (!defined('OF_EMBED')): ?>
 <div class="admin-layout">
   <?php admin_sidebar('shop-settings'); ?>
   <div class="main">
+<?php endif; ?>
 <div class="ml-head">
   <div><h1>商城</h1><p class="sub">实体商品、积分商城与兑换记录；价格与库存改完立即生效</p></div>
-  <?php if ($tab === 'products' && !$openForm): ?><a href="?tab=products&new=1" class="btn btn-primary">新增商品</a>
-  <?php elseif ($tab === 'points' && !$openForm): ?><a href="?tab=points&new=1" class="btn btn-primary">新增积分商品</a><?php endif; ?>
+  <?php if ($tab === 'products' && !$openForm): ?><a href="<?=htmlspecialchars($mallUrl(['mtab' => 'products', 'new' => '1']))?>" class="btn btn-primary">新增商品</a>
+  <?php elseif ($tab === 'points' && !$openForm): ?><a href="<?=htmlspecialchars($mallUrl(['mtab' => 'points', 'new' => '1']))?>" class="btn btn-primary">新增积分商品</a><?php endif; ?>
 </div>
 
 <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 
-<div class="tabs" style="margin-bottom:16px">
-  <a href="?tab=products" class="<?=$tab==='products'?'active':''?>">实体商品 <span class="text-muted">(<?=count($products)?>)</span></a>
-  <a href="?tab=points" class="<?=$tab==='points'?'active':''?>">积分商城 <span class="text-muted">(<?=count($pointsProducts)?>)</span></a>
-  <a href="?tab=redemptions" class="<?=$tab==='redemptions'?'active':''?>">兑换记录 <span class="text-muted">(<?=count($redemptions)?>)</span></a>
-</div>
+<?= admin_tab_nav([
+  ['label' => '实体商品 (' . count($products) . ')', 'href' => $mallUrl(['mtab' => 'products']), 'on' => $tab === 'products'],
+  ['label' => '积分商城 (' . count($pointsProducts) . ')', 'href' => $mallUrl(['mtab' => 'points']), 'on' => $tab === 'points'],
+  ['label' => '兑换记录 (' . count($redemptions) . ')', 'href' => $mallUrl(['mtab' => 'redemptions']), 'on' => $tab === 'redemptions'],
+], ['class' => 'of-flow-tabs-sub', 'aria' => '商城管理视图']) ?>
 
 <?php if ($tab === 'products'): ?>
 <?php if ($openForm && !$editPP): ?>
@@ -112,13 +130,13 @@ admin_header('商城管理');
       <div class="field"><label>库存 <span class="hint">· 0 = 售罄</span></label><input type="number" name="stock" class="inp" value="<?=htmlspecialchars($editP['stock'] ?? 0)?>" min="0"></div>
     </div>
     <div class="field"><label>图片 URL</label><input type="text" name="image" class="inp" placeholder="https://…/product.png" value="<?=htmlspecialchars($editP['image'] ?? '')?>"></div>
-    <div class="acts"><button type="submit" name="save_product" value="1" class="btn btn-primary">保存商品</button><a href="?tab=products" class="btn btn-ghost">取消</a></div>
+    <div class="acts"><button type="submit" name="save_product" value="1" class="btn btn-primary">保存商品</button><a href="<?=htmlspecialchars($mallUrl(['mtab' => 'products']))?>" class="btn btn-ghost">取消</a></div>
   </form>
 </div>
 <?php endif; ?>
 
 <div class="card lst-card">
-  <?php if (empty($products)): ?><div class="of-empty" style="border:0;margin:0;padding:40px">还没有实体商品。<a href="?tab=products&new=1">新增第一个</a>，填标题、价格、库存即可上架。</div>
+  <?php if (empty($products)): ?><div class="of-empty" style="border:0;margin:0;padding:40px">还没有实体商品。<a href="<?=htmlspecialchars($mallUrl(['mtab' => 'products', 'new' => '1']))?>">新增第一个</a>，填标题、价格、库存即可上架。</div>
   <?php else: ?>
   <table class="lst-table">
     <thead><tr><th class="c-title">商品</th><th style="width:120px">价格</th><th style="width:90px">库存</th><th style="width:140px">运费</th><th class="c-act" style="width:150px"></th></tr></thead>
@@ -133,7 +151,7 @@ admin_header('商城管理');
         <td><span class="ml-stock <?=$stk===0?'out':($stk<=5?'low':'')?>"><?=$stk===0?'售罄':$stk?></span></td>
         <td class="text-sm text-muted"><?=htmlspecialchars($p['shipping'] ?? '') ?: '—'?></td>
         <td class="c-act">
-          <a href="?tab=products&edit=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+          <a href="<?=htmlspecialchars($mallUrl(['mtab' => 'products', 'edit' => $p['id']]))?>" class="btn btn-ghost btn-sm">编辑</a>
           <form method="post" style="display:inline" data-confirm="下架并删除「<?=htmlspecialchars($p['title'], ENT_QUOTES)?>」？已有订单不受影响。">
             <?= csrf_field() ?>
             <button type="submit" name="delete_product" value="<?=htmlspecialchars($p['id'])?>" class="btn btn-ghost btn-sm" style="color:var(--danger)">删除</button>
@@ -161,13 +179,13 @@ admin_header('商城管理');
       <div class="field"><label>库存 <span class="hint">· 0 = 兑完</span></label><input type="number" name="points_stock" class="inp" value="<?=htmlspecialchars($editPP['stock'] ?? 0)?>" min="0"></div>
     </div>
     <div class="field"><label>图片 URL</label><input type="text" name="points_image" class="inp" value="<?=htmlspecialchars($editPP['image'] ?? '')?>"></div>
-    <div class="acts"><button type="submit" name="save_points" value="1" class="btn btn-primary">保存积分商品</button><a href="?tab=points" class="btn btn-ghost">取消</a></div>
+    <div class="acts"><button type="submit" name="save_points" value="1" class="btn btn-primary">保存积分商品</button><a href="<?=htmlspecialchars($mallUrl(['mtab' => 'points']))?>" class="btn btn-ghost">取消</a></div>
   </form>
 </div>
 <?php endif; ?>
 
 <div class="card lst-card">
-  <?php if (empty($pointsProducts)): ?><div class="of-empty" style="border:0;margin:0;padding:40px">还没有积分商品。<a href="?tab=points&new=1">新增第一个</a>，会员可用积分兑换。</div>
+  <?php if (empty($pointsProducts)): ?><div class="of-empty" style="border:0;margin:0;padding:40px">还没有积分商品。<a href="<?=htmlspecialchars($mallUrl(['mtab' => 'points', 'new' => '1']))?>">新增第一个</a>，会员可用积分兑换。</div>
   <?php else: ?>
   <table class="lst-table">
     <thead><tr><th class="c-title">商品</th><th style="width:130px">所需积分</th><th style="width:90px">库存</th><th class="c-act" style="width:150px"></th></tr></thead>
@@ -181,7 +199,7 @@ admin_header('商城管理');
         <td class="ml-price"><?=$p['points']?> <span class="text-muted" style="font-weight:500;font-size:12px">积分</span></td>
         <td><span class="ml-stock <?=$stk===0?'out':($stk<=5?'low':'')?>"><?=$stk===0?'兑完':$stk?></span></td>
         <td class="c-act">
-          <a href="?tab=points&edit_points=<?=urlencode($p['id'])?>" class="btn btn-ghost btn-sm">编辑</a>
+          <a href="<?=htmlspecialchars($mallUrl(['mtab' => 'points', 'edit_points' => $p['id']]))?>" class="btn btn-ghost btn-sm">编辑</a>
           <form method="post" style="display:inline" data-confirm="删除积分商品「<?=htmlspecialchars($p['title'], ENT_QUOTES)?>」？">
             <?= csrf_field() ?>
             <button type="submit" name="delete_points" value="<?=htmlspecialchars($p['id'])?>" class="btn btn-ghost btn-sm" style="color:var(--danger)">删除</button>
@@ -216,7 +234,9 @@ admin_header('商城管理');
 </div>
 <?php endif; ?>
 
+<?php if (!defined('OF_EMBED')): ?>
   </div>
 </div>
+<?php endif; ?>
 
-<?php admin_footer(); ?>
+<?php if (!defined('OF_EMBED')) admin_footer(); ?>

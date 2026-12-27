@@ -87,7 +87,7 @@ foreach ((array)$publishLog as $pl) {
 // 按日期排序
 usort($calendarItems, fn($a, $b) => strcmp($a['date'], $b['date']));
 
-admin_header('内容日历');
+if (!defined('OF_EMBED')) admin_header('内容日历');
 ?>
 <style>
 .cal-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}
@@ -140,9 +140,11 @@ admin_header('内容日历');
 .cal-ai-pop input:focus{border-color:var(--accent)}
 @media(max-width:840px){.cal-grid{grid-template-columns:repeat(7,minmax(76px,1fr))}.main{overflow-x:auto}.cal-legend{margin-left:0}}
 </style>
+<?php if (!defined('OF_EMBED')): ?>
 <div class="admin-layout">
   <?php admin_sidebar('content-calendar'); ?>
   <div class="main">
+<?php endif; ?>
     <div class="cal-head">
       <div><h1>内容日历</h1><p class="sub">拖拽文章 / 资料到日期即可改发布日期；未来日期 = 定时发布，活动支持起止日期</p></div>
       <span class="cal-count"><b><?=count($calendarItems)?></b> 项内容</span>
@@ -169,8 +171,10 @@ admin_header('内容日历');
 
     <div id="calGrid" class="cal-grid"></div>
     <div id="calToast" class="cal-toast"></div>
+<?php if (!defined('OF_EMBED')): ?>
   </div>
 </div>
+<?php endif; ?>
 
 <script>
 var CAL = {
@@ -426,4 +430,4 @@ function calToast(msg, isErr) {
 
 calRender();
 </script>
-<?php admin_footer(); ?>
+<?php if (!defined('OF_EMBED')) admin_footer(); ?>

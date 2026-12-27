@@ -142,18 +142,23 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
 .st-delta.flat{color:var(--faint)}
 </style>
 <div class="admin-layout"><?php admin_sidebar('studio'); ?><div class="main">
-  <div class="v-head" style="margin-bottom:12px">
-    <div>
-      <h1>OpenFlow Studio <span class="st st-ok">超级驾驶舱</span></h1>
-      <p class="v-sub">默认经营总控与编排中枢 · 今日主线 × 目标指挥 × 经营脉搏 × 五大引擎（MFlow / WebsFlow / inFlow / UserLoop / EcoFlow）</p>
-    </div>
-    <div class="v-actions" style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()">🔌 连接本地 Agent（<?=$acToolCount?> MCP）</button>
-      <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">🧩 EcoFlow 插件生态 (<?=$enabledPlugins?>)</a>
-      <a class="btn btn-primary btn-sm" href="/command">🎯 发起新战役</a>
-    </div>
-  </div>
+  <?php
+  $studioHeadActions = '<button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button>'
+      . '<button type="button" class="btn btn-ghost btn-sm" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()">🔌 连接本地 Agent（' . $acToolCount . ' MCP）</button>';
+  echo admin_page_head([
+      'title' => 'OpenFlow Studio',
+      'tag' => '超级驾驶舱',
+      'tagline' => '默认经营总控：今日主线 × 目标 × 五大引擎。',
+      'help' => ['title' => 'Studio 驾驶舱', 'text' => '默认经营总控与编排中枢 · 今日主线 × 目标指挥 × 经营脉搏 × 五大引擎（MFlow / WebsFlow / inFlow / UserLoop / EcoFlow）。'],
+      'actions' => [
+          ['html' => $studioHeadActions],
+          ['label' => '🎯 发起新战役', 'href' => '/command', 'class' => 'btn btn-primary btn-sm'],
+      ],
+      'more' => [
+          ['label' => '🧩 EcoFlow 插件生态 (' . $enabledPlugins . ')', 'href' => '/ecoflow?tab=ecosystem'],
+      ],
+  ]);
+  ?>
 
   <?php if ($studioMsg !== ''): ?><?=msg($studioMsgType, $studioMsg)?><?php endif; ?>
 
@@ -162,10 +167,9 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px">
       <span class="badge badge-green">MCP 赋能本地 Agent</span>
       <span>已暴露 <strong><?=$acToolCount?></strong> 个授权 MCP 工具 · 已签发 <strong><?=count($acTokens)?></strong> 个令牌 · 近期外部调用 <strong><?=count($acAuditRecent)?></strong> 次</span>
-      <span class="text-muted">（重活交给 Claude Code / Cursor / Codex，高风险动作自动进拍板台由你确认）</span>
+      <?=admin_help('本地 Agent 协同', '重活交给 Claude Code / Cursor / Codex，高风险动作自动进拍板台由你确认。')?>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button type="button" class="btn btn-primary btn-sm" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()">🔌 1-Click 接入配置</button>
       <button type="button" class="btn btn-ghost btn-sm" onclick="fcFocusSearch()">⌘K 搜对象</button>
     </div>
   </div>

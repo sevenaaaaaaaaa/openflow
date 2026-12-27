@@ -132,7 +132,7 @@ ok(str_contains($an, '/insights?tab=glance'), '/analytics 并入 Glance');
 $hub = (string)file_get_contents(dirname(__DIR__) . '/admin/content-hub.php');
 ok(str_contains($hub, 'mflow_seo_render_reports') && str_contains($hub, 'inflow_render_workspace'), 'MFlow SEO 与 GEO 承载 SEO 环比 / 情报流 / 14 天验证');
 require_once dirname(__DIR__) . '/lib/MFlowSeoSignals.php';
-ok(array_keys(mflow_seo_subs()) === ['tools', 'reports', 'feed', 'verify'], 'MFlow SEO 与 GEO 二级视图');
+ok(array_keys(mflow_seo_subs()) === ['tools', 'center', 'audit', 'batch', 'console', 'structured', 'images', 'redirects', 'bots', 'reports', 'feed', 'verify'], 'MFlow SEO 与 GEO 二级视图（原 SEO 中心 8 个子页已并入）');
 $pdJs = (string)file_get_contents(dirname(__DIR__) . '/assets/prodeck-app.js');
 ok(str_contains($pdJs, "b.kind === 'columns'"), 'ProDeck 前台支持 columns 趋势图（发布后与后台一致）');
 

@@ -263,18 +263,30 @@ EventBus::subscribe('insight.high_priority', function (array $ev): void {
 }, 'mflow-geo');
 
 // ── 统一鉴权：区分「后台授权协作者」与「Bearer 外部 Agent」──
-$mflowResolveActor = static function () use ($PID): ?string {
-    if (mflow_can_collaborate()) {
-        return 'user:' . (string)($_SESSION['admin_user'] ?? 'editor');
+// 后台会话调用写接口同样必须带 CSRF Token；Bearer 外部 Agent 不受影响。
+function mflow_auth_deny(): PluginApiResponse {
+    if (($GLOBALS['mflow_auth_error'] ?? '') === 'csrf') {
+        return PluginApiResponse::error('CSRF 验证失败，请刷新页面重试。', 403);
     }
+    return PluginApiResponse::error('鉴权失败', 401);
+}
+$mflowResolveActor = static function () use ($PID): ?string {
+    $GLOBALS['mflow_auth_error'] = '';
     $cfg = FamilyBridge::config($PID);
     $tok = (string)($cfg['api_token'] ?? $cfg['secret'] ?? '');
-    if ($tok === '') return null;
     $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
     $bearer = str_starts_with($hdr, 'Bearer ') ? trim(substr($hdr, 7)) : '';
-    if ($bearer !== '' && hash_equals($tok, $bearer)) {
+    if ($tok !== '' && $bearer !== '' && hash_equals($tok, $bearer)) {
         $agentName = preg_replace('/[^a-z0-9_.:-]/i', '', (string)($_SERVER['HTTP_X_AGENT_NAME'] ?? 'external'));
         return 'agent:' . ($agentName !== '' ? $agentName : 'external');
+    }
+    if (mflow_can_collaborate()) {
+        $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && !PluginSystem::csrf_request_valid()) {
+            $GLOBALS['mflow_auth_error'] = 'csrf';
+            return null;
+        }
+        return 'user:' . (string)($_SESSION['admin_user'] ?? 'editor');
     }
     return null;
 };
@@ -285,7 +297,7 @@ PluginSystem::register_api_route($PID, 'GET', 'health', function () use ($PID) {
 }, ['auth' => 'admin']);
 
 PluginSystem::register_api_route($PID, 'GET', 'snapshot', function () use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     return PluginApiResponse::json(mflow_content_snapshot([
         'decay_days'   => (int)($_GET['decay_days'] ?? 90),
         'gap_days'     => (int)($_GET['gap_days'] ?? 14),
@@ -294,7 +306,7 @@ PluginSystem::register_api_route($PID, 'GET', 'snapshot', function () use ($mflo
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'GET', 'tasks', function () use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     $tasks = mflow_task_list([
         'stage'          => (string)($_GET['stage'] ?? ''),
         'category'       => (string)($_GET['category'] ?? ''),
@@ -305,14 +317,14 @@ PluginSystem::register_api_route($PID, 'GET', 'tasks', function () use ($mflowRe
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'POST', 'queue-topic', function (array $req) use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     $r = mflow_enqueue_topic((array)($req['body'] ?? []));
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '入队失败'), 422);
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'POST', 'task-move', function (array $req) use ($mflowResolveActor) {
     $actor = $mflowResolveActor();
-    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($actor === null) return mflow_auth_deny();
     $d = (array)($req['body'] ?? []);
     $id = trim((string)($d['id'] ?? ''));
     if ($id === '') return PluginApiResponse::error('缺少任务或文章 id', 422);
@@ -326,7 +338,7 @@ PluginSystem::register_api_route($PID, 'POST', 'task-move', function (array $req
 
 PluginSystem::register_api_route($PID, 'POST', 'task-claim', function (array $req) use ($mflowResolveActor) {
     $actor = $mflowResolveActor();
-    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($actor === null) return mflow_auth_deny();
     $d = (array)($req['body'] ?? []);
     $id = trim((string)($d['id'] ?? ''));
     $agent = trim((string)($d['agent'] ?? $actor));
@@ -335,7 +347,7 @@ PluginSystem::register_api_route($PID, 'POST', 'task-claim', function (array $re
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'POST', 'task-qa', function (array $req) use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     $d = (array)($req['body'] ?? []);
     $id = trim((string)($d['id'] ?? ''));
     if ($id === '') return PluginApiResponse::error('缺少任务 id', 422);
@@ -344,13 +356,13 @@ PluginSystem::register_api_route($PID, 'POST', 'task-qa', function (array $req) 
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'POST', 'draft-ingest', function (array $req) use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     $r = mflow_ingest_draft((array)($req['body'] ?? []));
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '导入草稿失败'), 422);
 }, ['auth' => 'none']);
 
 PluginSystem::register_api_route($PID, 'GET', 'distributions', function () use ($mflowResolveActor) {
-    if ($mflowResolveActor() === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($mflowResolveActor() === null) return mflow_auth_deny();
     $list = mflow_distribution_list([
         'task_id'          => (string)($_GET['task_id'] ?? ''),
         'channel'          => (string)($_GET['channel'] ?? ''),
@@ -362,7 +374,7 @@ PluginSystem::register_api_route($PID, 'GET', 'distributions', function () use (
 
 PluginSystem::register_api_route($PID, 'POST', 'distribution-upsert', function (array $req) use ($mflowResolveActor) {
     $actor = $mflowResolveActor();
-    if ($actor === null) return PluginApiResponse::error('鉴权失败', 401);
+    if ($actor === null) return mflow_auth_deny();
     $r = mflow_distribution_upsert((array)($req['body'] ?? []), $actor);
     if (empty($r['ok'])) {
         $code = ($r['error'] ?? '') === 'publish_gate_human_only' ? 403 : 422;

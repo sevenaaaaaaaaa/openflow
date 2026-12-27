@@ -13,9 +13,50 @@ require_once __DIR__ . '/InFlowProDeckBridge.php';
 
 if (!function_exists('mflow_seo_subs')) {
 
-    /** SEO 与 GEO 页签下的二级视图 */
+    /**
+     * SEO 中心 tab => content-hub?tab=seo 的二级视图 key 映射。
+     * 旧入口 /seo-center?tab=xxx 会 302 到对应 sub；SEO 中心内部仍以原 tab key 组织子页。
+     */
+    function mflow_seo_center_map(): array {
+        return [
+            'pages'      => 'center',
+            'tools'      => 'audit',
+            'batch'      => 'batch',
+            'console'    => 'console',
+            'structured' => 'structured',
+            'images'     => 'images',
+            'redirects'  => 'redirects',
+            'bots'       => 'bots',
+        ];
+    }
+
+    function mflow_seo_center_sub_for_tab(string $centerTab): string {
+        $map = mflow_seo_center_map();
+        return $map[$centerTab] ?? 'center';
+    }
+
+    function mflow_seo_center_tab_for_sub(string $sub): ?string {
+        static $flip = null;
+        if ($flip === null) $flip = array_flip(mflow_seo_center_map());
+        return $flip[$sub] ?? null;
+    }
+
+    /** SEO 与 GEO 页签下的二级视图（含原 SEO 中心 8 个子页，收口到同一入口） */
     function mflow_seo_subs(): array {
-        return ['tools' => 'SEO / GEO 工具', 'reports' => 'SEO 环比周/月报', 'feed' => '外部情报流', 'verify' => '14 天效果验证'];
+        return [
+            'tools'      => 'SEO / GEO 工具',
+            'center'     => '页面 SEO',
+            'audit'      => 'SEO 工具',
+            'batch'      => '批量策略',
+            'console'    => '站长工具',
+            'structured' => '结构化数据',
+            'images'     => '图片 SEO',
+            'redirects'  => '301 重定向',
+            'bots'       => '爬虫洞察',
+            'reports'    => 'SEO 环比周/月报',
+            'feed'       => '外部情报流',
+            'verify'     => '14 天效果验证',
+        ];
     }
 
     function mflow_seo_url(string $sub, array $extra = []): string {

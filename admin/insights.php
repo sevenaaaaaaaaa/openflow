@@ -65,7 +65,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
 .if-hub-card{display:flex;flex-direction:column;gap:4px;padding:13px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);text-decoration:none;color:inherit;transition:.15s}
 .if-hub-card:hover{border-color:var(--accent);background:var(--surface)}
 .if-hub-card strong{font-size:13.5px}
-.if-hub-card span{font-size:12px;color:var(--muted);line-height:1.45}
+.if-hub-card span{font-size:12px;color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .if-sec{scroll-margin-top:80px}
 .if-sec-h{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .if-sec-h h2{margin:0 0 4px}
@@ -86,19 +86,16 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
 <div class="admin-layout">
   <?php admin_sidebar('insights'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin-bottom:4px">洞澜 inFlow</h1>
-          <span class="of-flow-banner-tag">洞察 Insight · 内核 CDP</span>
-        </div>
-        <p class="sub" style="margin-bottom:10px">Glance 一屏看经营 · 洞察（CDP / 分析归因 / 人群标签 / A/B）· 自定义报表一键发布 ProDeck · 埋点与接入</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/ask-data">🤖 问数据</a>
-        <a class="btn btn-ghost btn-sm" href="/prodeck">📐 ProDeck</a>
-      </div>
-    </div>
+    <?=admin_page_head([
+        'title' => '洞澜 inFlow',
+        'tag' => '洞察 Insight · 内核 CDP',
+        'tagline' => '一屏看经营，再下钻洞察、人群与实验。',
+        'help' => ['title' => 'inFlow 洞察中心', 'text' => 'Glance 一屏看经营 · 洞察（CDP / 分析归因 / 人群标签 / A/B）· 自定义报表一键发布 ProDeck · 埋点与接入。'],
+        'actions' => [
+            ['label' => '🤖 问数据', 'href' => '/ask-data', 'class' => 'btn btn-ghost btn-sm'],
+            ['label' => '📐 ProDeck', 'href' => '/prodeck', 'class' => 'btn btn-ghost btn-sm'],
+        ],
+    ]) ?>
 
     <?php
     $insTabItems = [];
@@ -108,7 +105,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
     echo admin_tab_nav($insTabItems, ['provider' => 'insight-flow', 'aria' => '洞澜 inFlow 功能']);
     ?>
 
-    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'insight', 'expanded' => false, 'title' => '✨ 洞澜 inFlow · Agent 能力画布：描述你要监测的数据/分群/A/B 需求，画布一步搞定']); ?>
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'insight']); ?>
 
     <?php if ($msgText !== ''): ?><?=msg($msgType, $msgText)?><?php endif; ?>
 
@@ -118,7 +115,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
         <?php foreach (glance_periods() as $pd => $pl): ?>
         <a class="if-chip<?=$pd === $days ? ' on' : ''?>" href="/insights?tab=glance&amp;days=<?=$pd?>"><?=htmlspecialchars($pl)?></a>
         <?php endforeach; ?>
-        <span class="text-sm text-muted">所有 KPI 均与上一等长周期环比</span>
+        <span class="text-sm text-muted" title="所有 KPI 均与上一等长周期环比">环比上期</span>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <form method="post" action="/insights?tab=glance&amp;days=<?=$days?>" style="margin:0"><?=csrf_field()?><input type="hidden" name="glance_act" value="publish_prodeck"><button class="btn btn-primary btn-sm">📊 发布 Glance 到 ProDeck</button></form>
@@ -139,7 +136,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
           <div><a href="<?=htmlspecialchars($sig['seo']['url'])?>">查看完整报告</a></div>
         </div>
         <?php else: ?>
-        <p class="text-sm text-muted" style="margin:10px 0 0">MFlow 尚未生成 SEO 环比报告；生成后最新环比与衰减页会自动出现在这里。</p>
+        <p class="text-sm text-muted" style="margin:10px 0 0" title="MFlow 尚未生成 SEO 环比报告；生成后最新环比与衰减页会自动出现在这里。">MFlow 尚未生成 SEO 环比报告。</p>
         <?php endif; ?>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="btn btn-ghost btn-sm" href="/content-hub?tab=seo&amp;sub=feed">📡 外部情报 <?=(int)$sig['intel']?></a>
@@ -148,7 +145,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
       </div>
       <div class="card">
         <div class="if-sec-h"><h3 style="margin:0">🤖 AI 解读</h3><button type="button" class="btn btn-s btn-sm" onclick="ofInsLoad(true)">✨ 生成洞察</button></div>
-        <div id="ofInsight" style="min-height:64px;margin-top:10px"><div class="text-sm text-muted">AI 解读近 30 天 CDP 行为、线索与成交中的异常，并给出可执行建议。</div></div>
+        <div id="ofInsight" style="min-height:64px;margin-top:10px"><div class="text-sm text-muted" title="AI 解读近 30 天 CDP 行为、线索与成交中的异常，并给出可执行建议。">解读近 30 天 CDP 异常，给出可执行建议。</div></div>
       </div>
     </div>
 
@@ -192,6 +189,12 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
     <?php endif; ?>
 
     <?php
+    $sectionShort = [
+        'cdp' => '客户画像、身份合并与 CDP 通道。',
+        'analysis' => '实时访客、归因与自定义报表。',
+        'audience' => '规则分群、标签与人群激活。',
+        'ab' => '分流实验、显著性与胜出版本放量。',
+    ];
     $sections = [
         'cdp' => ['🗄️ CDP 数据中台', '统一客户画像、跨端身份合并、标准事件字典、触达频控，以及与 inFlow 情报服务的双向通道。', '/cdp', '进入 CDP 中台', [
             ['/cdp', '🗄️ CDP 中台', '全域事件流、客户档案（' . number_format((int)$ifMetrics['profiles']) . '）与身份合并'],
@@ -227,12 +230,12 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
     foreach ($sections as $sid => [$st, $sd, $su, $sl, $cards]): ?>
     <div class="card if-sec" id="<?=$sid?>">
       <div class="if-sec-h">
-        <div><h2><?=htmlspecialchars($st)?></h2><p class="text-sm text-muted" style="margin:0"><?=htmlspecialchars($sd)?></p></div>
+        <div><h2><?=htmlspecialchars($st)?></h2><p class="text-sm text-muted" style="margin:0" title="<?=htmlspecialchars($sd)?>"><?=htmlspecialchars($sectionShort[$sid])?></p></div>
         <a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($su)?>"><?=htmlspecialchars($sl)?> →</a>
       </div>
       <div class="if-hub-grid">
         <?php foreach ($cards as [$cu, $ct, $cd]): ?>
-        <a class="if-hub-card" href="<?=htmlspecialchars($cu)?>"><strong><?=htmlspecialchars($ct)?></strong><span><?=htmlspecialchars($cd)?></span></a>
+        <a class="if-hub-card" href="<?=htmlspecialchars($cu)?>" title="<?=htmlspecialchars($ct . ' · ' . $cd)?>"><strong><?=htmlspecialchars($ct)?></strong><span><?=htmlspecialchars($cd)?></span></a>
         <?php endforeach; ?>
       </div>
     </div>
@@ -249,14 +252,14 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
       <div>
         <div class="card rp-saved">
           <div class="if-sec-h" style="margin-bottom:6px"><h3 style="margin:0;font-size:14px">我的报表（<?=count($saved)?>）</h3><a class="btn btn-ghost btn-xs" href="/insights?tab=reports">＋ 新建</a></div>
-          <?php if (!$saved): ?><div class="text-sm text-muted">还没有报表，右侧选一个模板开始。</div><?php endif; ?>
+          <?php if (!$saved): ?><div class="text-sm text-muted">还没有报表，右侧选一个模板开始，或 <button type="button" class="btn btn-ghost btn-xs" data-of-agent-open data-agent-intent="圈出近 7 天活跃未付费访客并用邮件自动召回">让 Agent 帮我做</button></div><?php endif; ?>
           <?php foreach ($saved as $r): ?>
           <a href="/insights?tab=reports&amp;id=<?=urlencode((string)$r['id'])?>" class="<?=$curId === $r['id'] ? 'on' : ''?>"><?=htmlspecialchars((string)$r['name'])?><?php if (!empty($r['prodeck_slug'])): ?> <span class="badge badge-blue" style="font-size:10px">ProDeck</span><?php endif; ?></a>
           <?php endforeach; ?>
         </div>
-        <div class="card text-sm text-muted" style="line-height:1.7">
-          <b style="color:var(--fg)">组件 = ProDeck 驾驶舱 block</b><br>
-          KPI（含上期环比）· 条形图 · 每日趋势 · 明细表 · 文本结论。后台预览即发布效果；发布后在 ProDeck 可批注、回溯版本、分享。
+        <div class="card text-sm text-muted" style="line-height:1.6">
+          <b style="color:var(--fg)">组件 = ProDeck 驾驶舱 block</b> · 5 类组件，预览即发布效果
+          <span class="icw-hint" title="KPI（含上期环比）· 条形图 · 每日趋势 · 明细表 · 文本结论。发布后在 ProDeck 可批注、回溯版本、分享。">?</span>
         </div>
       </div>
       <div>
@@ -291,7 +294,7 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
             <span class="text-sm text-muted" id="rpMsg"></span>
           </div>
         </div>
-        <div id="rpPreview"><div class="card text-sm text-muted">组件配好后点「预览」，这里就是发布到 ProDeck 后的样子。</div></div>
+        <div id="rpPreview"><div class="card text-sm text-muted">点「预览」查看发布到 ProDeck 后的效果。</div></div>
       </div>
     </div>
 <script>
@@ -403,14 +406,14 @@ document.addEventListener('DOMContentLoaded', function(){ rpRender(); if (RP.wid
 <?php else: ?>
     <div class="card">
       <div class="if-sec-h">
-        <div><h2>📡 埋点与接入</h2><p class="text-sm text-muted" style="margin:0">CDP 的数据入口：一行 SDK、圈选埋点、第三方脚本、连接器与 Webhook，以及热力图、会话回放与漏斗巡检。</p></div>
+        <div><h2>📡 埋点与接入</h2><p class="text-sm text-muted" style="margin:0" title="CDP 的数据入口：一行 SDK、圈选埋点、第三方脚本、连接器与 Webhook，以及热力图、会话回放与漏斗巡检。">SDK、圈选埋点、连接器与回放巡检。</p></div>
         <a class="btn btn-primary btn-sm" href="/tracking">进入埋点配置 →</a>
       </div>
       <div class="if-hub-grid">
         <?php foreach ([
             ['/tracking', '📍 埋点与 SDK 接入', '一行脚本安装、事件调试与健康状态'],
             ['/click-tracking', '👆 可视化圈选埋点', '免写代码圈选按钮与关键转化元素'],
-            ['/manage-scripts', '📜 第三方脚本管理', '统一注入分析/像素脚本，支持隐私同意门控'],
+            ['/manage-scripts', '📜 第三方脚本管理', '统一注入分析 / 像素脚本'],
             ['/data-connector', '🔌 数据连接器', '拉取与同步外部 SaaS / 数据库事件'],
             ['/inbound', '📥 入站 Webhook', '接收任意外部系统实时业务事件'],
             ['/data-sync', '🔄 外部连接与同步', 'Notion 等外部知识 / 数据源同步'],
@@ -418,7 +421,7 @@ document.addEventListener('DOMContentLoaded', function(){ rpRender(); if (RP.wid
             ['/session-replay', '🎬 会话回放', '真实访客操作录屏回放，定位卡点'],
             ['/funnel-guard', '🛡️ 漏斗巡检', '关键注册 / 下单漏斗跌落自动预警'],
         ] as [$cu, $ct, $cd]): ?>
-        <a class="if-hub-card" href="<?=htmlspecialchars($cu)?>"><strong><?=htmlspecialchars($ct)?></strong><span><?=htmlspecialchars($cd)?></span></a>
+        <a class="if-hub-card" href="<?=htmlspecialchars($cu)?>" title="<?=htmlspecialchars($ct . ' · ' . $cd)?>"><strong><?=htmlspecialchars($ct)?></strong><span><?=htmlspecialchars($cd)?></span></a>
         <?php endforeach; ?>
       </div>
     </div>

@@ -165,11 +165,7 @@ admin_header($ofTitle);
     </div>
     <?php endif; ?>
 
-    <?php render_intent_canvas_widget([
-        'scope'    => 'studio',
-        'expanded' => true,
-        'title'    => '✨ 告诉 Agent 你今天要干的第一件事（做落地页 / 建站 / 分发 / SEO / 邮件 / 数据监测 / 收款）',
-    ]); ?>
+    <?php render_intent_canvas_widget(['scope' => 'studio', 'mode' => 'inline']); ?>
 
     <div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">

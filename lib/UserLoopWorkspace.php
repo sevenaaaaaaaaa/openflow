@@ -290,7 +290,7 @@ function userloop_render_workspace(array $opts = []): void {
       <div class="card">
         <h2>Loop 验证态机实例（pending → running → verifying → verified / failed）</h2>
         <?php if (!$loops): ?>
-          <?=empty_state('暂无运行中的 Loop 实例', '在「8 阶段旅程与断点」检测到断点后可一键触发，或由自动化事件流自动触发。', '前往旅程断点', $mkUrl([$tabParam => 'journey']))?>
+          <?=empty_state('暂无运行中的 Loop 实例', '在「8 阶段旅程与断点」检测到断点后可一键触发，或由自动化事件流自动触发。', '前往旅程断点', $mkUrl([$tabParam => 'journey']), '访客提交表单后自动发送欢迎邮件并跟进')?>
         <?php else: ?>
           <table>
             <thead><tr><th>Loop ID</th><th>模板</th><th>主身份</th><th>状态</th><th>目标事件</th><th>验证截止</th><th>操作</th></tr></thead>

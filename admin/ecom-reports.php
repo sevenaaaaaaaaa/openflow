@@ -7,6 +7,13 @@ require_once __DIR__ . '/../lib/CrmSystem.php';
 require_login();
 require_perm('settings');
 
+if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $q = $_GET;
+    $q['tab'] = 'reports';
+    header('Location: /commerce?' . http_build_query($q), true, 302);
+    exit;
+}
+
 // 订单数据（Database orders 表）
 try { $orders = Database::query("SELECT * FROM orders WHERE status='paid' ORDER BY paid_at DESC"); } catch (Exception $e) { $orders = []; }
 
@@ -46,17 +53,19 @@ arsort($productSales);
 $rfm = [];
 try { $rfm = CdpSystem::getRFMAnalysis(); } catch (Throwable $e) {}
 
-admin_header('电商报表');
+if (!defined('OF_EMBED')) admin_header('电商报表');
 ?>
+<?php if (!defined('OF_EMBED')): ?>
 <div class="admin-layout">
   <?php admin_sidebar('commerce'); ?>
   <div class="main">
+<?php endif; ?>
     <div class="v-head">
       <div><h1>电商运营报表</h1><p class="v-sub">GMV · 订单 · 复购 · 客单价 · 商品销量</p></div>
       <div class="v-actions">
-        <a href="?days=7" class="btn btn-s btn-sm <?=$days==7?'on':''?>" style="<?=$days==7?'border-color:var(--accent);color:var(--accent)':''?>">7天</a>
-        <a href="?days=30" class="btn btn-s btn-sm <?=$days==30?'on':''?>" style="<?=$days==30?'border-color:var(--accent);color:var(--accent)':''?>">30天</a>
-        <a href="?days=90" class="btn btn-s btn-sm <?=$days==90?'on':''?>" style="<?=$days==90?'border-color:var(--accent);color:var(--accent)':''?>">90天</a>
+        <a href="/commerce?tab=reports&amp;days=7" class="btn btn-s btn-sm <?=$days==7?'on':''?>" style="<?=$days==7?'border-color:var(--accent);color:var(--accent)':''?>">7天</a>
+        <a href="/commerce?tab=reports&amp;days=30" class="btn btn-s btn-sm <?=$days==30?'on':''?>" style="<?=$days==30?'border-color:var(--accent);color:var(--accent)':''?>">30天</a>
+        <a href="/commerce?tab=reports&amp;days=90" class="btn btn-s btn-sm <?=$days==90?'on':''?>" style="<?=$days==90?'border-color:var(--accent);color:var(--accent)':''?>">90天</a>
       </div>
     </div>
 
@@ -88,7 +97,7 @@ admin_header('电商报表');
       <div class="panel">
         <div class="p-head"><h3>商品销量 TOP</h3><span class="p-sub mono">近<?=$days?>天</span></div>
         <div class="p-body">
-          <?php if (empty($productSales)): ?><div class="empty" style="padding:12px 0;font-size:12px;color:var(--faint)"><?=empty_state('暂无销售数据','销售数据来自订单；产生已支付订单后这里会统计。','去看订单','/orders')?></div>
+          <?php if (empty($productSales)): ?><div class="empty" style="padding:12px 0;font-size:12px;color:var(--faint)"><?=empty_state('暂无销售数据','销售数据来自订单；产生已支付订单后这里会统计。','去看订单','/commerce?tab=orders')?></div>
           <?php else: $maxS = max($productSales) ?: 1; foreach (array_slice($productSales, 0, 8, true) as $name => $cnt): ?>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
             <span style="font-size:12px;width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)"><?=htmlspecialchars($name)?></span>
@@ -112,6 +121,8 @@ admin_header('电商报表');
       </div>
     </div>
     <?php endif; ?>
+<?php if (!defined('OF_EMBED')): ?>
   </div>
 </div>
-<?php admin_footer(); ?>
+<?php endif; ?>
+<?php if (!defined('OF_EMBED')) admin_footer(); ?>

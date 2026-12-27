@@ -6,10 +6,26 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 
 require_login();
-if (!has_perm('shop-settings') && !has_perm('settings')) { http_response_code(403); exit('无权限'); }
+if (!defined('OF_EMBED') && !has_perm('shop-settings') && !has_perm('settings')) { http_response_code(403); exit('无权限'); }
+
+if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $inner = (string)($_GET['tab'] ?? 'ambassadors');
+    if (!in_array($inner, ['ambassadors', 'orders', 'withdrawals', 'settings'], true)) $inner = 'ambassadors';
+    $q = $_GET;
+    unset($q['tab']);
+    $q['tab'] = 'commissions';
+    $q['dtab'] = $inner;
+    header('Location: /commerce?' . http_build_query($q), true, 302);
+    exit;
+}
 
 $message = '';
-$tab = $_GET['tab'] ?? 'ambassadors';
+$distTabParam = defined('OF_EMBED') ? 'dtab' : 'tab';
+$tab = (string)($_GET[$distTabParam] ?? 'ambassadors');
+if (!in_array($tab, ['ambassadors', 'orders', 'withdrawals', 'settings'], true)) $tab = 'ambassadors';
+$distUrl = static function (array $params = []): string {
+    return '/commerce?' . http_build_query(array_merge(['tab' => 'commissions', 'dtab' => 'ambassadors'], $params));
+};
 
 // ─── 提现审核 ───
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['withdraw_action'])) {
@@ -73,22 +89,24 @@ unset($a);
 // 待审核提现
 $pendingWithdrawals = array_values(array_filter($withdrawals, fn($w) => ($w['status'] ?? '') === 'pending'));
 
-admin_header('分销管理');
+if (!defined('OF_EMBED')) admin_header('分销管理');
 ?>
+<?php if (!defined('OF_EMBED')): ?>
 <div class="admin-layout">
   <?php admin_sidebar('shop-settings'); ?>
   <div class="main">
+<?php endif; ?>
 <h1>分销系统</h1>
 <p class="sub">管理推荐大使、佣金明细与提现审核</p>
 
 <?php if ($message): ?><div class="msg msg-success"><?=htmlspecialchars($message)?></div><?php endif; ?>
 
-<div class="tabs">
-  <a href="?tab=ambassadors" class="<?=$tab==='ambassadors'?'active':''?>">大使列表</a>
-  <a href="?tab=orders" class="<?=$tab==='orders'?'active':''?>">佣金明细</a>
-  <a href="?tab=withdrawals" class="<?=$tab==='withdrawals'?'active':''?>">提现审核 <?=$pendingWithdrawals ? '(' . count($pendingWithdrawals) . ')' : ''?></a>
-  <a href="?tab=settings" class="<?=$tab==='settings'?'active':''?>">分销配置</a>
-</div>
+<?= admin_tab_nav([
+  ['label' => '大使列表', 'href' => $distUrl(['dtab' => 'ambassadors']), 'on' => $tab === 'ambassadors'],
+  ['label' => '佣金明细', 'href' => $distUrl(['dtab' => 'orders']), 'on' => $tab === 'orders'],
+  ['label' => '提现审核' . ($pendingWithdrawals ? ' (' . count($pendingWithdrawals) . ')' : ''), 'href' => $distUrl(['dtab' => 'withdrawals']), 'on' => $tab === 'withdrawals'],
+  ['label' => '分销配置', 'href' => $distUrl(['dtab' => 'settings']), 'on' => $tab === 'settings'],
+], ['class' => 'of-flow-tabs-sub', 'aria' => '分销与结算视图']) ?>
 
 <?php if ($tab === 'ambassadors'): ?>
 <div class="stats">
@@ -100,7 +118,7 @@ admin_header('分销管理');
 <div class="card">
   <h2>👥 推荐大使列表</h2>
   <?php if (empty($ambassadors)): ?>
-  <div class="empty"><?=empty_state('还没有大使', '大使来自前台会员申请；也可以主动邀请合适的用户。', '去看会员', '/membership')?></div>
+  <div class="empty"><?=empty_state('还没有大使', '大使来自前台会员申请；也可以主动邀请合适的用户。', '去看会员', '/commerce?tab=membership&mbtab=members')?></div>
   <?php else: ?>
   <div style="overflow:auto">
   <table>
@@ -209,7 +227,9 @@ admin_header('分销管理');
 </div>
 <?php endif; ?>
 
+<?php if (!defined('OF_EMBED')): ?>
   </div>
 </div>
+<?php endif; ?>
 
-<?php admin_footer(); ?>
+<?php if (!defined('OF_EMBED')) admin_footer(); ?>

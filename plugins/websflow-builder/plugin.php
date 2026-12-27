@@ -119,13 +119,16 @@ CapabilityProvider::register('landing', $PID, function (string $action, array $p
 }, 50);
 
 // ── 鉴权助手（管理员登录或 Bearer secret）──
-$wfAuthed = static function () use ($PID): bool {
-    if (function_exists('is_logged_in') && is_logged_in()) return true;
+$wfIsBearer = static function () use ($PID): bool {
     $cfg = FamilyBridge::config($PID);
     $sec = (string)($cfg['secret'] ?? '');
     $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
     $tok = str_starts_with($hdr, 'Bearer ') ? trim(substr($hdr, 7)) : '';
     return $sec !== '' && $tok !== '' && hash_equals($sec, $tok);
+};
+$wfAuthed = static function () use ($wfIsBearer): bool {
+    if (function_exists('is_logged_in') && is_logged_in()) return true;
+    return $wfIsBearer();
 };
 
 // API ①：健康检查
@@ -150,8 +153,11 @@ PluginSystem::register_api_route($PID, 'GET', 'public', function () {
 }, ['auth' => 'none']);
 
 // API ③：页面同步与创建
-PluginSystem::register_api_route($PID, 'POST', 'sync-page', function (array $req) use ($wfAuthed) {
+PluginSystem::register_api_route($PID, 'POST', 'sync-page', function (array $req) use ($wfAuthed, $wfIsBearer) {
     if (!$wfAuthed()) return PluginApiResponse::error('鉴权失败', 401);
+    if (!$wfIsBearer() && !PluginSystem::csrf_request_valid(is_array($req['body'] ?? null) ? $req['body'] : null)) {
+        return PluginApiResponse::error('CSRF 验证失败，请刷新页面重试。', 403);
+    }
     $r = websflow_sync_landing((array)($req['body'] ?? []));
     return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '同步失败'), 422);
 }, ['auth' => 'none']);
@@ -197,13 +203,30 @@ PluginSystem::register_api_route($PID, 'GET', 'export-html', function () use ($w
     return PluginApiResponse::json($pack);
 }, ['auth' => 'none']);
 
+// API ⑤b：轻量预览刷新（管理员会话或 Bearer secret；只读，不落盘）
+PluginSystem::register_api_route($PID, 'GET', 'preview', function () use ($wfAuthed) {
+    if (!$wfAuthed()) return PluginApiResponse::error('鉴权失败', 401);
+    $slug = trim((string)($_GET['slug'] ?? ''));
+    $page = $slug !== '' ? wf_get_page($slug) : null;
+    if (!$page) return PluginApiResponse::error('页面不存在', 404);
+    return PluginApiResponse::json([
+        'ok'      => true,
+        'slug'    => $slug,
+        'version' => (int)($page['version'] ?? 0),
+        'preview' => wf_render_page_html($page, [], true),
+    ]);
+}, ['auth' => 'none']);
+
 // API ⑥：P1-G3 区块拖拽重排（管理员）
 PluginSystem::register_api_route($PID, 'POST', 'reorder', function (array $req) {
     $d = (array)($req['body'] ?? []);
     $slug = trim((string)($d['slug'] ?? ''));
     $order = is_array($d['order'] ?? null) ? $d['order'] : [];
     $r = wf_reorder_blocks($slug, $order);
-    return !empty($r['ok']) ? PluginApiResponse::json($r) : PluginApiResponse::error((string)($r['error'] ?? '重排失败'), 422);
+    if (empty($r['ok'])) return PluginApiResponse::error((string)($r['error'] ?? '重排失败'), 422);
+    $page = is_array($r['page'] ?? null) ? $r['page'] : wf_get_page($slug);
+    $r['preview'] = $page ? wf_render_page_html($page, [], true) : '';
+    return PluginApiResponse::json($r);
 }, ['auth' => 'admin']);
 
 // API ⑦：P1-G3 无感防抖自动保存（管理员，不刷爆版本快照）

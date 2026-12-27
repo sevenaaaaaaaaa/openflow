@@ -11,6 +11,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
+require_once dirname(__DIR__) . '/lib/MFlowSeoSignals.php';
 
 /** tab 定义：key => [标题, 子页文件, 所需权限] */
 function seo_center_tabs(): array {
@@ -26,7 +27,22 @@ function seo_center_tabs(): array {
     ];
 }
 
+// 仅取 tab 定义（供 content-hub 引用），不执行页面逻辑
+if (!empty($GLOBALS['__seo_center_tabs_only'])) return;
+
 $tabs = seo_center_tabs();
+
+// 旧独立入口统一 302 到风媒 MFlow · SEO 与 GEO 二级视图（保留 OAuth 回调等其它查询参数）
+if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $rawTab = (string)($_GET['tab'] ?? 'pages');
+    if (!isset($tabs[$rawTab])) $rawTab = 'pages';
+    $canonicalSub = mflow_seo_center_sub_for_tab($rawTab);
+    $q = $_GET;
+    unset($q['tab']);
+    header('Location: /content-hub?' . http_build_query(array_merge($q, ['tab' => 'seo', 'sub' => $canonicalSub])), true, 302);
+    exit;
+}
+
 // 只保留当前管理员有权限的 tab
 $allowed = [];
 foreach ($tabs as $k => $t) {
@@ -45,7 +61,7 @@ if ($tab === 'console' && (isset($_GET['google_callback']) || isset($_GET['googl
     seo_console_handle_google_actions(); // 跳转则 exit；失败信息回退到子页内展示
 }
 
-define('OF_EMBED', 1);
+if (!defined('OF_EMBED')) define('OF_EMBED', 1);
 
 admin_header('SEO 中心');
 ?>
@@ -58,7 +74,7 @@ admin_header('SEO 中心');
     <?php
     $seoTabItems = [];
     foreach ($allowed as $k => $t) {
-        $seoTabItems[] = ['label' => (string)$t[0], 'href' => '/seo-center?tab=' . urlencode((string)$k), 'on' => $k === $tab];
+        $seoTabItems[] = ['label' => (string)$t[0], 'href' => mflow_seo_url(mflow_seo_center_sub_for_tab((string)$k)), 'on' => $k === $tab];
     }
     echo admin_tab_nav($seoTabItems, ['aria' => 'SEO 工具']);
     ?>

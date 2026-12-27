@@ -55,7 +55,7 @@ if (!defined('OF_EMBED')) admin_header('结构化数据');
     <div class="flex gap-4 mb-4" style="align-items:end">
       <div class="field" style="margin-bottom:0">
         <label>内容类型</label>
-        <select onchange="location.href='?type='+this.value">
+        <select onchange="location.href='<?=htmlspecialchars(of_hub_url(['type' => '__TYPE__']))?>'.replace('__TYPE__', encodeURIComponent(this.value))">
           <?php foreach ($allowedTypes as $t): ?>
           <option value="<?=$t?>" <?=$type===$t?'selected':''?>><?=htmlspecialchars($t)?></option>
           <?php endforeach; ?>
@@ -63,7 +63,7 @@ if (!defined('OF_EMBED')) admin_header('结构化数据');
       </div>
       <div class="field" style="margin-bottom:0;flex:1">
         <label>选择<?=htmlspecialchars($type)?></label>
-        <select onchange="location.href='?type=<?=$type?>&id='+encodeURIComponent(this.value)">
+        <select onchange="location.href='<?=htmlspecialchars(of_hub_url(['type' => $type, 'id' => '__ID__']))?>'.replace('__ID__', encodeURIComponent(this.value))">
           <?php foreach ($items as $item): ?>
           <option value="<?=htmlspecialchars($item['id'])?>" <?=$id===$item['id']?'selected':''?>><?=htmlspecialchars($item['title'])?></option>
           <?php endforeach; ?>

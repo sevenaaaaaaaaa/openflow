@@ -249,9 +249,62 @@ try {
             $ab['status'] === 200 && str_contains($ab['body'], '还没有可统计的 A/B 实验'), "status={$ab['status']}");
 
         // 2f. Sprint A 切流页面 + 统一 AI Gateway 真机 HTTP 冒烟
-        $ord = $httpReq('GET', '/orders', [], $adminCookies);
-        check('/orders 200 且显示 PayFlow Billing 能力槽接管横幅',
-            $ord['status'] === 200 && str_contains($ord['body'], 'payflow-commerce'), "status={$ord['status']}");
+        $ordOld = $httpReq('GET', '/orders', [], $adminCookies);
+        check('/orders GET 302 到 /commerce?tab=orders',
+            $ordOld['status'] === 302 && str_starts_with($ordOld['location'], '/commerce?') && str_contains($ordOld['location'], 'tab=orders'),
+            "status={$ordOld['status']} loc={$ordOld['location']}");
+
+        $ord = $httpReq('GET', '/commerce?tab=orders', [], $adminCookies);
+        check('/commerce?tab=orders 200 且显示 PayFlow Billing 能力槽横幅与旧商城订单退款区',
+            $ord['status'] === 200 && str_contains($ord['body'], 'payflow-commerce')
+            && str_contains($ord['body'], '商城 / 课程 / 会员订单与退款'), "status={$ord['status']}");
+
+        // P1-2 内嵌旧页面必须真的渲染正文（不能因 OF_EMBED 缺失被 GET 守卫截断）
+        foreach ([
+            ['/commerce?tab=mall&mtab=products', '实体商品', '商城'],
+            ['/commerce?tab=membership&mbtab=plans', '会员计划（权益定义）', '会员'],
+            ['/commerce?tab=commissions&dtab=ambassadors', '推荐大使列表', '分销'],
+            ['/commerce?tab=reports', '电商运营报表', '报表'],
+        ] as [$path, $marker, $label]) {
+            $embed = $httpReq('GET', $path, [], $adminCookies);
+            check("{$path} 200 且完整渲染内嵌{$label}正文",
+                $embed['status'] === 200
+                && str_contains($embed['body'], $marker)
+                && str_contains($embed['body'], '</html>')
+                && !preg_match('#(Fatal error|Parse error|Warning:|Notice:).+in /#', $embed['body']),
+                "status={$embed['status']} marker=" . (str_contains($embed['body'], $marker) ? '1' : '0')
+                . ' closed=' . (str_contains($embed['body'], '</html>') ? '1' : '0'));
+        }
+
+        // Phase 1 旧入口 302 收口（保留查询参数）
+        $ecoOld = $httpReq('GET', '/ecoflow?tab=payflow', [], $adminCookies);
+        check('/ecoflow?tab=payflow 302 到 /commerce',
+            $ecoOld['status'] === 302 && $ecoOld['location'] === '/commerce', "status={$ecoOld['status']} loc={$ecoOld['location']}");
+
+        $seoOld = $httpReq('GET', '/seo-center?tab=redirects', [], $adminCookies);
+        check('/seo-center?tab=redirects 302 到 /content-hub?tab=seo&sub=redirects',
+            $seoOld['status'] === 302 && $seoOld['location'] === '/content-hub?tab=seo&sub=redirects',
+            "status={$seoOld['status']} loc={$seoOld['location']}");
+
+        $mallOld = $httpReq('GET', '/mall?tab=points', [], $adminCookies);
+        check('/mall?tab=points 302 到 /commerce?tab=mall&mtab=points',
+            $mallOld['status'] === 302 && str_contains($mallOld['location'], 'tab=mall') && str_contains($mallOld['location'], 'mtab=points'),
+            "status={$mallOld['status']} loc={$mallOld['location']}");
+
+        $memOld = $httpReq('GET', '/membership?tab=plans', [], $adminCookies);
+        check('/membership?tab=plans 302 到 /commerce?tab=membership&mbtab=plans',
+            $memOld['status'] === 302 && str_contains($memOld['location'], 'tab=membership') && str_contains($memOld['location'], 'mbtab=plans'),
+            "status={$memOld['status']} loc={$memOld['location']}");
+
+        $distOld = $httpReq('GET', '/distribution?tab=withdrawals', [], $adminCookies);
+        check('/distribution?tab=withdrawals 302 到 /commerce?tab=commissions&dtab=withdrawals',
+            $distOld['status'] === 302 && str_contains($distOld['location'], 'tab=commissions') && str_contains($distOld['location'], 'dtab=withdrawals'),
+            "status={$distOld['status']} loc={$distOld['location']}");
+
+        $repOld = $httpReq('GET', '/ecom-reports?days=7', [], $adminCookies);
+        check('/ecom-reports?days=7 302 到 /commerce?tab=reports 并保留 days',
+            $repOld['status'] === 302 && str_contains($repOld['location'], 'tab=reports') && str_contains($repOld['location'], 'days=7'),
+            "status={$repOld['status']} loc={$repOld['location']}");
 
         $lp = $httpReq('GET', '/landing-pages', [], $adminCookies);
         check('/landing-pages 200 且显示 WebsFlow Landing 能力槽卡片',

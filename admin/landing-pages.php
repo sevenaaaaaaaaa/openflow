@@ -118,64 +118,78 @@ if ($landingProvider !== '' && $landingProvider !== 'native' && class_exists('Ca
 require_once dirname(__DIR__) . '/lib/WebsFlowWorkspace.php';
 $wfPostRes = websflow_handle_post();
 $wfPagesCount = count(wf_list_pages(200));
-$defaultView = (isset($_GET['edit']) || isset($_POST['save'])) ? 'aggregate' : 'studio';
+$defaultView = isset($_GET['edit']) ? 'aggregate' : 'studio';
 $view = (string)($_GET['view'] ?? $_GET['tab'] ?? $_GET['sub'] ?? $defaultView);
 if (!in_array($view, ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) {
     $view = $defaultView;
 }
+// 旧 conversion 并入 site（保留 200 与定位）；aggregate 仍兼容，但主标签高亮站点与转化。
+$navView = in_array($view, ['conversion', 'aggregate'], true) ? 'site' : $view;
 
 admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('landing'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin-bottom:4px">魔块 WebsFlow</h1>
-          <span class="of-flow-banner-tag">触达 Touch · 落地页 / 转化组件 / H5 全量工场</span>
-        </div>
-        <p class="sub" style="margin-bottom:10px">13 套场景模板 · 44 成品区块 · 单文件 H5 导出 · 转化组件与转化目标 · 站点基础页与模块工厂统一在这里管理</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/conversion">🎯 转化组件</a>
-        <a class="btn btn-ghost btn-sm" href="/pages?page=index">站点基础页 →</a>
-      </div>
-    </div>
+    <?=admin_page_head([
+        'title' => '魔块 WebsFlow',
+        'tag' => '触达 Touch · 落地页 / 转化组件 / H5 工场',
+        'tagline' => '落地页、站点与转化组件的一站式工场。',
+        'help' => ['title' => 'WebsFlow 工场', 'text' => '13 套场景模板 · 44 个成品区块 · 单文件 H5 导出 · 转化组件与转化目标 · 站点基础页与模块工厂统一在这里管理。'],
+        'actions' => [
+            ['label' => '＋ 新建落地页', 'href' => '/landing-pages?view=templates', 'class' => 'btn btn-primary btn-sm'],
+        ],
+    ]) ?>
 
     <?= admin_tab_nav([
-      ['label' => '魔块三栏工场', 'href' => '/landing-pages?view=studio', 'on' => $view === 'studio'],
-      ['label' => '13 套模板库', 'href' => '/landing-pages?view=templates', 'on' => $view === 'templates'],
-      ['label' => '落地页与 H5 (' . (int)$wfPagesCount . ')', 'href' => '/landing-pages?view=synced', 'on' => $view === 'synced'],
-      ['label' => '转化组件与目标 (' . count($allGoals) . ')', 'href' => '/landing-pages?view=conversion', 'on' => $view === 'conversion'],
-      ['label' => '站点与模块工厂', 'href' => '/landing-pages?view=site', 'on' => $view === 'site'],
-      ['label' => 'A/B z 检验', 'href' => '/landing-pages?view=ab', 'on' => $view === 'ab'],
-      ['label' => '文章聚合页 (' . count($pages) . ')', 'href' => '/landing-pages?view=aggregate', 'on' => $view === 'aggregate'],
-      ['label' => '密钥与配置', 'href' => '/landing-pages?view=config', 'on' => $view === 'config'],
+      ['label' => '魔块工场', 'href' => '/landing-pages?view=studio', 'on' => $navView === 'studio'],
+      ['label' => '模板库', 'href' => '/landing-pages?view=templates', 'on' => $navView === 'templates'],
+      ['label' => '落地页与 H5 (' . (int)$wfPagesCount . ')', 'href' => '/landing-pages?view=synced', 'on' => $navView === 'synced'],
+      ['label' => '站点与转化 (' . count($allGoals) . ')', 'href' => '/landing-pages?view=site', 'on' => $navView === 'site'],
+      ['label' => 'A/B z 检验', 'href' => '/landing-pages?view=ab', 'on' => $navView === 'ab'],
+      ['label' => '密钥与配置', 'href' => '/landing-pages?view=config', 'on' => $navView === 'config'],
     ], ['provider' => 'websflow-builder', 'aria' => '魔块 WebsFlow 功能']) ?>
 
-    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'expanded' => false, 'title' => '✨ 魔块 WebsFlow · Agent 能力画布：描述你要建的落地页/官网/表单，画布直执并串联后续转化']); ?>
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'page' => 'landing-pages']); ?>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
-    <?php if ($view === 'conversion'): ?>
-      <div class="card" style="margin-bottom:16px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-          <div>
-            <h2 style="margin:0 0 4px">🎯 魔块 WebsFlow · 转化组件与转化目标</h2>
-            <p class="text-sm text-muted" style="margin:0">统一管理弹窗、吸底条、嵌入式表单/收银台 CTA、落地页专属模块以及转化目标价值定义。</p>
+    <?php if ($view === 'site' || $view === 'conversion'): ?>
+      <div id="conversion" style="scroll-margin-top:72px"></div>
+      <div class="of-entry-split">
+        <section class="card of-entry-panel">
+          <div class="of-entry-head">
+            <h2>🏗️ 站点页面与建造</h2>
+            <?=admin_help('站点建造说明', '所有页面建造能力已统一归口至魔块 WebsFlow：支持可视化站点页、主题 Cluster、自定义模块定义、组合模板与单文件 H5 导出。')?>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <a class="btn btn-primary btn-sm" href="/conversion">管理转化组件 →</a>
-            <a class="btn btn-ghost btn-sm" href="/conversion-goals">管理转化目标 →</a>
+          <div class="of-entry-grid">
+            <a class="of-entry-card" href="/pages?page=index"><strong>🏠 站点页面编辑</strong><span>编辑首页、关于页、产品页等基础页面</span></a>
+            <a class="of-entry-card" href="/cluster"><strong>🕸️ Cluster 支柱页管理</strong><span>SEO 支柱页 × 子话题集群拓扑构建</span></a>
+            <a class="of-entry-card" href="/modules"><strong>🧩 模块工厂</strong><span>可视化定义模块 Schema、样式与渲染</span></a>
+            <a class="of-entry-card" href="/block-templates"><strong>📦 组合模板</strong><span>成套多区块组合保存与一键复用</span></a>
+            <a class="of-entry-card" href="/landing-pages?view=synced"><strong>📱 H5 单文件导出与托管</strong><span>移动端 H5 预览与单文件 HTML 导出</span></a>
           </div>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/conversion"><strong>🧲 转化组件库</strong><div class="text-xs text-muted" style="margin-top:4px">全站浮条、退场弹窗、内嵌领资料/预约/Offer 购买卡片</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/conversion-goals"><strong>🏆 转化目标定义（<?=count($allGoals)?>）</strong><div class="text-xs text-muted" style="margin-top:4px">绑定事件、页面作用域与单次转化价值，直接联动归因与 A/B</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/page-modules"><strong>🧩 落地页专属模块</strong><div class="text-xs text-muted" style="margin-top:4px">配置落地页可复用转化区块与数据字段</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/command?tab=campaigns"><strong>💳 全品类 Offer 收银台绑定</strong><div class="text-xs text-muted" style="margin-top:4px">把任意 Offer 商品权益包一键嵌入落地页按钮直接成交</div></a>
-        </div>
+          <details class="of-entry-more">
+            <summary>兼容工具（历史页面构建器 / 旧文章聚合页）</summary>
+            <div class="of-entry-links">
+              <a class="btn btn-ghost btn-sm" href="/page-builder">🕰️ 历史页面构建器（兼容）</a>
+              <a class="btn btn-ghost btn-sm" href="/landing-pages?view=aggregate">📚 旧文章聚合页（兼容 · <?=count($pages)?>）</a>
+            </div>
+          </details>
+        </section>
+
+        <section class="card of-entry-panel">
+          <div class="of-entry-head">
+            <h2>🎯 转化组件与转化目标</h2>
+            <?=admin_help('转化组件说明', '统一管理弹窗、吸底条、嵌入式表单 / 收银台 CTA、落地页专属模块以及转化目标价值定义。')?>
+          </div>
+          <div class="of-entry-grid">
+            <a class="of-entry-card" href="/conversion"><strong>🧲 转化组件库</strong><span>浮条、弹窗与内嵌表单 / 购买卡片</span></a>
+            <a class="of-entry-card" href="/conversion-goals"><strong>🏆 转化目标定义（<?=count($allGoals)?>）</strong><span>绑定事件、作用域与单次价值</span></a>
+            <a class="of-entry-card" href="/page-modules"><strong>🧩 落地页专属模块</strong><span>配置落地页可复用转化区块与数据字段</span></a>
+            <a class="of-entry-card" href="/command?tab=campaigns"><strong>💳 全品类 Offer 收银台绑定</strong><span>把 Offer 权益包嵌入落地页按钮成交</span></a>
+          </div>
+        </section>
       </div>
 
       <?php if (!empty($allGoals)): ?>
@@ -196,20 +210,6 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
         </table>
       </div>
       <?php endif; ?>
-
-    <?php elseif ($view === 'site'): ?>
-      <div class="card">
-        <h2 style="margin:0 0 4px">🏗️ 站点页面、Cluster、模块工厂与 H5 资产</h2>
-        <p class="text-sm text-muted" style="margin:0 0 14px">所有页面建造能力已统一归口至魔块 WebsFlow：支持可视化站点页、主题 Cluster、自定义模块定义、组合模板与单文件 H5 导出。</p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/pages?page=index"><strong>🏠 站点页面编辑</strong><div class="text-xs text-muted" style="margin-top:4px">编辑首页、关于页、产品页等全站基础页面区块</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/cluster"><strong>🕸️ Cluster 支柱页管理</strong><div class="text-xs text-muted" style="margin-top:4px">SEO 支柱页 × 子话题集群拓扑构建</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/modules"><strong>🧩 模块工厂</strong><div class="text-xs text-muted" style="margin-top:4px">可视化定义新模块 Schema、样式与渲染代码</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/block-templates"><strong>📦 组合模板</strong><div class="text-xs text-muted" style="margin-top:4px">成套多区块组合保存与一键复用</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/landing-pages?view=synced"><strong>📱 H5 单文件导出与托管</strong><div class="text-xs text-muted" style="margin-top:4px">移动端适配 H5 落地页实时预览与单文件 HTML 导出</div></a>
-          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/page-builder"><strong>🕰️ 历史页面构建器（兼容）</strong><div class="text-xs text-muted" style="margin-top:4px">维护早期旧版构建器存量页面</div></a>
-        </div>
-      </div>
 
     <?php elseif ($view !== 'aggregate'): ?>
       <?php
@@ -254,7 +254,7 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
       <table>
         <thead><tr><th>标题</th><th>URL</th><th>聚合方式</th><th>匹配文章</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', '用页面构建器建一个', '/page-builder')?></td></tr><?php endif; ?>
+          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', '用页面构建器建一个', '/page-builder', '用模板创建一个投放落地页并挂上留资表单')?></td></tr><?php endif; ?>
           <?php foreach ($pages as $p):
             $matchCount = $aggregateCounts[$p['id']] ?? 0;
             $pmode = $p['aggregate_mode'] ?? 'tag';

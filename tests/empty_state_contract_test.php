@@ -41,8 +41,12 @@ ok(str_contains($xss, '&amp;'), '说明被转义（& → &amp;）');
 $noCta = empty_state('空', '只有说明');
 ok(str_contains($noCta, 'empty-next') && !str_contains($noCta, '<a '), '不给 CTA 时不渲染链接（审计会判定为"没给出路"）');
 
+$withAgent = empty_state('还没有流程', '先建一条', '去新建', '/automation', '访客提交表单后自动发送欢迎邮件并跟进');
+ok(str_contains($withAgent, 'data-of-agent-open') && str_contains($withAgent, '让 Agent 帮我做') && str_contains($withAgent, 'data-agent-intent="访客提交表单后自动发送欢迎邮件并跟进"'),
+    '第 5 个参数渲染「让 Agent 帮我做」按钮并携带预填意图');
+
 /* 2. 通用规则：扫全部后台页的 empty_state() 调用 */
-/*    - 只允许 2 个参数（说明型）或 4 个参数（带 CTA）；3 个参数 = 有文案没地址，禁止
+/*    - 只允许 2 个参数（说明型）、4 个参数（带 CTA）或 5 个参数（CTA + Agent 预填意图）；3 个参数 = 有文案没地址，禁止
  *    - CTA 地址必须是站内 /xmp/… 或页面内锚点 #xxx；用 #add 时页面必须真有 id="add"
  */
 // 排除 config.php：它是 empty_state() 的定义处（参数列表会被误当成一次调用）
@@ -61,8 +65,8 @@ foreach ($pages as $page) {
     foreach ($m[1] as $args) {
         $totalCalls++;
         $argc = substr_count($args, ',') + 1;
-        if ($argc !== 2 && $argc !== 4 && $argc !== 1) $badArity[] = "{$page}({$argc} 个参数)";
-        if ($argc !== 4) continue;
+        if ($argc !== 2 && $argc !== 4 && $argc !== 5 && $argc !== 1) $badArity[] = "{$page}({$argc} 个参数)";
+        if ($argc !== 4 && $argc !== 5) continue;
         $withCta++;
         if (!preg_match("/'((?:\/|#)[^']*)'/", $args, $u)) { $badHref[] = "{$page}(无有效地址)"; continue; }
         $href = $u[1];

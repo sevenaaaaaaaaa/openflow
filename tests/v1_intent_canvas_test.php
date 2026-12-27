@@ -51,7 +51,7 @@ $adminUrlOk = static function (string $u): bool {
         case 'content-hub':
             if (!in_array((string)($q['tab'] ?? 'mflow'), ['mflow', 'articles', 'calendar', 'structure', 'assets', 'seo', 'io'], true)) return false;
             if (isset($q['mftab']) && !in_array((string)$q['mftab'], ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'], true)) return false;
-            if (isset($q['sub']) && ((string)($q['tab'] ?? '') === 'seo') && !in_array((string)$q['sub'], ['tools', 'reports', 'feed', 'verify'], true)) return false;
+            if (isset($q['sub']) && ((string)($q['tab'] ?? '') === 'seo') && !in_array((string)$q['sub'], ['tools', 'center', 'audit', 'batch', 'console', 'structured', 'images', 'redirects', 'bots', 'reports', 'feed', 'verify'], true)) return false;
             break;
         case 'landing-pages':
             if (isset($q['view']) && !in_array((string)$q['view'], ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) return false;
@@ -64,7 +64,7 @@ $adminUrlOk = static function (string $u): bool {
             if (isset($q['tab']) && !in_array((string)$q['tab'], ['loop', 'flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'cro', 'channels', 'config'], true)) return false;
             break;
         case 'ecoflow':
-            if (isset($q['tab']) && !in_array((string)$q['tab'], ['overview', 'ecosystem', 'payflow', 'learnflow', 'crm'], true)) return false;
+            if (isset($q['tab']) && !in_array((string)$q['tab'], ['overview', 'ecosystem'], true)) return false;
             break;
         case 'command':
             if (isset($q['tab']) && !in_array((string)$q['tab'], ['goal', 'campaigns', 'decisions', 'flywheel', 'audience'], true)) return false;

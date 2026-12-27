@@ -221,8 +221,8 @@ function ic_node_catalog(): array {
             'icon'      => '💰',
             'title'     => '创建收款 Offer / 卖课变现',
             'summary'   => '一处定义课程、会员、咨询或数字商品价格与权益，立刻生成 1 行嵌入式购买按钮',
-            'deep_url'  => '/ecoflow?tab=payflow',
-            'deep_label'=> '进 EcoFlow PayFlow 交易',
+            'deep_url'  => '/commerce',
+            'deep_label'=> '进 PayFlow 统一交易中心',
             'canvas_type' => 'notify',
             'keywords'  => ['收款', '变现', '卖课', '课程', '会员', '订阅', '商品', '付费', '成交', '订单', 'offer', 'pay', 'payflow', 'learnflow', '训练营'],
             'fields'    => [
@@ -238,7 +238,7 @@ function ic_node_catalog(): array {
             'icon'      => '🤝',
             'title'     => '录入与跟进 CRM 客户线索',
             'summary'   => '将高意向客户录入 EcoFlow CRM 线索公海并自动串联客户 360° 全景档案',
-            'deep_url'  => '/ecoflow?tab=crm',
+            'deep_url'  => '/crm',
             'deep_label'=> '进 EcoFlow CRM 线索',
             'canvas_type' => 'stage',
             'keywords'  => ['crm', '线索', '商机', '销售', '客户', '报价', '大客户', '跟进', '公海'],
@@ -268,11 +268,59 @@ function ic_node_catalog(): array {
 }
 
 /**
+ * 各入口 Agent 画布展示配置（短标题 / 占位提示，控制在 16 字以内）。
+ * 快捷意图统一留在 ic_quick_intents()，页面不再各自写长标题。
+ *
+ * @return array{title:string,placeholder:string}
+ */
+function ic_scope_config(string $scope = 'studio', string $page = ''): array {
+    $map = [
+        'studio' => [
+            'title' => 'Agent 能力画布',
+            'placeholder' => '描述你的业务需求，例如：做落地页收集潜客并自动发欢迎邮件…',
+        ],
+        'touch' => [
+            'title' => '内容与触达 Agent',
+            'placeholder' => '描述内容 / 分发 / SEO 或落地页需求…',
+        ],
+        'insight' => [
+            'title' => '洞察 Agent',
+            'placeholder' => '描述要监测的数据、分群或 A/B 实验…',
+        ],
+        'personalize' => [
+            'title' => '自动化 Agent',
+            'placeholder' => '描述要做的邮件 / 私域 / 自动触达…',
+        ],
+        'sales' => [
+            'title' => '交易 Agent',
+            'placeholder' => '描述收款 / 卖课 / CRM 或插件需求…',
+        ],
+    ];
+    $pageMap = [
+        'landing-pages' => [
+            'title' => '落地页 Agent',
+            'placeholder' => '描述要建的落地页、官网或表单…',
+        ],
+    ];
+    $cfg = $pageMap[$page] ?? ($map[$scope] ?? $map['studio']);
+    $cfg['title'] = mb_substr((string)$cfg['title'], 0, 16, 'UTF-8');
+    return $cfg;
+}
+
+/**
  * 全局与各 TIPS 入口的快捷需求示例（一键填入即刻生成画布）
  *
  * @return list<array{label:string,intent:string}>
  */
-function ic_quick_intents(string $scope = 'studio'): array {
+function ic_quick_intents(string $scope = 'studio', string $page = ''): array {
+    if ($scope === 'touch' && $page === 'landing-pages') {
+        return [
+            ['label' => '🧱 5 分钟出投放落地页', 'intent' => '用模板创建一个投放落地页并挂上留资表单'],
+            ['label' => '🏠 搭建品牌官网首页', 'intent' => '快速搭建品牌官网并接上数据统计'],
+            ['label' => '✍️ 写文章并多平台分发', 'intent' => '创建内容选题并分发到公众号和小红书'],
+            ['label' => '🔎 做 SEO & GEO 搜索获客', 'intent' => '跑一次 SEO 和 GEO 引用体检并生成优化选题'],
+        ];
+    }
     $map = [
         'studio' => [
             ['label' => '🧱 做落地页获客 + 自动发欢迎邮件', 'intent' => '我想做一个落地页收集潜客，访客填完表后自动发一封欢迎邮件，并监测转化数据'],
@@ -403,7 +451,7 @@ function ic_plan_from_intent(string $intent, string $scopeArea = ''): array {
         'ok'             => true,
         'intent'         => $cleanIntent,
         'flow_name'      => $flowName,
-        'summary'        => '已在画布为你排好 ' . count($canvasNodes) . ' 个后台真实能力节点（' . implode(' → ', $titles) . '），可直接点开节点完成基础动作，或从下方备选池继续添加节点并保存为 Flow。',
+        'summary'        => '已排好 ' . count($canvasNodes) . ' 个节点：' . implode(' → ', $titles),
         'canvas_nodes'   => $canvasNodes,
         'optional_nodes' => $optionalNodes,
     ];

@@ -490,11 +490,6 @@ $daysAudTypes = ['dormant', 'active', 'active_unpurchased', 'new'];
 admin_header('触级 UserLoop · 增长 Loop 中心');
 ?>
 <style>
-.ulc-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0 18px}
-.ulc-step{border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface-strong)}
-.ulc-step b{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:4px}
-.ulc-step i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-size:11px;font-family:var(--font-mono);flex:0 0 auto}
-.ulc-step span{font-size:12px;color:var(--muted);line-height:1.55}
 .ulc-sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:22px 0 10px;scroll-margin-top:16px}
 .ulc-sec-head h2{margin:0;font-size:17px}
 .ulc-sec-head .sub{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
@@ -582,25 +577,25 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
 <div class="admin-layout">
   <?php admin_sidebar('automation'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin-bottom:4px">触级 UserLoop · 增长 Loop 中心</h1>
-          <span class="of-flow-banner-tag">UserLoop</span>
-        </div>
-        <p class="sub" style="margin-bottom:10px">CDP 结论、inFlow 分群与标签自动汇总成洞察 → 快速起 Loop 跑一圈动作 → 用真实成交回验 → 有效就放量，让 Loop 自己转起来。</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <form method="post" action="/automation" style="margin:0">
-          <?=csrf_field()?>
-          <input type="hidden" name="ulo_action" value="refresh_insights">
-          <button type="submit" class="btn btn-ghost btn-sm">↻ 刷新洞察</button>
-        </form>
-        <a href="/automation?edit=new" class="btn btn-primary btn-sm">新建规则流程</a>
-      </div>
-    </div>
+    <?php
+    $refreshForm = '<form method="post" action="/automation">' . csrf_field()
+        . '<input type="hidden" name="ulo_action" value="refresh_insights">'
+        . '<button type="submit">↻ 刷新洞察</button></form>';
+    echo admin_page_head([
+        'title' => '触级 UserLoop · 增长 Loop 中心',
+        'tag' => 'UserLoop',
+        'tagline' => '洞察进来，Loop 跑起来，成交回验。',
+        'help' => ['title' => 'UserLoop 增长 Loop', 'text' => 'CDP 结论、inFlow 分群与标签自动汇总成洞察 → 快速起 Loop 跑一圈动作 → 用真实成交回验 → 有效就放量，让 Loop 自己转起来。'],
+        'actions' => [
+            ['label' => '新建规则流程', 'href' => '/automation?edit=new', 'class' => 'btn btn-primary btn-sm'],
+        ],
+        'more' => [
+            ['html' => $refreshForm],
+        ],
+    ]);
+    ?>
 
-    <?php $auMoreTools = ['journey', 'loops', 'scoring', 'approvals', 'cro', 'identities', 'ab', 'archive', 'config']; $auMoreActive = in_array($auTab, $auMoreTools, true); ?>
+    <?php $auMoreTools = ['journey', 'loops', 'scoring', 'cro', 'identities', 'ab', 'archive', 'config']; $auMoreActive = in_array($auTab, $auMoreTools, true); ?>
     <div class="ulc-tabs-row">
       <?= admin_tab_nav([
         ['label' => 'Loop 中心', 'href' => '/automation', 'on' => $auTab === 'loop'],
@@ -610,13 +605,12 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
       <details class="ulc-more<?= $auMoreActive ? ' on' : '' ?>"<?= $auMoreActive ? ' open' : '' ?>>
         <summary>更多工具 ▾</summary>
         <div class="ulc-more-menu">
-          <a href="/automation?tab=journey"<?=$auTab === 'journey' ? ' class="on" aria-current="page"' : ''?>>8 阶段旅程</a>
-          <a href="/automation?tab=loops"<?=$auTab === 'loops' ? ' class="on" aria-current="page"' : ''?>>Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
+          <a href="/automation?tab=journey"<?=$auTab === 'journey' ? ' class="on" aria-current="page"' : ''?>>UserLoop 旧版 · 8 阶段旅程</a>
+          <a href="/automation?tab=loops"<?=$auTab === 'loops' ? ' class="on" aria-current="page"' : ''?>>UserLoop 旧版 · Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
           <a href="/automation?tab=scoring"<?=$auTab === 'scoring' ? ' class="on" aria-current="page"' : ''?>>Churn / LTV / STO 评分</a>
-          <a href="/automation?tab=approvals"<?=$auTab === 'approvals' ? ' class="on" aria-current="page"' : ''?>>AI 风险审批 (<?=$ulKpi['pending_decisions']?>)</a>
           <a href="/automation?tab=cro"<?=$auTab === 'cro' ? ' class="on" aria-current="page"' : ''?>>活动与动态 CRO</a>
           <a href="/automation?tab=identities"<?=$auTab === 'identities' ? ' class="on" aria-current="page"' : ''?>>实名台账</a>
-          <a href="/automation?tab=ab"<?=$auTab === 'ab' ? ' class="on" aria-current="page"' : ''?>>A/B z 检验</a>
+          <a href="/automation?tab=ab"<?=$auTab === 'ab' ? ' class="on" aria-current="page"' : ''?>>UserLoop 实验 A/B z 检验</a>
           <a href="/automation?tab=archive"<?=$auTab === 'archive' ? ' class="on" aria-current="page"' : ''?>>原报文归档</a>
           <a href="/automation?tab=config"<?=$auTab === 'config' ? ' class="on" aria-current="page"' : ''?>>桥接配置</a>
           <a href="/cdp">CDP 数据中台 →</a>
@@ -624,7 +618,18 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
       </details>
     </div>
 
-    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize', 'expanded' => false, 'title' => '✨ 触级 UserLoop · Agent 能力画布：说出你要做的邮件/私域/自动触达，画布直执并保存为 Flow']); ?>
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize']); ?>
+
+    <?php if ($auTab === 'approvals'): ?>
+      <?= admin_canonical_notice(
+          '历史兼容视图',
+          'AI 风险审批已收口到统一拍板台；本页保留 UserLoop 原始审批记录查询与人工处置。',
+          '/command?tab=decisions',
+          '前往统一拍板台',
+          '/action-approvals',
+          '行动审批审计'
+      ) ?>
+    <?php endif; ?>
 
     <?php if ($auTab === 'loop'): ?>
       <div class="of-flow-kpis" style="margin-bottom:4px">
@@ -646,11 +651,11 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
         </a>
       </div>
 
-      <div class="ulc-steps">
-        <div class="ulc-step"><b><i>1</i>洞察自动进来</b><span>CDP 结论、inFlow 分群与标签分布每 15 分钟自动汇总；无需手工配置数据管道。</span></div>
-        <div class="ulc-step"><b><i>2</i>一键起 Loop</b><span>选一条洞察、说一句大白话，或手动筛人群，配好动作与验证目标。</span></div>
-        <div class="ulc-step"><b><i>3</i>跑一圈动作</b><span>发邮件 / 发券 / 打标签 / 通知管理员，复用既有执行器，自动去重不重复打扰。</span></div>
-        <div class="ulc-step"><b><i>4</i>回验与放量</b><span>用真实订单或行为回验，跑赢基线即有效；新数据流入后自动放量下一轮，结论回到洞察流。</span></div>
+      <div class="ulc-journey" role="navigation" aria-label="Loop 增长四步">
+        <a class="ulc-journey-step" href="#insights"><i>1</i><b>洞察进来</b><span><?=number_format(count($uloInsights))?> 条</span></a>
+        <a class="ulc-journey-step" href="#create-loop"><i>2</i><b>起 Loop</b><span>共 <?=(int)$uloStats['total']?> 条</span></a>
+        <a class="ulc-journey-step" href="#loops"><i>3</i><b>成交回验</b><span>转化 <?=number_format((int)$uloStats['converted'])?></span></a>
+        <button type="button" class="ulc-journey-step" data-of-agent-open data-agent-intent="把验证有效的 Loop 放量，并回验下一轮成交"><i>4</i><b>放量</b><span><span class="ulc-dot<?=(int)$uloStats['effective_rounds'] > 0 ? ' on' : ''?>"></span> 有效 <?=(int)$uloStats['effective_rounds']?> 轮</span></button>
       </div>
 
       <?php if (is_array($aiDraft) && empty($aiDraft['ok'])): ?>
@@ -662,8 +667,11 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
       <div class="card" id="create-loop" style="scroll-margin-top:16px;margin-bottom:16px">
         <div class="ulc-sec-head" style="margin:0 0 10px">
           <div>
-            <h2>快速创建 Loop</h2>
-            <p class="sub">和 Flow 的区别：Flow 只执行固定流程；Loop 会带着洞察跑一圈动作，用新数据回验，再反哺下一轮放量。</p>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <h2>快速创建 Loop</h2>
+              <?=admin_help('Loop 与 Flow 的区别', 'Flow 只执行固定流程；Loop 会带着洞察跑一圈动作，用新数据回验，再反哺下一轮放量。')?>
+            </div>
+            <p class="sub">一句话建 Loop，跑一轮再按成交回验。</p>
           </div>
         </div>
 
@@ -678,7 +686,7 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
               </label>
               <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
                 <button type="submit" class="btn btn-primary btn-sm">AI 解析成草稿</button>
-                <span class="hint" style="font-size:11.5px">有 AI 用 AI，没配置也能按关键词与自然语言分群规则解析；生成后填进右侧表单可微调。</span>
+                <span class="hint" style="font-size:11.5px" title="有 AI 用 AI，没配置也能按关键词与自然语言分群规则解析；生成后填进右侧表单可微调。">没配置 AI 也能按关键词解析，生成后可微调。</span>
               </div>
             </form>
 
@@ -836,7 +844,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
       <div class="ulc-sec-head" id="insights">
         <div>
           <h2>自动汇总洞察（<?=count($uloInsights)?>）</h2>
-          <p class="sub">来源：CDP 结论 · inFlow 分群与标签 · Loop 回验。自动汇总，无需手动配置；<?=$uloStoreUpdated > 0 ? '上次更新 ' . h(date('m-d H:i', $uloStoreUpdated)) : '尚未生成'?>；每 15 分钟自动刷新。</p>
+          <p class="sub" title="来源：CDP 结论 · inFlow 分群与标签 · Loop 回验。自动汇总，无需手动配置；每 15 分钟自动刷新。">自动汇总 · <?=$uloStoreUpdated > 0 ? '上次更新 ' . h(date('m-d H:i', $uloStoreUpdated)) : '尚未生成'?></p>
         </div>
         <form method="post" action="/automation#insights" style="margin:0">
           <?=csrf_field()?>
@@ -847,9 +855,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
 
       <?php if (empty($uloInsights)): ?>
         <div class="card">
-          <div class="of-empty" style="border:0;margin:0">
-            暂时没有可汇总的洞察。等 CDP 画像 / 行为数据同步进来后会自动生成；也可以直接用上方「快速创建 Loop」表单，按标签 / 分群 / 活跃未付费等现有人群起一条 Loop。
-          </div>
+          <?=empty_state('暂时没有可汇总的洞察', '等 CDP 数据同步后会自动生成，或直接起一条 Loop。', '去创建 Loop', '#create-loop', '访客提交表单后自动发送欢迎邮件并跟进')?>
         </div>
       <?php else: ?>
         <div class="ulc-grid">
@@ -896,14 +902,14 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
       <div class="ulc-sec-head" id="loops">
         <div>
           <h2>我的增长 Loop（<?=(int)$uloStats['active']?> 运行中 / <?=(int)$uloStats['total']?> 条）</h2>
-          <p class="sub">每轮只找新用户；回验用真实付费订单 / 行为事件对比基线；有效且开启自动放量的 Loop 会由心跳自动跑下一轮。</p>
+          <p class="sub" title="每轮只找新用户；回验用真实付费订单 / 行为事件对比基线；有效且开启自动放量的 Loop 会由心跳自动跑下一轮。">每轮只找新用户，真实成交 / 行为回验。</p>
         </div>
         <a href="#create-loop" class="btn btn-ghost btn-sm">↑ 新建 Loop</a>
       </div>
 
       <?php if (empty($uloLoops)): ?>
         <div class="card">
-          <div class="of-empty" style="border:0;margin:0">还没有 Loop。从上方洞察点「一键起 Loop」，或用一句话 / 手动表单创建第一条——它会先跑一轮动作，再自动回验。</div>
+          <?=empty_state('还没有 Loop', '从上方洞察点「一键起 Loop」，或让 Agent 帮你起第一条。', '新建 Loop', '#create-loop', '访客提交表单后自动发送欢迎邮件并跟进')?>
         </div>
       <?php else: ?>
         <?php foreach ($uloLoops as $lp): $lid = (string)$lp['id']; $rounds = $uloRoundsByLoop[$lid] ?? []; $lstatus = (string)($lp['status'] ?? 'active'); ?>
@@ -1014,7 +1020,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
       <?php if ($auTab === 'cro'): ?>
         <div class="card">
           <h2 style="margin:0 0 4px">🎯 活动、动态个性化引擎与画布编排</h2>
-          <p class="text-sm text-muted" style="margin:0 0 14px">将个性化活动、Dynamic Engine 实时千人千面内容、可视化画布流程与 MA 融合同步全部收口在触级 UserLoop。</p>
+          <p class="text-sm text-muted" style="margin:0 0 14px" title="将个性化活动、Dynamic Engine 实时千人千面内容、可视化画布流程与 MA 融合同步全部收口在触级 UserLoop。">个性化活动、动态内容、画布流程与 MA 同步。</p>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/campaigns"><strong>🎪 活动 / CRO</strong><div class="text-xs text-muted" style="margin-top:4px">限时活动编排、人群定向弹窗与转化率优化</div></a>
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/dynamic-content"><strong>✨ Dynamic Engine</strong><div class="text-xs text-muted" style="margin-top:4px">根据用户标签、生命周期与 UTM 实时替换页面内容块</div></a>
@@ -1034,7 +1040,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
                 <h2 style="margin:0">🧩 官方示范插件 · 林可兔 LinkTo（邮件外联与审批工作台）</h2>
                 <span class="badge <?=$linktoOn ? 'badge-green' : 'badge-gray'?>"><?=$linktoOn ? '已启用 · email_outreach & notify_approval' : '未启用（可在插件中心开启）'?></span>
               </div>
-              <p class="text-sm text-muted" style="margin:6px 0 0">LinkTo 以官方生态插件形态接入 UserLoop 个性化触达与 Studio 审批流：承接 AI 邮件起草/外联入队、CRM 邮件互动回流、内容带签名预览与移动端一键批准发布。</p>
+              <p class="text-sm text-muted" style="margin:6px 0 0" title="LinkTo 以官方生态插件形态接入 UserLoop 个性化触达与 Studio 审批流：承接 AI 邮件起草 / 外联入队、CRM 邮件互动回流、内容带签名预览与移动端一键批准发布。">承接 AI 邮件起草、CRM 回流与移动端批准。</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <a class="btn btn-primary btn-sm" href="/plugin-admin/connector-linkto">打开 LinkTo 插件台</a>
@@ -1055,7 +1061,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
 
         <div class="card">
           <h2 style="margin:0 0 4px">🌐 微信生态 · 表单线索 · 二维码与社媒全渠道</h2>
-          <p class="text-sm text-muted" style="margin:0 0 14px">UserLoop 统一编排微信生态、留资表单、扫码获客与社媒私域触点。</p>
+          <p class="text-sm text-muted" style="margin:0 0 14px" title="UserLoop 统一编排微信生态、留资表单、扫码获客与社媒私域触点。">微信、表单、扫码与社媒私域触点。</p>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-mp"><strong>💬 微信公众号</strong><div class="text-xs text-muted" style="margin-top:4px">公众号绑定、菜单、自动回复与粉丝同步</div></a>
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-send"><strong>📢 群发 & 私信</strong><div class="text-xs text-muted" style="margin-top:4px">按分群定向群发图文与私信触达</div></a>
@@ -1085,7 +1091,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
       <div class="of-flow-kpis" style="margin-bottom:16px">
         <a class="of-flow-kpi" href="/automation?tab=identities" style="text-decoration:none;color:inherit"><div class="k-l">实名客户 / 主身份</div><div class="k-v"><?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?> <span class="k-s">/ <?=number_format((int)$ulKpi['id_stats']['canonical_profiles'])?></span></div></a>
         <a class="of-flow-kpi" href="/automation?tab=loops" style="text-decoration:none;color:inherit"><div class="k-l">Loop 态机 / 有效率</div><div class="k-v"><?=(int)$ulKpi['loop_stats']['total']?> <span class="k-s">· <?=$ulKpi['loop_stats']['verified_rate']?>%</span></div></a>
-        <a class="of-flow-kpi" href="/automation?tab=approvals" style="text-decoration:none;color:inherit"><div class="k-l">AI 中风险待审批</div><div class="k-v"><?=$ulKpi['pending_decisions']?></div></a>
+        <a class="of-flow-kpi" href="/command?tab=decisions" style="text-decoration:none;color:inherit"><div class="k-l">AI 中风险待审批</div><div class="k-v"><?=$ulKpi['pending_decisions']?></div></a>
         <a class="of-flow-kpi" href="/automation?tab=archive" style="text-decoration:none;color:inherit"><div class="k-l">原报文归档</div><div class="k-v"><?=number_format((int)$ulKpi['raw_stats']['total'])?></div></a>
       </div>
 

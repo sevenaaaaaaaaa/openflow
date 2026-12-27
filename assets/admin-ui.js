@@ -312,6 +312,430 @@
     });
   })();
 
+  /* ── 4b. 帮助气泡 of-help（admin_help 输出）── */
+  (function helpPopovers() {
+    function closeHelp(btn, restoreFocus) {
+      if (!btn) return;
+      var pop = document.getElementById(btn.getAttribute('aria-controls') || '');
+      btn.setAttribute('aria-expanded', 'false');
+      if (pop) pop.hidden = true;
+      if (restoreFocus) btn.focus();
+    }
+    function openHelp(btn) {
+      $$('.of-help-btn[aria-expanded="true"]').forEach(function (b) { if (b !== btn) closeHelp(b, false); });
+      var pop = document.getElementById(btn.getAttribute('aria-controls') || '');
+      btn.setAttribute('aria-expanded', 'true');
+      if (pop) { pop.hidden = false; pop.setAttribute('tabindex', '-1'); if (pop.focus) pop.focus(); }
+    }
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.of-help-btn') : null;
+      if (btn) { e.preventDefault(); if (btn.getAttribute('aria-expanded') === 'true') closeHelp(btn, false); else openHelp(btn); return; }
+      $$('.of-help-btn[aria-expanded="true"]').forEach(function (b) { if (!b.closest('.of-help').contains(e.target)) closeHelp(b, false); });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var open = $('.of-help-btn[aria-expanded="true"]');
+      if (open) { e.preventDefault(); closeHelp(open, true); }
+    });
+    document.addEventListener('focusin', function (e) {
+      $$('.of-help-btn[aria-expanded="true"]').forEach(function (b) { if (!b.closest('.of-help').contains(e.target)) closeHelp(b, false); });
+    });
+  })();
+
+  /* ── 4c. Agent 意图画布（includes/intent-canvas-widget.php 的静态交互）── */
+  window.__ofInitIntentCanvas = function (rootId, initData) {
+    var root = document.getElementById(rootId);
+    if (!root || root.dataset.icwReady) return;
+    root.dataset.icwReady = '1';
+    initData = initData || {};
+
+    var scope = root.getAttribute('data-scope') || 'studio';
+    var mode = root.getAttribute('data-mode') || 'expanded';
+    var ws = root.querySelector('[data-icw-workspace]');
+    var toggleBtn = root.querySelector('[data-icw-toggle]');
+    var form = root.querySelector('[data-icw-form]');
+    var input = root.querySelector('[data-icw-input]');
+    var summaryEl = root.querySelector('[data-icw-summary]');
+    var flowNameEl = root.querySelector('[data-icw-flow-name]');
+    var noticeEl = root.querySelector('[data-icw-notice]');
+    var trackEl = root.querySelector('[data-icw-track]');
+    var inspEl = root.querySelector('[data-icw-inspector]');
+    var dockEl = root.querySelector('[data-icw-dock]');
+    var filterBar = root.querySelector('[data-icw-filters]');
+
+    var catalogMap = {};
+    (initData.catalog || []).forEach(function (n) { catalogMap[n.id] = n; });
+    var plan = initData.plan || {};
+    var state = {
+      intent: plan.intent || '',
+      flowName: plan.flow_name || 'Studio Flow',
+      nodes: (plan.canvas_nodes || []).map(function (n) { return n.id; }),
+      selected: (plan.canvas_nodes && plan.canvas_nodes[0]) ? plan.canvas_nodes[0].id : '',
+      configs: {},
+      results: {},
+      filterArea: 'all'
+    };
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+    }
+    function showNotice(type, html) {
+      if (!noticeEl) return;
+      noticeEl.className = 'icw-notice ' + (type === 'ok' ? 'ok' : 'err');
+      noticeEl.innerHTML = html;
+      noticeEl.hidden = false;
+    }
+    function setExpanded(open, focusTarget) {
+      root.setAttribute('data-expanded', open ? '1' : '0');
+      if (ws) ws.hidden = !open;
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggleBtn.textContent = open ? '收起 ▴' : '展开 ▾';
+      }
+      if (open) {
+        if (focusTarget === 'workspace' && ws) { try { ws.focus(); } catch (e) {} }
+        else if (focusTarget === 'input' && input) { try { input.focus(); } catch (e) {} }
+      }
+    }
+    function ensureExpanded(focusTarget) {
+      if (root.getAttribute('data-expanded') !== '1') setExpanded(true, focusTarget || null);
+      else if (focusTarget === 'workspace' && ws) { try { ws.focus(); } catch (e) {} }
+    }
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function () {
+        var open = root.getAttribute('data-expanded') === '1';
+        setExpanded(!open, open ? null : 'workspace');
+      });
+    }
+    root.addEventListener('keydown', function (e) {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape' && mode === 'compact' && root.getAttribute('data-expanded') === '1') {
+        if (e.target.closest && e.target.closest('.of-help')) return;
+        e.preventDefault();
+        setExpanded(false, null);
+        if (toggleBtn) toggleBtn.focus();
+      }
+    });
+
+    function render() {
+      // 1. 渲染画布节点链
+      if (!trackEl) return;
+      if (!state.nodes.length) {
+        trackEl.innerHTML = '<div class="text-sm text-muted" style="padding:12px">画布为空，从下方能力池「＋ 加入画布」或重新输入需求。</div>';
+      } else {
+        var h = '';
+        state.nodes.forEach(function (nid, idx) {
+          var n = catalogMap[nid];
+          if (!n) return;
+          if (idx > 0) h += '<div class="icw-arrow">→</div>';
+          var done = state.results[nid] && state.results[nid].ok;
+          var sel = state.selected === nid;
+          h += '<div class="icw-node' + (sel ? ' selected' : '') + (done ? ' done' : '') + '" data-icw-select="' + esc(nid) + '" tabindex="0">'
+            + '<div class="icw-node-top"><span>#' + (idx + 1) + ' · ' + esc(n.engine) + '</span>'
+            + '<button type="button" class="icw-node-rm" title="从画布移除" aria-label="移除节点" data-icw-rm="' + esc(nid) + '">×</button></div>'
+            + '<div style="font-weight:800;font-size:13.5px">' + esc(n.icon) + ' ' + esc(n.title) + '</div>'
+            + '<div class="text-xs text-muted" style="flex:1">' + esc(n.summary) + '</div>'
+            + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:11px">'
+            + '<span class="icw-node-status" style="font-weight:700;color:' + (done ? 'var(--ok)' : 'var(--accent)') + '">' + (done ? '✅ 已完成' : '配置并执行') + '</span>'
+            + '<a href="' + esc(n.deep_url) + '" onclick="event.stopPropagation()" style="color:var(--muted);text-decoration:none">精调 ↗</a>'
+            + '</div></div>';
+        });
+        trackEl.innerHTML = h;
+      }
+
+      // 2. 渲染当前选中节点的画布内基础配置与直接执行面板
+      if (!inspEl) return;
+      var cur = catalogMap[state.selected];
+      if (!cur || state.nodes.indexOf(state.selected) === -1) {
+        inspEl.hidden = true;
+      } else {
+        inspEl.hidden = false;
+        var cfg = state.configs[cur.id] || {};
+        var res = state.results[cur.id] || null;
+        var fHtml = '';
+        (cur.fields || []).forEach(function (f) {
+          var val = (cfg[f.name] !== undefined) ? cfg[f.name] : (f['default'] || '');
+          fHtml += '<div class="icw-insp-field"><label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>';
+          if (f.type === 'select') {
+            fHtml += '<select data-icw-field="' + esc(f.name) + '">';
+            Object.keys(f.options || {}).forEach(function (ok) {
+              fHtml += '<option value="' + esc(ok) + '"' + (String(val) === String(ok) ? ' selected' : '') + '>' + esc(f.options[ok]) + '</option>';
+            });
+            fHtml += '</select>';
+          } else if (f.type === 'textarea') {
+            fHtml += '<textarea rows="2" data-icw-field="' + esc(f.name) + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(val) + '</textarea>';
+          } else {
+            fHtml += '<input type="' + esc(f.type || 'text') + '" data-icw-field="' + esc(f.name) + '" value="' + esc(val) + '" placeholder="' + esc(f.placeholder || '') + '">';
+          }
+          fHtml += '</div>';
+        });
+        var resHtml = '';
+        if (res) {
+          resHtml = '<div class="icw-notice ' + (res.ok ? 'ok' : 'err') + '" style="margin-top:10px;margin-bottom:0">'
+            + '<div><strong>' + (res.ok ? '✅ 执行成功：' : '❌ 执行失败：') + '</strong>' + esc(res.summary || res.error || '') + '</div>'
+            + (res.snippet ? '<pre style="margin:8px 0 0;padding:8px;border-radius:8px;background:var(--surface-2);font-size:11.5px;overflow:auto">' + esc(res.snippet) + '</pre>' : '')
+            + (res.artifact_url ? '<div style="margin-top:8px"><a class="btn btn-ghost btn-sm" href="' + esc(res.artifact_url) + '">' + esc(res.artifact_label || '查看产物') + ' →</a></div>' : '')
+            + '</div>';
+        }
+        inspEl.innerHTML = '<div class="icw-insp-head">'
+          + '<div><strong>' + esc(cur.icon) + ' ' + esc(cur.title) + '</strong> <span class="badge badge-gray">' + esc(cur.engine) + '</span></div>'
+          + '<a class="btn btn-ghost btn-sm" href="' + esc(cur.deep_url) + '">进后台精调 ↗</a>'
+          + '</div>'
+          + '<div class="icw-insp-grid">' + fHtml + '</div>'
+          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+          + '<button type="button" class="btn btn-primary btn-sm" data-icw-exec="' + esc(cur.id) + '">▶ 在画布内执行</button>'
+          + '<span class="icw-hint" title="执行真实后台能力，完成后可继续下一节点或保存 Flow">?</span>'
+          + '</div>' + resHtml;
+      }
+
+      // 3. 渲染底部备选扩展能力池
+      if (!dockEl) return;
+      var optHtml = '';
+      (initData.catalog || []).forEach(function (n) {
+        if (state.nodes.indexOf(n.id) !== -1) return;
+        if (state.filterArea !== 'all' && n.area !== state.filterArea) return;
+        optHtml += '<div class="icw-opt">'
+          + '<div class="icw-opt-text" title="' + esc(String(n.summary || '')) + '"><div class="icw-opt-title">' + esc(n.icon) + ' ' + esc(n.title) + '</div>'
+          + '<div class="icw-opt-desc text-xs text-muted">' + esc(n.engine) + ' · ' + esc(String(n.summary || '').slice(0, 48)) + '</div></div>'
+          + '<button type="button" class="icw-opt-add" data-icw-add="' + esc(n.id) + '">＋ 加入画布</button>'
+          + '</div>';
+      });
+      dockEl.innerHTML = optHtml || '<div class="text-xs text-muted">该分类下的能力已全部加入画布。</div>';
+    }
+
+    function runPlan(intentText) {
+      ensureExpanded();
+      state.intent = intentText;
+      fetch('/api/intent-canvas.php?action=plan', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _csrf_token: initData.csrf, intent: intentText, scope: scope })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { showNotice('err', esc(d.error || '编排失败')); return; }
+        state.nodes = (d.canvas_nodes || []).map(function (n) { return n.id; });
+        state.selected = state.nodes[0] || '';
+        state.flowName = d.flow_name || 'Studio Flow';
+        if (flowNameEl) flowNameEl.value = state.flowName;
+        if (summaryEl) summaryEl.textContent = d.summary || '';
+        if (noticeEl) noticeEl.hidden = true;
+        render();
+      }).catch(function () { showNotice('err', '网络异常，请重试'); });
+    }
+
+    function openExternal(opts) {
+      opts = opts || {};
+      var intent = String(opts.intent == null ? '' : opts.intent).trim();
+      if (!intent) {
+        var firstChip = root.querySelector('[data-icw-chip]');
+        if (firstChip) intent = firstChip.getAttribute('data-icw-chip') || '';
+      }
+      if (intent && input) input.value = intent;
+      ensureExpanded('input');
+      try { if (root.scrollIntoView) root.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      if (opts.submit && input) runPlan(input.value.trim());
+      else if (input) { try { input.focus(); } catch (e) {} }
+      return true;
+    }
+    root.__ofIcw = { open: openExternal };
+
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        runPlan(input ? input.value.trim() : '');
+      });
+    }
+    root.querySelectorAll('[data-icw-chip]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var txt = btn.getAttribute('data-icw-chip') || '';
+        if (input) input.value = txt;
+        runPlan(txt);
+      });
+    });
+
+    if (trackEl) {
+      trackEl.addEventListener('click', function (e) {
+        var rm = e.target.closest('[data-icw-rm]');
+        if (rm) {
+          e.stopPropagation();
+          var rid = rm.getAttribute('data-icw-rm');
+          state.nodes = state.nodes.filter(function (x) { return x !== rid; });
+          if (state.selected === rid) state.selected = state.nodes[0] || '';
+          render();
+          return;
+        }
+        var card = e.target.closest('[data-icw-select]');
+        if (card) {
+          state.selected = card.getAttribute('data-icw-select');
+          render();
+        }
+      });
+      trackEl.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target.closest('[data-icw-rm], a')) return;
+        var card = e.target.closest('[data-icw-select]');
+        if (!card) return;
+        e.preventDefault();
+        state.selected = card.getAttribute('data-icw-select');
+        render();
+        var again = trackEl.querySelector('[data-icw-select="' + state.selected + '"]');
+        if (again) { try { again.focus(); } catch (err) {} }
+      });
+    }
+
+    if (inspEl) {
+      inspEl.addEventListener('input', function (e) {
+        var el = e.target.closest('[data-icw-field]');
+        if (!el || !state.selected) return;
+        if (!state.configs[state.selected]) state.configs[state.selected] = {};
+        state.configs[state.selected][el.getAttribute('data-icw-field')] = el.value;
+      });
+      inspEl.addEventListener('click', function (e) {
+        var ex = e.target.closest('[data-icw-exec]');
+        if (!ex) return;
+        var nid = ex.getAttribute('data-icw-exec');
+        var params = Object.assign({}, state.configs[nid] || {});
+        inspEl.querySelectorAll('[data-icw-field]').forEach(function (f) { params[f.getAttribute('data-icw-field')] = f.value; });
+        state.configs[nid] = params;
+        ex.disabled = true; ex.textContent = '执行中…';
+        fetch('/api/intent-canvas.php?action=execute', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ _csrf_token: initData.csrf, node_id: nid, params: params })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          state.results[nid] = d;
+          render();
+        }).catch(function () {
+          state.results[nid] = { ok: false, error: '执行请求失败' };
+          render();
+        });
+      });
+    }
+
+    if (dockEl) {
+      dockEl.addEventListener('click', function (e) {
+        var add = e.target.closest('[data-icw-add]');
+        if (!add) return;
+        var aid = add.getAttribute('data-icw-add');
+        if (state.nodes.indexOf(aid) === -1) {
+          state.nodes.push(aid);
+          state.selected = aid;
+          render();
+        }
+      });
+    }
+
+    if (filterBar) {
+      filterBar.addEventListener('click', function (e) {
+        var fb = e.target.closest('[data-area]');
+        if (!fb) return;
+        state.filterArea = fb.getAttribute('data-area') || 'all';
+        filterBar.querySelectorAll('.icw-flt').forEach(function (b) { b.classList.toggle('on', b === fb); });
+        render();
+      });
+    }
+
+    root.querySelectorAll('[data-icw-save]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var saveMode = btn.getAttribute('data-icw-save') || 'flow';
+        var fname = (flowNameEl ? flowNameEl.value.trim() : '') || state.flowName;
+        btn.disabled = true;
+        fetch('/api/intent-canvas.php?action=save_flow', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            _csrf_token: initData.csrf,
+            name: fname,
+            intent: (input ? input.value.trim() : '') || state.intent,
+            node_ids: state.nodes,
+            configs: state.configs,
+            mode: saveMode
+          })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          btn.disabled = false;
+          if (!d.ok) { showNotice('err', esc(d.error || '保存失败')); return; }
+          var links = '<a class="btn btn-ghost btn-sm" href="' + esc(d.flow_url) + '">在 Flow 工作台查看 →</a> '
+            + '<a class="btn btn-ghost btn-sm" href="' + esc(d.canvas_url) + '">在画布编辑器精调 →</a>'
+            + (d.loop_url ? ' <a class="btn btn-ghost btn-sm" href="' + esc(d.loop_url) + '">在 Loop 工作台运行 →</a>' : '');
+          showNotice('ok', '<strong>✅ 已保存为 ' + (saveMode === 'loop' ? '持续 Loop + Flow' : 'Flow') + '（' + esc(d.flow_id) + '）</strong><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + links + '</div>');
+        }).catch(function () { btn.disabled = false; showNotice('err', '保存请求失败'); });
+      });
+    });
+
+    render();
+  };
+
+  window.ofAgentOpen = function (opts) {
+    opts = opts || {};
+    var root = document.querySelector('.icw-shell');
+    if (!root) return false;
+    if (root.__ofIcw && root.__ofIcw.open) return root.__ofIcw.open(opts);
+    var input = root.querySelector('[data-icw-input]');
+    if (input && opts.intent) input.value = String(opts.intent);
+    root.setAttribute('data-expanded', '1');
+    var ws = root.querySelector('[data-icw-workspace]');
+    if (ws) ws.hidden = false;
+    var tb = root.querySelector('[data-icw-toggle]');
+    if (tb) {
+      tb.setAttribute('aria-expanded', 'true');
+      tb.textContent = '收起 ▴';
+    }
+    if (input) { try { input.focus(); } catch (e) {} }
+    try { if (root.scrollIntoView) root.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    return !!input;
+  };
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-of-agent-open]') : null;
+    if (!btn) return;
+    e.preventDefault();
+    window.ofAgentOpen({ intent: btn.getAttribute('data-agent-intent') || '' });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+    if ((e.key || '').toLowerCase() !== 'j') return;
+    var input = $('.icw-shell [data-icw-input]');
+    if (!input) return;
+    e.preventDefault();
+    try { input.focus(); if (input.select) input.select(); } catch (err) {}
+  });
+
+  (function initAgentWidgets() {
+    $$('script[data-icw-init]').forEach(function (sc) {
+      var id = sc.getAttribute('data-icw-init');
+      if (!id) return;
+      var data = {};
+      try { data = JSON.parse(sc.textContent || '{}'); } catch (e) { return; }
+      window.__ofInitIntentCanvas(id, data);
+    });
+  })();
+
+  /* ── 4b. 复制按钮通用委托（[data-of-copy-target] 指向 input / textarea 或文本元素）── */
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-of-copy-target]') : null;
+    if (!btn) return;
+    var targetId = btn.getAttribute('data-of-copy-target') || '';
+    var target = targetId ? document.getElementById(targetId) : null;
+    var text = target ? (typeof target.value === 'string' ? target.value : (target.textContent || '')) : (btn.getAttribute('data-of-copy-text') || '');
+    if (!text) return;
+    e.preventDefault();
+    var done = function () {
+      if (btn._ofCopyTimer) clearTimeout(btn._ofCopyTimer);
+      if (!btn.getAttribute('data-of-copy-label')) btn.setAttribute('data-of-copy-label', btn.textContent || '复制');
+      btn.textContent = '✓ 已复制';
+      btn._ofCopyTimer = setTimeout(function () { btn.textContent = btn.getAttribute('data-of-copy-label') || '复制'; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () {});
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (err) {}
+      ta.remove();
+    }
+  });
+
   /* ── 5. emoji → 线框 svg（只替换按钮 / 链接 / 标题 / 标签 / 侧栏里的已知图标）── */
   (function icons() {
     var P = {

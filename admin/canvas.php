@@ -166,8 +166,8 @@ if (isset($_GET['edit'])) {
 admin_header('画布编辑器');
 ?>
 <style>
-.canvas-flow{position:relative;width:100%;min-height:520px;height:560px;overflow:auto;background:var(--bg);border:1.5px dashed var(--border);border-radius:14px;padding:20px}
-.canvas-flow .canvas-node{position:absolute;min-width:220px;max-width:260px;background:var(--surface);border:2px solid var(--border);border-radius:14px;padding:14px;cursor:grab;z-index:2}
+.canvas-flow{position:relative;width:100%;min-height:480px;height:calc(100vh - 340px);max-height:760px;overflow:auto;background:var(--bg);border:1.5px dashed var(--border);border-radius:14px;padding:14px}
+.canvas-flow .canvas-node{position:absolute;min-width:220px;max-width:260px;background:var(--surface);border:2px solid var(--border);border-radius:14px;padding:10px;cursor:grab;z-index:2}
 .canvas-graph-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .canvas-graph-svg path{stroke:var(--accent);stroke-width:2;fill:none;opacity:.7}
 .canvas-graph-svg text{font-size:10px;fill:var(--text-3);pointer-events:none}
@@ -182,54 +182,63 @@ admin_header('画布编辑器');
 .canvas-node .del{position:absolute;top:6px;right:8px;background:none;border:none;color:var(--text-3);cursor:pointer;font-size:14px}
 .canvas-node.dragging{opacity:.6;border-style:dashed;z-index:9}
 .canvas-fs{position:fixed;inset:0;z-index:999;background:var(--bg);padding:24px;overflow:auto}
-.canvas-fs .canvas-flow{height:calc(100vh - 120px);min-height:0}
+.canvas-fs .canvas-flow{height:calc(100vh - 120px);min-height:0;max-height:none}
 </style>
 <div class="admin-layout">
   <?php admin_sidebar('canvas'); ?>
   <div class="main">
-    <h1> 画布编辑器</h1>
-    <p class="sub">可视化流程编排 · 拖拽节点构建营销自动化流程</p>
-    <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
-
-    <div class="flex items-center gap-4 mb-4">
-      <h2 style="margin-bottom:0">画布流程</h2>
-      <a href="/canvas?edit=new" class="btn btn-primary btn-sm ml-auto">➕ 新建画布</a>
+    <div class="canvas-head-row">
+      <h2 style="margin:0">画布编辑器</h2>
+      <?php if ($edit): ?>
+        <span class="of-pill"><?=$edit['id'] !== '' ? '编辑流程' : '新建流程'?></span>
+        <a href="/canvas" class="btn btn-ghost btn-sm canvas-back">← 返回画布列表</a>
+      <?php else: ?>
+        <a href="/canvas?edit=new" class="btn btn-primary btn-sm canvas-back">➕ 新建画布</a>
+      <?php endif; ?>
     </div>
+    <p class="text-sm text-muted" style="margin:0 0 10px">可视化流程编排 · 拖拽节点构建营销自动化流程</p>
+    <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
     <?php if ($edit): ?>
     <form method="post">
       <?= csrf_field() ?>
       <input type="hidden" name="id" value="<?=htmlspecialchars($edit['id'] ?? '')?>">
-      <div class="card">
-        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-          <input type="text" name="name" value="<?=htmlspecialchars($edit['name'] ?? '')?>" placeholder="流程名称" required style="flex:1;min-width:200px;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px"><input type="checkbox" name="enabled" value="1" <?=($edit['enabled']??false)?'checked':''?> style="width:16px;height:16px"> 启用</label>
+      <div class="card" style="padding:10px 12px;margin-bottom:10px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input type="text" name="name" value="<?=htmlspecialchars($edit['name'] ?? '')?>" placeholder="流程名称" required style="flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:var(--fs-lg);background:var(--surface-strong);color:var(--fg)">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:var(--fs-md)"><input type="checkbox" name="enabled" value="1" <?=($edit['enabled']??false)?'checked':''?> style="width:16px;height:16px"> 启用</label>
         </div>
       </div>
 
-      <div class="card">
-        <h2 style="display:flex;align-items:center;gap:10px">🔄 流程画布
-          <button type="button" id="canvasFullscreen" class="btn btn-ghost btn-sm" style="margin-left:auto" title="全屏编辑画布">⛶ 全屏</button>
-        </h2>
-        <p class="text-sm text-muted mb-4">点击"添加节点"构建流程 · 第一个节点必须是触发器 · 拖拽节点调整顺序</p>
-        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+      <div class="card" style="padding:12px 14px">
+        <div class="canvas-head-row">
+          <h2>🔄 流程画布</h2>
+          <button type="button" id="canvasFullscreen" class="btn btn-ghost btn-sm canvas-back" title="全屏编辑画布">⛶ 全屏</button>
+        </div>
+        <p class="text-sm text-muted" style="margin:0 0 8px">点击节点添加到画布 · 第一个节点必须是触发器 · 拖拽节点调整顺序</p>
+        <div class="canvas-palette">
           <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('trigger')">🔔 触发器</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('send_email')">📧 发送邮件</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('condition')">🔀 条件分支</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('delay')">⏱ 延迟</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('notify')">🔔 通知</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('tag')">🏷 打标签</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('score')">⭐ 加分</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('stage')">📊 改阶段</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('webhook')">🔗 Webhook</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('connection')">🔌 连接动作</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('split')">🧪 A/B 分流</button>
+          <details class="canvas-palette-more">
+            <summary>更多节点 ▾</summary>
+            <div class="canvas-palette-menu">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('notify')">🔔 通知</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('tag')">🏷 打标签</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('score')">⭐ 加分</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('stage')">📊 改阶段</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('webhook')">🔗 Webhook</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('connection')">🔌 连接动作</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="addNode('split')">🧪 A/B 分流</button>
+            </div>
+          </details>
         </div>
-        <div style="padding:10px 12px;background:var(--surface-2);border-radius:10px;margin-bottom:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <span style="font-size:12px;font-weight:700;color:var(--accent)">🤖 AI 生成流程</span>
-          <input type="text" id="aiCanvasDesc" placeholder="如：访问产品页→收集线索→A/B测试两版欢迎邮件→打高意向标签→通知销售" style="flex:1;min-width:280px;padding:8px;border:1px solid var(--border);border-radius:8px;font-size:13px">
+        <div class="canvas-ai-bar">
+          <span style="font-size:var(--fs-sm);font-weight:700;color:var(--accent)">🤖 AI 生成流程</span>
+          <input type="text" id="aiCanvasDesc" placeholder="如：访问产品页→收集线索→A/B测试两版欢迎邮件→打高意向标签→通知销售">
           <button type="button" class="btn btn-s btn-sm" onclick="aiGenCanvas()">✨ 生成</button>
-          <span id="aiCanvasMsg" style="font-size:11px;color:var(--faint)"></span>
+          <span id="aiCanvasMsg" style="font-size:var(--fs-xs);color:var(--faint)"></span>
           <div id="aiCanvasThink" style="flex-basis:100%"></div>
         </div>
         <div class="canvas-flow" id="canvasFlow" data-edges="<?=htmlspecialchars(json_encode($edit['edges'] ?? [], JSON_UNESCAPED_UNICODE))?>">
@@ -238,14 +247,14 @@ admin_header('画布编辑器');
           <?php canvas_render_node($n, $ni, $forms); ?>
           <?php endforeach; ?>
         </div>
-        <div style="margin-top:16px"><button type="submit" name="save" class="btn btn-primary">保存画布</button>
-        <a href="/canvas" class="btn btn-ghost">取消</a></div>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button type="submit" name="save" class="btn btn-primary btn-sm">保存画布</button>
+        <a href="/canvas" class="btn btn-ghost btn-sm">取消</a></div>
       </div>
     </form>
 
 
     <?php else: ?>
-    <div class="card" style="padding:0;overflow:auto">
+    <div class="card of-table-wrap" style="padding:0">
       <table>
         <thead><tr><th>流程</th><th>节点数</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
