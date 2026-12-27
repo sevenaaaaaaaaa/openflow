@@ -210,7 +210,7 @@ function mflow_render_workspace(array $opts = []): void {
       <a class="of-flow-kpi" href="<?=htmlspecialchars($mkUrl([$tabParam => 'snapshot']))?>" style="text-decoration:none;color:inherit"><div class="k-l">衰减回炉候选</div><div class="k-v"><?=count($snapshot['decay_candidates'])?></div></a>
     </div>
 
-    <nav class="of-flow-tabs">
+    <nav class="of-flow-tabs<?= $embedded ? ' of-flow-tabs-sub' : '' ?>" aria-label="MFlow 视图">
       <a class="of-flow-tab <?=$tab === 'board' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'board']))?>">Trello 生产看板</a>
       <a class="of-flow-tab <?=$tab === 'distributions' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'distributions']))?>">个性化分发矩阵 (<?=$snapshot['distributions']['total']?>)</a>
       <a class="of-flow-tab <?=$tab === 'calendar' ? 'on' : ''?>" href="<?=htmlspecialchars($mkUrl([$tabParam => 'calendar']))?>">发布排期日历（拖拽）</a>

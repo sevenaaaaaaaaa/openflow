@@ -214,14 +214,14 @@ admin_header('CRM 线索管理');
     <p class="sub">线索阶段 · 打分 · 跟进 · 交接 · 商机转化 · 原始提交 · <a href="#importTip" style="color:var(--accent);cursor:pointer" onclick="document.getElementById('importTip').style.display=document.getElementById('importTip').style.display==='none'?'':'none'">CSV 导入格式</a></p>
     <div id="importTip" style="display:none;font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px">CSV 需含表头：<code>name,email,phone,company</code>，每行一条线索（email 或 phone 至少一项）。</div>
 
-    <div class="tabs" style="margin-bottom:16px">
-      <a href="?tab=pipeline" class="<?=$tab==='pipeline'?'active':''?>">销售管线</a>
-      <a href="?tab=kanban" class="<?=$tab==='kanban'?'active':''?>">看板</a>
-      <a href="?tab=pool" class="<?=$tab==='pool'?'active':''?>">公海 (<?=$poolCount?>)</a>
-      <a href="?tab=raw" class="<?=$tab==='raw'?'active':''?>">原始提交 (<?=count($rawLeads)?>)</a>
-      <a href="?tab=customers" class="<?=$tab==='customers'?'active':''?>">客户 (<?=count(crm_get_customers())?>)</a>
-      <a href="?tab=arr" class="<?=$tab==='arr'?'active':''?>">ARR 报表</a>
-    </div>
+    <?= admin_tab_nav([
+      ['label' => '销售管线', 'href' => '/crm?tab=pipeline', 'on' => $tab === 'pipeline'],
+      ['label' => '看板', 'href' => '/crm?tab=kanban', 'on' => $tab === 'kanban'],
+      ['label' => '公海 (' . (int)$poolCount . ')', 'href' => '/crm?tab=pool', 'on' => $tab === 'pool'],
+      ['label' => '原始提交 (' . count($rawLeads) . ')', 'href' => '/crm?tab=raw', 'on' => $tab === 'raw'],
+      ['label' => '客户 (' . count(crm_get_customers()) . ')', 'href' => '/crm?tab=customers', 'on' => $tab === 'customers'],
+      ['label' => 'ARR 报表', 'href' => '/crm?tab=arr', 'on' => $tab === 'arr'],
+    ], ['aria' => 'CRM 视图']) ?>
 
     <?php if ($tab === 'kanban'): ?>
     <!-- ═══ 看板视图 ═══ -->

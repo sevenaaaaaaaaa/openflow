@@ -100,11 +100,13 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
       </div>
     </div>
 
-    <nav class="of-flow-tabs" data-provider="insight-flow">
-      <?php foreach ($tabs as $tk => $tl): ?>
-      <a class="of-flow-tab <?=$navTab === $tk ? 'on' : ''?>" href="/insights?tab=<?=$tk?>"><?=htmlspecialchars($tl)?></a>
-      <?php endforeach; ?>
-    </nav>
+    <?php
+    $insTabItems = [];
+    foreach ($tabs as $tk => $tl) {
+        $insTabItems[] = ['label' => (string)$tl, 'href' => '/insights?tab=' . $tk, 'on' => $navTab === $tk];
+    }
+    echo admin_tab_nav($insTabItems, ['provider' => 'insight-flow', 'aria' => '洞澜 inFlow 功能']);
+    ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'insight', 'expanded' => false, 'title' => '✨ 洞澜 inFlow · Agent 能力画布：描述你要监测的数据/分群/A/B 需求，画布一步搞定']); ?>
 

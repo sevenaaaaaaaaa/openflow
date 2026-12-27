@@ -280,7 +280,7 @@ if (!function_exists('uo_catalog')) {
                 if (defined('DATA_DIR') && function_exists('json_read')) {
                     foreach ((array)json_read(DATA_DIR . '/automation.json') as $fl) {
                         if (!is_array($fl) || empty($fl['id'])) continue;
-                        $items[] = uo_envelope('Journey', (string)$fl['id'], (string)($fl['name'] ?? $fl['id']), !empty($fl['enabled']) ? 'active' : 'paused', 'AutomationSystem', '', (string)($fl['updated_at'] ?? $fl['created_at'] ?? ''), '/automation', ['trigger' => (string)($fl['trigger'] ?? '')]);
+                        $items[] = uo_envelope('Journey', (string)$fl['id'], (string)($fl['name'] ?? $fl['id']), !empty($fl['enabled']) ? 'active' : 'paused', 'AutomationSystem', '', (string)($fl['updated_at'] ?? $fl['created_at'] ?? ''), '/automation?edit=' . urlencode((string)$fl['id']), ['trigger' => (string)($fl['trigger'] ?? '')]);
                     }
                 }
                 break;

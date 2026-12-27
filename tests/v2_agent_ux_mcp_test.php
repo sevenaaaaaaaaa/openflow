@@ -25,6 +25,9 @@ require_once __DIR__ . '/../lib/AgentConnect.php';
 require_once __DIR__ . '/../lib/IntentCanvas.php';
 require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
 require_once __DIR__ . '/../lib/WebsFlowStudio.php';
+require_once __DIR__ . '/../lib/MFlowFactory.php';
+require_once __DIR__ . '/../lib/AutomationSystem.php';
+require_once __DIR__ . '/../lib/UnifiedObjects.php';
 
 Database::reset();
 of_backbone_ensure();
@@ -77,10 +80,40 @@ $check(count($listed) === 1 && !str_contains((string)$listed[0]['key_prefix'], (
 $check(count(ac_boundary_matrix()) === 4, '线上 Web × 本地强 Agent 黄金分工矩阵完整');
 $check(ApiKeyAuth::delete((string)$issued['key_id']) && count(ac_list_agent_tokens()) === 0, '支持一键吊销本地 Agent 令牌');
 
+// 3.5 MCP 调用审计流（Agent Connect 面板与 /api/agent-connect 状态依赖）
+AuditLog::log('无关系统操作', 'system', ['x' => 1]);
+mcp_audit('objects_query', ['type' => 'Person'], ['transport' => 'http', 'key_id' => 'k_v2', 'name' => 'V2 Agent'], true, '', 12.0);
+mcp_audit('email_send', ['to' => 'a@example.com'], ['transport' => 'http', 'key_id' => 'k_v2', 'name' => 'V2 Agent'], false, '权限不足（需要 write）', 3.0);
+$recentAudit = ac_recent_mcp_audit(5);
+$check(count($recentAudit) >= 2
+    && str_starts_with((string)($recentAudit[0]['action'] ?? ''), 'MCP 拒绝')
+    && (string)($recentAudit[0]['detail']['tool'] ?? '') === 'email_send'
+    && (string)($recentAudit[0]['time'] ?? '') !== ''
+    && (string)($recentAudit[0]['user'] ?? '') !== '',
+    'ac_recent_mcp_audit 正确读取 MCP 审计流（时间倒序、字段完整、排除非 MCP 日志）');
+$limitedAudit = ac_recent_mcp_audit(1);
+$check(count($limitedAudit) === 1 && (string)($limitedAudit[0]['detail']['tool'] ?? '') === 'email_send',
+    'ac_recent_mcp_audit 截断时保留最新记录而非最旧记录');
+
 // 4. 构造业务对象并实测 ⌘K 对象搜索 + 3 类新上下文抽屉 + 跨模块零复制 bind_offer + 行内微 AI
 wf_create_from_template('saas-growth', 'v2-lp-demo', 'V2 魔块演示落地页', ['status' => 'published']);
 of_offer_save(['slug' => 'v2-pro-offer', 'title' => 'V2 专业版年卡', 'category' => 'membership', 'price' => 599.0]);
 $savedFlow = ic_save_as_flow(['name' => 'V2 画布测试流', 'intent' => '测试', 'node_ids' => ['websflow_landing', 'userloop_email']], 'boss');
+$campSaved = of_campaign_save(['title' => 'V2 增长战役', 'goal_text' => '验证对象搜索与抽屉', 'target_revenue' => 1200, 'status' => 'active']);
+$campId = (string)($campSaved['campaign']['id'] ?? '');
+$taskSaved = mflow_task_upsert(['title' => 'V2 MFlow 选题任务', 'stage' => 'queued', 'category' => 'ai', 'priority' => 'high']);
+$taskId = (string)($taskSaved['task']['id'] ?? ($taskSaved['id'] ?? ''));
+$autoFlows = automation_get();
+$autoFlowId = 'flow_v2_link_test';
+$autoFlows[] = ['id' => $autoFlowId, 'name' => 'V2 自动化旅程', 'trigger' => 'form_submit', 'enabled' => true, 'steps' => [], 'created_at' => date('c'), 'updated_at' => date('c')];
+automation_save($autoFlows);
+$journeys = uo_query('Journey', ['q' => 'V2 自动化旅程']);
+$journeyItem = null;
+foreach ((array)($journeys['items'] ?? []) as $it) {
+    if ((string)($it['owner'] ?? '') === 'AutomationSystem' && (string)($it['id'] ?? '') === $autoFlowId) { $journeyItem = $it; break; }
+}
+$check($journeyItem !== null && (string)($journeyItem['url'] ?? '') === '/automation?edit=' . urlencode($autoFlowId),
+    'UnifiedObjects Journey 自动化流链接直达当前流程编辑器（/automation?edit=），不再误落 Loop 中心首页');
 
 $runPhp = static function (string $code) use ($tmpDir): array {
     $cmd = sprintf('OF_DATA_DIR=%s php -r %s', escapeshellarg($tmpDir), escapeshellarg($code));
@@ -92,6 +125,8 @@ $pal = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD
 $palKinds = array_values(array_filter(array_column((array)($pal['items'] ?? []), 'drawer_kind')));
 $check(!empty($pal['ok']) && in_array('landing_page', $palKinds, true) && in_array('offer', $palKinds, true) && in_array('flow', $palKinds, true),
     '⌘K 实时对象搜索命中魔块落地页、Offer 与 Flow 并附带抽屉元数据');
+$check(in_array('campaign', $palKinds, true) && in_array('mflow_card', $palKinds, true),
+    '⌘K 实时对象搜索覆盖统一增长战役与 MFlow 内容任务（大改后的核心生产对象）');
 
 $drLp = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD']='GET'; \$_GET=['kind'=>'landing_page','id'=>'v2-lp-demo']; require 'admin/config.php'; \$_SESSION['admin_login']=true; \$_SESSION['admin_user']='boss'; \$_SESSION['admin_role']='admin'; require 'api/context-drawer.php';");
 $check(!empty($drLp['ok']) && str_contains((string)($drLp['title'] ?? ''), 'V2 魔块演示落地页'), '上下文抽屉支持 landing_page 原位速览与跨模块衔接');
@@ -101,6 +136,16 @@ $check(!empty($drOf['ok']) && str_contains(json_encode($drOf, JSON_UNESCAPED_UNI
 
 $drFl = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD']='GET'; \$_GET=['kind'=>'flow','id'=>" . var_export((string)$savedFlow['flow_id'], true) . "]; require 'admin/config.php'; \$_SESSION['admin_login']=true; \$_SESSION['admin_user']='boss'; \$_SESSION['admin_role']='admin'; require 'api/context-drawer.php';");
 $check(!empty($drFl['ok']) && str_contains((string)($drFl['title'] ?? ''), 'V2 画布测试流'), '上下文抽屉支持 flow 节点拓扑原位速览');
+
+$drCamp = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD']='GET'; \$_GET=['kind'=>'campaign','id'=>" . var_export($campId, true) . "]; require 'admin/config.php'; \$_SESSION['admin_login']=true; \$_SESSION['admin_user']='boss'; \$_SESSION['admin_role']='admin'; require 'api/context-drawer.php';");
+$check(!empty($drCamp['ok']) && str_contains((string)($drCamp['title'] ?? ''), 'V2 增长战役')
+    && str_contains(json_encode($drCamp, JSON_UNESCAPED_UNICODE), '全链路漏斗')
+    && (string)($drCamp['full_url'] ?? '') === '/command?tab=campaigns',
+    '上下文抽屉支持 campaign 全链路速览（漏斗/财务/诊断）并跳转 /command?tab=campaigns');
+
+$drMfTask = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD']='GET'; \$_GET=['kind'=>'mflow_card','id'=>" . var_export($taskId, true) . "]; require 'admin/config.php'; \$_SESSION['admin_login']=true; \$_SESSION['admin_user']='boss'; \$_SESSION['admin_role']='admin'; require 'api/context-drawer.php';");
+$check(!empty($drMfTask['ok']) && str_contains((string)($drMfTask['title'] ?? ''), 'V2 MFlow 选题任务'),
+    '上下文抽屉 mflow_card 可直接打开 MFlow 内容任务');
 
 $bind = $runPhp("\$_SERVER['HTTP_HOST']='nownexts.com'; \$_SERVER['REQUEST_METHOD']='POST'; \$_GET=['action'=>'bind_offer']; require 'admin/config.php'; \$_SESSION['admin_login']=true; \$_SESSION['admin_user']='boss'; \$_SESSION['admin_role']='admin'; \$_POST=['_csrf_token'=>csrf_token(),'slug'=>'v2-lp-demo','offer_slug'=>'v2-pro-offer','cta_label'=>'立即开通']; require 'api/context-drawer.php';");
 $check(!empty($bind['ok']), '上下文抽屉支持跨模块零复制 bind_offer（直接将 Offer 挂上落地页）');

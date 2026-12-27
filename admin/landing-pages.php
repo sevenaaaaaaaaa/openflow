@@ -119,7 +119,7 @@ require_once dirname(__DIR__) . '/lib/WebsFlowWorkspace.php';
 $wfPostRes = websflow_handle_post();
 $wfPagesCount = count(wf_list_pages(200));
 $defaultView = (isset($_GET['edit']) || isset($_POST['save'])) ? 'aggregate' : 'studio';
-$view = (string)($_GET['view'] ?? $_GET['sub'] ?? $defaultView);
+$view = (string)($_GET['view'] ?? $_GET['tab'] ?? $_GET['sub'] ?? $defaultView);
 if (!in_array($view, ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) {
     $view = $defaultView;
 }
@@ -143,16 +143,16 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
       </div>
     </div>
 
-    <nav class="of-flow-tabs" data-provider="websflow-builder">
-      <a class="of-flow-tab <?=$view === 'studio' ? 'on' : ''?>" href="/landing-pages?view=studio">魔块三栏工场</a>
-      <a class="of-flow-tab <?=$view === 'templates' ? 'on' : ''?>" href="/landing-pages?view=templates">13 套模板库</a>
-      <a class="of-flow-tab <?=$view === 'synced' ? 'on' : ''?>" href="/landing-pages?view=synced">落地页与 H5 (<?=$wfPagesCount?>)</a>
-      <a class="of-flow-tab <?=$view === 'conversion' ? 'on' : ''?>" href="/landing-pages?view=conversion">转化组件与目标 (<?=count($allGoals)?>)</a>
-      <a class="of-flow-tab <?=$view === 'site' ? 'on' : ''?>" href="/landing-pages?view=site">站点与模块工厂</a>
-      <a class="of-flow-tab <?=$view === 'ab' ? 'on' : ''?>" href="/landing-pages?view=ab">A/B z 检验</a>
-      <a class="of-flow-tab <?=$view === 'aggregate' ? 'on' : ''?>" href="/landing-pages?view=aggregate">文章聚合页 (<?=count($pages)?>)</a>
-      <a class="of-flow-tab <?=$view === 'config' ? 'on' : ''?>" href="/landing-pages?view=config">密钥与配置</a>
-    </nav>
+    <?= admin_tab_nav([
+      ['label' => '魔块三栏工场', 'href' => '/landing-pages?view=studio', 'on' => $view === 'studio'],
+      ['label' => '13 套模板库', 'href' => '/landing-pages?view=templates', 'on' => $view === 'templates'],
+      ['label' => '落地页与 H5 (' . (int)$wfPagesCount . ')', 'href' => '/landing-pages?view=synced', 'on' => $view === 'synced'],
+      ['label' => '转化组件与目标 (' . count($allGoals) . ')', 'href' => '/landing-pages?view=conversion', 'on' => $view === 'conversion'],
+      ['label' => '站点与模块工厂', 'href' => '/landing-pages?view=site', 'on' => $view === 'site'],
+      ['label' => 'A/B z 检验', 'href' => '/landing-pages?view=ab', 'on' => $view === 'ab'],
+      ['label' => '文章聚合页 (' . count($pages) . ')', 'href' => '/landing-pages?view=aggregate', 'on' => $view === 'aggregate'],
+      ['label' => '密钥与配置', 'href' => '/landing-pages?view=config', 'on' => $view === 'config'],
+    ], ['provider' => 'websflow-builder', 'aria' => '魔块 WebsFlow 功能']) ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'expanded' => false, 'title' => '✨ 魔块 WebsFlow · Agent 能力画布：描述你要建的落地页/官网/表单，画布直执并串联后续转化']); ?>
 

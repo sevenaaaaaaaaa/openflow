@@ -100,23 +100,30 @@ admin_header('风媒 MFlow · 内容全量中心');
       </div>
     </div>
 
-    <div class="hub-tabs" id="hubTabs">
-      <?php foreach ($topDomains as $dk => $dl): ?>
-        <a class="hub-tab<?= $dk === $activeDomain ? ' on' : '' ?>" href="/content-hub?tab=<?=urlencode($dk)?>"><?=htmlspecialchars($dl)?></a>
-      <?php endforeach; ?>
-      <div class="hub-actions" id="hubActions"></div>
-    </div>
+    <?php
+    $hubTabs = [];
+    foreach ($topDomains as $dk => $dl) {
+        $hubTabs[] = ['label' => $dl, 'href' => '/content-hub?tab=' . urlencode($dk), 'on' => $dk === $activeDomain];
+    }
+    echo admin_tab_nav($hubTabs, [
+        'id'    => 'hubTabs',
+        'aria'  => '风媒 MFlow 功能域',
+        'extra' => '<div class="hub-actions" id="hubActions"></div>',
+    ]);
+    ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'expanded' => false, 'title' => '✨ 风媒 MFlow · Agent 能力画布：描述你的内容/分发/SEO 需求，画布直执并保存为 Flow']); ?>
 
     <?php if ($hubMsg !== ''): ?><?=msg($hubMsgType, $hubMsg)?><?php endif; ?>
 
     <?php if ($activeDomain === 'articles' && count($allowedLegacy) > 1): ?>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-8px 0 14px">
-      <?php foreach ($allowedLegacy as $lk => $lt): ?>
-        <a class="btn <?=$tab === $lk ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/content-hub?tab=<?=urlencode($lk)?>"><?=htmlspecialchars($lt[0])?></a>
-      <?php endforeach; ?>
-    </div>
+    <?php
+    $legacyTabItems = [];
+    foreach ($allowedLegacy as $lk => $lt) {
+        $legacyTabItems[] = ['label' => (string)$lt[0], 'href' => '/content-hub?tab=' . urlencode((string)$lk), 'on' => $tab === $lk];
+    }
+    echo admin_tab_nav($legacyTabItems, ['class' => 'of-flow-tabs-sub', 'aria' => '内容库视图']);
+    ?>
     <?php endif; ?>
 
     <div class="hub-tab-body">
@@ -237,12 +244,14 @@ admin_header('风媒 MFlow · 内容全量中心');
         $seoIfMetrics = inflow_cdp_metrics();
         $seoCounts = ['reports' => $seoReportCount, 'feed' => $seoIfMetrics['insights'], 'verify' => $seoIfMetrics['pending_verifs']];
         ?>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px">
-          <?php foreach (mflow_seo_subs() as $sk => $sl): ?>
-          <a class="btn <?=$seoSub === $sk ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="<?=htmlspecialchars(mflow_seo_url($sk))?>"><?=htmlspecialchars($sl)?><?=isset($seoCounts[$sk]) ? ' (' . (int)$seoCounts[$sk] . ')' : ''?></a>
-          <?php endforeach; ?>
-          <span class="text-sm text-muted" style="margin-left:auto">报告环比、衰减页、情报与验证状态自动同步到 <a href="/insights?tab=glance">inFlow Glance</a></span>
-        </div>
+        <?php
+        $seoTabItems = [];
+        foreach (mflow_seo_subs() as $sk => $sl) {
+            $seoTabItems[] = ['label' => (string)$sl . (isset($seoCounts[$sk]) ? ' (' . (int)$seoCounts[$sk] . ')' : ''), 'href' => mflow_seo_url($sk), 'on' => $seoSub === $sk];
+        }
+        echo admin_tab_nav($seoTabItems, ['class' => 'of-flow-tabs-sub', 'aria' => 'SEO 与 GEO 视图']);
+        ?>
+        <p class="text-sm text-muted" style="margin:-8px 0 14px">报告环比、衰减页、情报与验证状态自动同步到 <a href="/insights?tab=glance">inFlow Glance</a></p>
         <?php if ($seoPost['msg'] !== ''): ?><?=msg($seoPost['type'], $seoPost['msg'])?><?php endif; ?>
 
         <?php if ($seoSub === 'reports'): ?>
@@ -257,7 +266,7 @@ admin_header('风媒 MFlow · 内容全量中心');
             <?php foreach ([
                 ['/seo-center',                  '🔎 SEO 中心',        '站点 SEO 体检 · 批量优化 · 重定向 · 结构化数据 · 爬虫洞察'],
                 ['/geo',                         '🤖 GEO 话题监控',    '追踪 ChatGPT / Perplexity / 豆包 等 AI 搜索引用表现'],
-                ['/content-hub?tab=mflow&mftab=global', '🌐 10 语言 & AI 引用缺口', 'MFlow 原生多语种重写与 AI 引用缺口自动建稿'],
+                ['/content-hub?tab=mflow&mftab=multilang', '🌐 10 语言 & AI 引用缺口', 'MFlow 原生多语种重写与 AI 引用缺口自动建稿'],
                 ['/sentiment',                   '💬 舆情监测',        '全网品牌口碑与竞品讨论热度跟踪'],
                 ['/manage-survey',               '📝 问卷调研',        '调研表单设计与回收统计（/survey-stats）'],
                 ['/manage-nps',                  '⭐ NPS 口碑评分',    '净推荐值采集，联动裂变飞轮自动邀请推广伙伴'],
@@ -337,18 +346,14 @@ admin_header('风媒 MFlow · 内容全量中心');
 </div>
 
 <style>
-.hub-tabs{display:flex;align-items:flex-end;gap:2px;margin:10px 0 18px;border-bottom:1px solid var(--border);overflow-x:auto}
-.hub-tab{padding:10px 14px;font-size:13.5px;font-weight:600;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;transition:.15s;border-radius:8px 8px 0 0;white-space:nowrap}
-.hub-tab:hover{color:var(--fg);background:var(--hover)}
-.hub-tab.on{color:var(--accent);border-bottom-color:var(--accent)}
-.hub-actions{margin-left:auto;display:flex;gap:8px;padding-bottom:8px}
+.hub-actions{margin-left:auto;display:flex;gap:8px;padding:6px 0;align-items:center}
 .hub-actions:empty{display:none}
 .mf-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
 .mf-hub-card{display:flex;flex-direction:column;gap:4px;padding:13px 15px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);text-decoration:none;color:inherit;transition:.15s}
 .mf-hub-card:hover{border-color:var(--accent);background:var(--surface)}
 .mf-hub-card strong{font-size:13.5px}
 .mf-hub-card span{font-size:12px;color:var(--muted);line-height:1.45}
-@media(max-width:840px){.hub-tabs{flex-wrap:wrap}.hub-actions{margin-left:0;width:100%;flex-wrap:wrap;padding:8px 0}}
+@media(max-width:840px){#hubTabs{flex-wrap:wrap}#hubTabs .hub-actions{margin-left:0;width:100%;flex-wrap:wrap;padding:0 0 4px}}
 .hub-tab-body > h1:first-child{display:none}
 .hub-tab-body > .flex > h1{display:none}
 .hub-sub{font-size:13px;color:var(--muted);margin:-6px 0 14px}

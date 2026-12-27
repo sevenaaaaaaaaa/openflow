@@ -24,6 +24,30 @@ const ADMIN_NAV_ALIAS = [
     'flow'             => 'flow-workspace',
     'safefix'          => 'evolution',
     'teams'            => 'today',
+    'command-goal'     => 'command',
+    'command-campaigns' => 'command',
+    'command-flywheel' => 'command',
+    'command-audience' => 'command',
+
+    // ── 触达 Touch · 顶级工作台页内 tab / view → 对应导航子项（侧栏定位与「最近打开」名称一致） ──
+    'content-hub-mflow'     => 'content-hub',
+    'content-hub-articles'  => 'content-library',
+    'content-hub-pages'     => 'content-library',
+    'content-hub-downloads' => 'content-library',
+    'content-hub-podcasts'  => 'content-library',
+    'content-hub-calendar'  => 'content-calendar',
+    'content-hub-structure' => 'content-structure',
+    'content-hub-assets'    => 'dam',
+    'content-hub-seo'       => 'seo-center',
+    'content-hub-io'        => 'ingest',
+    'landing-pages-studio'     => 'landing-pages',
+    'landing-pages-templates'  => 'landing-pages',
+    'landing-pages-synced'     => 'websflow-h5',
+    'landing-pages-conversion' => 'conversion',
+    'landing-pages-site'       => 'pages',
+    'landing-pages-ab'         => 'websflow-ab',
+    'landing-pages-aggregate'  => 'websflow-ab',
+    'landing-pages-config'     => 'landing-pages',
 
     // ── 触达 Touch · 风媒 MFlow（全量内容/日历/结构/素材/SEO&GEO/数据进出） ──
     'article-edit'     => 'content-library',
@@ -101,7 +125,12 @@ const ADMIN_NAV_ALIAS = [
 
     // ── 洞察 Insight · 洞澜 inFlow（Glance · 洞察[CDP/分析归因/人群标签/AB] · 自定义报表 · 埋点与接入） ──
     'insights-glance'   => 'insights',
+    'insights-overview' => 'insights',
     'insights-insight'  => 'analytics',
+    'insights-analytics' => 'analytics',
+    'insights-cdp'      => 'analytics',
+    'insights-abtests'  => 'analytics',
+    'insights-audience' => 'analytics',
     'insights-config'   => 'analytics',
     'insights-console'  => 'analytics',
     'insights-reports'  => 'inflow-reports',
@@ -137,6 +166,16 @@ const ADMIN_NAV_ALIAS = [
     'tag-rules'         => 'analytics',
 
     // ── 个性化 Personalize · 触级 UserLoop（Loop 中心 / 自动化流程 / 触达渠道） ──
+    'automation-journey'    => 'automation',
+    'automation-loops'      => 'automation',
+    'automation-scoring'    => 'automation',
+    'automation-approvals'  => 'automation',
+    'automation-cro'        => 'automation',
+    'automation-identities' => 'automation',
+    'automation-ab'         => 'automation',
+    'automation-archive'    => 'automation',
+    'automation-config'     => 'automation',
+    'automation-omnichannel' => 'automation-channels',
     'ops-stats'            => 'automation',
     'ma-sync'              => 'automation',
     'campaigns'            => 'automation',
@@ -158,6 +197,11 @@ const ADMIN_NAV_ALIAS = [
     'social'               => 'automation-channels',
 
     // ── 销售与生态 Sales · EcoFlow（PayFlow + LearnFlow + CRM + 生态市场） ──
+    'ecoflow-overview'  => 'ecoflow',
+    'ecoflow-ecosystem' => 'ecoflow-eco',
+    'ecoflow-payflow'   => 'ecoflow',
+    'ecoflow-learnflow' => 'ecoflow',
+    'ecoflow-crm'       => 'ecoflow',
     'course-edit'      => 'courses',
     'course-students'  => 'courses',
     'customer-detail'  => 'crm',
@@ -483,7 +527,11 @@ function admin_nav_locate(string $current, string $script = ''): array {
     };
 
     if ($script === '') $script = basename((string)($_SERVER['SCRIPT_FILENAME'] ?? ''), '.php');
-    $tab = isset($_GET['tab']) ? preg_replace('/[^a-z0-9_-]/i', '', (string)$_GET['tab']) : '';
+    // 顶级工作台的页内切换参数不完全统一（多数 ?tab=，WebsFlow 历史 ?view=/?sub=）：
+    // 定位时一并读取，保证侧栏定位 / 「最近打开」名称与当前页内页签一致。
+    $rawTab = $_GET['tab'] ?? '';
+    if ($rawTab === '' && $script === 'landing-pages') $rawTab = $_GET['view'] ?? $_GET['sub'] ?? '';
+    $tab = preg_replace('/[^a-z0-9_-]/i', '', (string)$rawTab);
     if ($script === 'plugin-page' && str_starts_with($current, 'plugin-') && ($hit = $find($current))) return $hit;
     if ($script !== '') {
         if ($tab !== '' && ($hit = $find($script . '-' . $tab))) return $hit;

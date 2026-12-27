@@ -238,16 +238,18 @@ function ac_list_agent_tokens(): array {
  */
 function ac_recent_mcp_audit(int $limit = 15): array {
     $logs = class_exists('AuditLog') ? AuditLog::all() : [];
+    $limit = max(1, $limit);
     $out = [];
-    foreach ($logs as $row) {
+    foreach (array_reverse($logs) as $row) {
         if (!is_array($row)) continue;
         $act = (string)($row['action'] ?? '');
-        if (!str_starts_with($act, 'mcp')) continue;
+        $cat = (string)($row['category'] ?? '');
+        if ($cat !== 'mcp' && stripos($act, 'mcp') !== 0) continue;
         $out[] = [
-            'time'   => (string)($row['time'] ?? ($row['created_at'] ?? '')),
+            'time'   => (string)($row['timestamp'] ?? ($row['time'] ?? ($row['created_at'] ?? ''))),
             'action' => $act,
             'user'   => (string)($row['user'] ?? ($row['actor'] ?? 'mcp')),
-            'detail' => $row['detail'] ?? ($row['meta'] ?? []),
+            'detail' => $row['details'] ?? ($row['detail'] ?? ($row['meta'] ?? [])),
         ];
         if (count($out) >= $limit) break;
     }

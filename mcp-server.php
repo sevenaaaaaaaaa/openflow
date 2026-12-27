@@ -29,7 +29,7 @@ PluginSystem::load_plugins();
 // HTTP 模式：web 请求或显式 --http 参数
 $httpMode = PHP_SAPI !== 'cli' || in_array('--http', $argv ?? []);
 
-// ─── 工具定义（核心 23 工具来自 lib/McpTools.php + 已启用插件动态注册的 MCP 工具）───
+// ─── 工具定义（核心工具来自 lib/McpTools.php + 已启用插件动态注册的 MCP 工具）───
 $tools = mcp_tools();
 foreach (PluginSystem::mcp_tools() as $pTool) {
     $tools[] = [

@@ -143,14 +143,14 @@ admin_header('林下学院 LearnFlow · 课程与训练营');
     </div>
     <p class="sub">林下学院 LearnFlow 课程目录、训练营班期与双点评、学籍台账、每日体检与防盗水印签名，统一融合在「学院与活动」中 · <?=count($courses)?> 门课程 · <?=$lfCampsCount?> 个训练营</p>
 
-    <nav class="of-flow-tabs" data-provider="learnflow-academy">
-      <a class="of-flow-tab <?=$courseTab === 'catalog' ? 'on' : ''?>" href="/manage-courses?tab=catalog">课程目录 (<?=count($courses)?>)</a>
-      <a class="of-flow-tab <?=$courseTab === 'camps' ? 'on' : ''?>" href="/manage-courses?tab=camps">LearnFlow 训练营与双点评 (<?=$lfCampsCount?>)</a>
-      <a class="of-flow-tab <?=$courseTab === 'enrollments' ? 'on' : ''?>" href="/manage-courses?tab=enrollments">学籍台账 (<?=$lfEnrollCount?>)</a>
-      <a class="of-flow-tab <?=$courseTab === 'health' ? 'on' : ''?>" href="/manage-courses?tab=health">每日体检与风险学员</a>
-      <a class="of-flow-tab <?=$courseTab === 'media' ? 'on' : ''?>" href="/manage-courses?tab=media">防盗水印签名</a>
-      <a class="of-flow-tab <?=$courseTab === 'config' ? 'on' : ''?>" href="/manage-courses?tab=config">SKU 映射与配置</a>
-    </nav>
+    <?= admin_tab_nav([
+      ['label' => '课程目录 (' . count($courses) . ')', 'href' => '/manage-courses?tab=catalog', 'on' => $courseTab === 'catalog'],
+      ['label' => 'LearnFlow 训练营与双点评 (' . (int)$lfCampsCount . ')', 'href' => '/manage-courses?tab=camps', 'on' => $courseTab === 'camps'],
+      ['label' => '学籍台账 (' . (int)$lfEnrollCount . ')', 'href' => '/manage-courses?tab=enrollments', 'on' => $courseTab === 'enrollments'],
+      ['label' => '每日体检与风险学员', 'href' => '/manage-courses?tab=health', 'on' => $courseTab === 'health'],
+      ['label' => '防盗水印签名', 'href' => '/manage-courses?tab=media', 'on' => $courseTab === 'media'],
+      ['label' => 'SKU 映射与配置', 'href' => '/manage-courses?tab=config', 'on' => $courseTab === 'config'],
+    ], ['provider' => 'learnflow-academy', 'aria' => '林下学院 LearnFlow 功能']) ?>
 
     <?php if ($courseTab !== 'catalog'): ?>
       <?php

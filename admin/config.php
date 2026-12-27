@@ -856,6 +856,43 @@ function msg(string $type, string $text): string {
 }
 
 /**
+ * 统一后台页内主标签栏（所有顶级工作台与二级页面共用，样式见 assets/admin-ui.css 的 .of-flow-tabs）。
+ *
+ * 约定（docs/ADMIN-UX.md）：
+ * - 页内主 tab 统一用 .of-flow-tabs / .of-flow-tab，当前项带 .on + aria-current="page"；
+ * - 嵌套在中心页里的二级 tab 追加 class "of-flow-tabs-sub"（视觉降级，避免与一级页签抢层级）；
+ * - 簇内兄弟页跳转继续由框架注入的 .of-ctabs 负责，页面不再另造一套 tab 组件；
+ * - $items 每项：['label' => 文案, 'href' => 链接, 'on' => bool, 'raw' => 是否原样输出 HTML（默认 false 会转义）]。
+ *
+ * @param array<int,array{label:string,href:string,on?:bool,raw?:bool}> $items
+ * @param array{id?:string,provider?:string,aria?:string,class?:string,style?:string,extra?:string} $opts
+ */
+function admin_tab_nav(array $items, array $opts = []): string {
+    $cls = 'of-flow-tabs';
+    if (!empty($opts['class'])) {
+        $extraCls = trim((string)preg_replace('/[^a-z0-9 _-]/i', '', (string)$opts['class']));
+        if ($extraCls !== '') $cls .= ' ' . $extraCls;
+    }
+    $attrs = ' class="' . htmlspecialchars($cls) . '"';
+    if (!empty($opts['id'])) $attrs .= ' id="' . htmlspecialchars((string)$opts['id']) . '"';
+    if (!empty($opts['provider'])) $attrs .= ' data-provider="' . htmlspecialchars((string)$opts['provider']) . '"';
+    if (!empty($opts['style'])) $attrs .= ' style="' . htmlspecialchars((string)$opts['style']) . '"';
+    $attrs .= ' aria-label="' . htmlspecialchars((string)($opts['aria'] ?? '页内导航')) . '"';
+
+    $html = '<nav' . $attrs . '>';
+    foreach ($items as $it) {
+        $on = !empty($it['on']);
+        $label = !empty($it['raw'])
+            ? (string)$it['label']
+            : htmlspecialchars((string)$it['label']);
+        $html .= '<a class="of-flow-tab' . ($on ? ' on' : '') . '" href="' . htmlspecialchars((string)$it['href']) . '"'
+               . ($on ? ' aria-current="page"' : '') . '>' . $label . '</a>';
+    }
+    if (!empty($opts['extra'])) $html .= (string)$opts['extra'];
+    return $html . '</nav>';
+}
+
+/**
  * 生成「保留当前标签页」的链接。
  *
  * 子页被 SEO 中心 / 内容中心 / 二级 Tab 页 include 之后，原来的相对链接
@@ -1128,7 +1165,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261211a');   // 20261211a: Flow 五件全原生统一视觉体系与窄屏响应式精修
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261228a');   // 20261228a: 后台页内主标签统一组件 admin_tab_nav + 二级页签层级
 
 function admin_header(string $title): void {
 security_headers();
@@ -2457,7 +2494,7 @@ function fcHelperSend() {
 </style>
 <div class="fc-palette" id="fcPalette">
   <div class="fc-palette-box">
-    <input id="fcPaletteInput" placeholder="搜索页面、文章、落地页、Offer、客户、Flow…（⌘K）" autocomplete="off">
+    <input id="fcPaletteInput" placeholder="搜索页面、文章、落地页、Offer、战役、MFlow 任务、客户、Flow…（⌘K）" autocomplete="off">
     <div class="pal-hint"><span>⌨️ 搜页面或实时对象 · 回车直达或右侧抽屉打开</span><span style="margin-left:auto">ESC 关闭</span></div>
     <div class="fc-palette-list" id="fcPaletteList"></div>
   </div>
@@ -2468,7 +2505,7 @@ function fcHelperSend() {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid var(--border)">
       <div>
         <div style="font-weight:800;font-size:16px">🔌 连接本地强 Agent（MCP & API）</div>
-        <div class="text-xs text-muted">不重造弱智内置聊天框——把 OpenFlow 37+ 项业务能力通过安全 MCP 交给你的 Claude Code / Cursor / Codex / Antigravity</div>
+        <div class="text-xs text-muted">不重造弱智内置聊天框——把 OpenFlow 全量业务能力通过安全 MCP 交给你的 Claude Code / Cursor / Codex / Antigravity</div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="window.ofCloseAgentConnect()">✕</button>
     </div>

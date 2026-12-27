@@ -55,11 +55,13 @@ admin_header('SEO 中心');
     <h1>SEO 中心</h1>
     <p class="sub">页面 SEO、工具、批量策略、站长工具、结构化数据、图片 SEO 与重定向，统一在这里管理</p>
 
-    <div class="seo-tabs">
-      <?php foreach ($allowed as $k => $t): ?>
-        <a class="seo-tab<?= $k === $tab ? ' on' : '' ?>" href="?tab=<?=urlencode($k)?>"><?=htmlspecialchars($t[0])?></a>
-      <?php endforeach; ?>
-    </div>
+    <?php
+    $seoTabItems = [];
+    foreach ($allowed as $k => $t) {
+        $seoTabItems[] = ['label' => (string)$t[0], 'href' => '/seo-center?tab=' . urlencode((string)$k), 'on' => $k === $tab];
+    }
+    echo admin_tab_nav($seoTabItems, ['aria' => 'SEO 工具']);
+    ?>
 
     <div class="seo-tab-body">
       <?php
@@ -75,11 +77,6 @@ admin_header('SEO 中心');
 </div>
 
 <style>
-.seo-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:18px 0 22px;border-bottom:1px solid var(--border);padding-bottom:0}
-.seo-tab{padding:9px 15px;border-radius:8px 8px 0 0;font-size:13.5px;font-weight:600;color:var(--text-2);
-  text-decoration:none;border:1px solid transparent;border-bottom:none;position:relative;top:1px;transition:.15s}
-.seo-tab:hover{background:var(--bg-2);color:var(--text-1)}
-.seo-tab.on{background:var(--bg-1);color:var(--primary);border-color:var(--border);border-bottom:1px solid var(--bg-1)}
 /* 子页正文里第一个 h1 与中心标题重复，隐藏之 */
 .seo-tab-body > h1:first-child{display:none}
 </style>

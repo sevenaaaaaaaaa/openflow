@@ -172,13 +172,13 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       </div>
     </div>
 
-    <nav class="of-flow-tabs">
-      <a class="of-flow-tab <?=$tab === 'overview' ? 'on' : ''?>" href="/ecoflow?tab=overview">🌐 商业与生态总览</a>
-      <a class="of-flow-tab <?=$tab === 'ecosystem' ? 'on' : ''?>" href="/ecoflow?tab=ecosystem">🧩 插件生态 & AI 入驻 (<?=count($ecoPlugins)?>)</a>
-      <a class="of-flow-tab <?=$tab === 'payflow' ? 'on' : ''?>" href="/ecoflow?tab=payflow">💰 PayFlow 交易</a>
-      <a class="of-flow-tab <?=$tab === 'learnflow' ? 'on' : ''?>" href="/ecoflow?tab=learnflow">🎓 LearnFlow 学院与活动</a>
-      <a class="of-flow-tab <?=$tab === 'crm' ? 'on' : ''?>" href="/ecoflow?tab=crm">🤝 CRM 客户与商机</a>
-    </nav>
+    <?= admin_tab_nav([
+      ['label' => '🌐 商业与生态总览', 'href' => '/ecoflow?tab=overview', 'on' => $tab === 'overview'],
+      ['label' => '🧩 插件生态 & AI 入驻 (' . count($ecoPlugins) . ')', 'href' => '/ecoflow?tab=ecosystem', 'on' => $tab === 'ecosystem'],
+      ['label' => '💰 PayFlow 交易', 'href' => '/ecoflow?tab=payflow', 'on' => $tab === 'payflow'],
+      ['label' => '🎓 LearnFlow 学院与活动', 'href' => '/ecoflow?tab=learnflow', 'on' => $tab === 'learnflow'],
+      ['label' => '🤝 CRM 客户与商机', 'href' => '/ecoflow?tab=crm', 'on' => $tab === 'crm'],
+    ], ['aria' => 'EcoFlow 功能']) ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'sales', 'expanded' => false, 'title' => '✨ 生态 EcoFlow · Agent 能力画布：描述你的收款/卖课/CRM/插件需求，画布直执并保存为 Flow']); ?>
 

@@ -33,11 +33,55 @@ $check = static function (bool $cond, string $msg) use (&$pass, &$fail): void {
 
 echo "=== V1 Intent-to-Canvas → Flow/Loop Contract Test ===\n";
 
-// 1. 能力目录完整性 + ApiPolicy 登记
+// 1. 能力目录完整性 + ApiPolicy 登记 + 现行后台 IA 路由有效性（MFlow/inFlow/UserLoop 大改后防回归）
 $cat = ic_node_catalog();
 $check(count($cat) === 14, 'IntentCanvas 注册全部 14 个覆盖五大引擎的真实可执行后台能力节点');
 $check(isset(api_policy_defaults()['intent-canvas']) && api_policy_defaults()['intent-canvas']['tier'] === 'admin', 'api/intent-canvas.php 已在 ApiPolicy 显式登记为 admin');
 $check(empty(api_policy_unregistered_endpoints()), '全仓无未登记 API 端点');
+
+// 按现行后台页签白名单核对 V1 所有深链（防止 MFlow 分 tab / inFlow 合并 / UserLoop 精简入口后链接失效）
+$adminUrlOk = static function (string $u): bool {
+    $parts = parse_url($u);
+    if (!is_array($parts) || empty($parts['path'])) return false;
+    $name = ltrim((string)$parts['path'], '/');
+    if ($name === '' || !is_file(dirname(__DIR__) . '/admin/' . $name . '.php')) return false;
+    parse_str((string)($parts['query'] ?? ''), $q);
+    $frag = (string)($parts['fragment'] ?? '');
+    switch ($name) {
+        case 'content-hub':
+            if (!in_array((string)($q['tab'] ?? 'mflow'), ['mflow', 'articles', 'calendar', 'structure', 'assets', 'seo', 'io'], true)) return false;
+            if (isset($q['mftab']) && !in_array((string)$q['mftab'], ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'], true)) return false;
+            if (isset($q['sub']) && ((string)($q['tab'] ?? '') === 'seo') && !in_array((string)$q['sub'], ['tools', 'reports', 'feed', 'verify'], true)) return false;
+            break;
+        case 'landing-pages':
+            if (isset($q['view']) && !in_array((string)$q['view'], ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) return false;
+            break;
+        case 'insights':
+            if (!in_array((string)($q['tab'] ?? ''), ['glance', 'insight', 'reports', 'tracking', 'config', 'console'], true)) return false;
+            if ($frag !== '' && (!in_array($frag, ['cdp', 'analysis', 'audience', 'ab'], true) || (string)($q['tab'] ?? '') !== 'insight')) return false;
+            break;
+        case 'automation':
+            if (isset($q['tab']) && !in_array((string)$q['tab'], ['loop', 'flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'cro', 'channels', 'config'], true)) return false;
+            break;
+        case 'ecoflow':
+            if (isset($q['tab']) && !in_array((string)$q['tab'], ['overview', 'ecosystem', 'payflow', 'learnflow', 'crm'], true)) return false;
+            break;
+        case 'command':
+            if (isset($q['tab']) && !in_array((string)$q['tab'], ['goal', 'campaigns', 'decisions', 'flywheel', 'audience'], true)) return false;
+            break;
+    }
+    return true;
+};
+$badDeep = [];
+foreach ($cat as $nid => $node) {
+    $du = (string)($node['deep_url'] ?? '');
+    if (!$adminUrlOk($du)) $badDeep[] = $nid . ':' . $du;
+}
+$check($badDeep === [], 'V1 全部节点深链均命中现行后台页签/锚点白名单', implode(', ', $badDeep));
+$check(($cat['mflow_distribute']['deep_url'] ?? '') === '/content-hub?tab=mflow&mftab=distributions', 'MFlow 分发节点直达 MFlow 分发中心（mftab=distributions）');
+$check(($cat['userloop_wechat']['deep_url'] ?? '') === '/automation?tab=channels', 'UserLoop 私域节点使用规范化触达渠道入口（tab=channels，不再依赖 omnichannel 旧别名）');
+$chSrc = (string)file_get_contents(__DIR__ . '/../admin/content-hub.php');
+$check(!str_contains($chSrc, 'mftab=global') && str_contains($chSrc, 'mftab=multilang'), 'MFlow SEO 工具卡不再指向已废弃的 mftab=global（改为 multilang 多语种工作台）');
 
 // 2. 多类真实企业单点意图 → 精准编排主画布节点 + 备选扩展能力池
 $p1 = ic_plan_from_intent('我想做一个落地页收集潜客，填完表自动发欢迎邮件并监测转化数据', 'studio');
@@ -72,6 +116,21 @@ $check(!empty($eEmail['ok']) && !empty($eEmail['data']['flow_id']), '画布内�
 $eOffer = ic_execute_node('ecoflow_offer', ['title' => 'V1 测试会员包', 'price' => 299, 'category' => 'membership'], 'boss');
 $check(!empty($eOffer['ok']) && str_contains((string)($eOffer['snippet'] ?? ''), 'data-payflow-buy'), '画布内直接执行 EcoFlow Offer 节点，真实创建商品并输出 1 行收银按钮');
 
+$eDist = ic_execute_node('mflow_distribute', ['title' => 'V1 分发实测', 'channel' => 'wechat', 'tone' => '专业干货'], 'boss');
+$check(!empty($eDist['ok']) && ($eDist['artifact_url'] ?? '') === '/content-hub?tab=mflow&mftab=distributions',
+    '画布执行 MFlow 分发节点后产物链接直达分发队列（mftab=distributions）');
+
+$eWechat = ic_execute_node('userloop_wechat', ['name' => 'V1 企微承接流', 'tag' => 'V1 私域意向'], 'boss');
+$check(!empty($eWechat['ok']) && ($eWechat['artifact_url'] ?? '') === '/automation?tab=channels',
+    '画布执行 UserLoop 微信节点后产物链接使用规范化触达渠道入口（tab=channels）');
+
+$badArtifacts = [];
+foreach ([$eLanding, $eTrack, $eEmail, $eOffer, $eDist, $eWechat] as $res) {
+    $au = (string)($res['artifact_url'] ?? '');
+    if ($au === '' || !$adminUrlOk($au)) $badArtifacts[] = $au;
+}
+$check($badArtifacts === [], 'V1 节点执行返回的产物链接全部命中现行后台路由', implode(', ', $badArtifacts));
+
 // 4. 一键保存为 Flow + 升级为持续 Loop（复用 CanvasSystem / FlowWorkspace / LoopLifecycle）
 $saved = ic_save_as_flow([
     'name'     => '获客到收款 V1 首条 Flow',
@@ -92,11 +151,21 @@ $check(!empty($fw['definition']) && ($fw['definition']['id'] ?? '') === (string)
 $loops = loop_lifecycle_read();
 $check(count((array)($loops['definitions'] ?? [])) === 1, '升级后的 Loop 正式落盘 LoopLifecycle（与现有 Loop 模式无缝统一）');
 
+$saveLogs = array_values(array_filter(AuditLog::all(), static fn($l): bool => is_array($l)
+    && ($l['category'] ?? '') === 'flow'
+    && (string)($l['details']['flow_id'] ?? '') === (string)$saved['flow_id']));
+$check(count($saveLogs) === 1, '保存意图画布 Flow 写入真实审计日志（flow 分类含 flow_id/mode/nodes）');
+
 // 5. 全局 Studio + 五大 TIPS 入口 + Onboarding 全部挂载了 Agent 能力画布，且传统入口零删除
 foreach (['admin/studio.php', 'admin/onboarding.php', 'admin/content-hub.php', 'admin/landing-pages.php', 'admin/insights.php', 'admin/automation.php', 'admin/ecoflow.php'] as $f) {
     $src = (string)file_get_contents(__DIR__ . '/../' . $f);
     $check(str_contains($src, 'render_intent_canvas_widget('), "{$f} 已挂载 V1 Agent 需求→能力画布入口");
 }
+$autoSrc = (string)file_get_contents(__DIR__ . '/../admin/automation.php');
+$wPos = strpos($autoSrc, 'render_intent_canvas_widget(');
+$wBefore = $wPos !== false ? substr($autoSrc, max(0, $wPos - 220), 220) : '';
+$check($wPos !== false && !str_contains($wBefore, "auTab !== 'loop'") && substr_count($autoSrc, 'render_intent_canvas_widget(') === 1,
+    '/automation 默认 Loop 中心 tab 不再隐藏 V1 能力画布入口（无条件渲染一次）');
 
 // 清理临时目录
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);

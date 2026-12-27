@@ -398,6 +398,9 @@ body[data-sb="closed"] .of-selbar{left:14px}
   border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:8px 8px 0 0;transition:.15s}
 .of-flow-tab:hover{color:var(--fg);background:var(--hover)}
 .of-flow-tab.on{color:var(--accent);border-bottom-color:var(--accent);background:color-mix(in oklch,var(--accent-soft) 55%,transparent)}
+/* 嵌套在中心页里的二级页签（如 MFlow 嵌在 content-hub 内）：视觉降级，与一级页签拉开层级 */
+.of-flow-tabs-sub{margin-top:-6px;margin-bottom:14px}
+.of-flow-tabs-sub .of-flow-tab{padding:7px 12px;font-size:var(--fs-md)}
 
 .of-flow-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .of-flow-table-wrap table,.of-plugin-main .card table{min-width:560px}

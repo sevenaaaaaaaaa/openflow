@@ -538,10 +538,12 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
 .ulc-ok{color:var(--ok)} .ulc-bad{color:var(--danger)} .ulc-warn{color:var(--warn)}
 .ulc-more{position:relative;margin:0 0 2px auto;flex:0 0 auto}
 .ulc-more summary{cursor:pointer;list-style:none;font-size:12px;color:var(--muted);padding:6px 10px;border:1px solid var(--border);border-radius:99px;background:var(--surface);white-space:nowrap}
+.ulc-more.on summary{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .ulc-more summary::-webkit-details-marker{display:none}
 .ulc-more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--surface-strong);border:1px solid var(--border);border-radius:12px;padding:8px;min-width:210px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:2px}
 .ulc-more-menu a{padding:7px 10px;border-radius:8px;font-size:12.5px;color:var(--fg);text-decoration:none;white-space:nowrap}
 .ulc-more-menu a:hover{background:var(--hover)}
+.ulc-more-menu a.on{color:var(--accent);font-weight:700;background:var(--accent-soft)}
 .ulc-ai-box{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:14px}
 .ulc-mcp{font-family:var(--font-mono);font-size:11.5px;background:var(--hover);padding:8px 10px;border-radius:8px;color:var(--muted);overflow:auto;white-space:pre-wrap;word-break:break-word;line-height:1.7}
 .ulc-tabs-row{display:flex;align-items:center;gap:8px;margin:0 0 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
@@ -598,32 +600,31 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
       </div>
     </div>
 
+    <?php $auMoreTools = ['journey', 'loops', 'scoring', 'approvals', 'cro', 'identities', 'ab', 'archive', 'config']; $auMoreActive = in_array($auTab, $auMoreTools, true); ?>
     <div class="ulc-tabs-row">
-      <nav class="of-flow-tabs" data-provider="userloop-engine">
-        <a class="of-flow-tab <?=$auTab === 'loop' ? 'on' : ''?>" href="/automation">Loop 中心</a>
-        <a class="of-flow-tab <?=$auTab === 'flows' ? 'on' : ''?>" href="/automation?tab=flows">自动化流程 (<?=count($flows)?>)</a>
-        <a class="of-flow-tab <?=$auTab === 'channels' ? 'on' : ''?>" href="/automation?tab=channels">触达渠道</a>
-      </nav>
-      <details class="ulc-more">
+      <?= admin_tab_nav([
+        ['label' => 'Loop 中心', 'href' => '/automation', 'on' => $auTab === 'loop'],
+        ['label' => '自动化流程 (' . count($flows) . ')', 'href' => '/automation?tab=flows', 'on' => $auTab === 'flows'],
+        ['label' => '触达渠道', 'href' => '/automation?tab=channels', 'on' => $auTab === 'channels'],
+      ], ['provider' => 'userloop-engine', 'aria' => '触级 UserLoop 功能']) ?>
+      <details class="ulc-more<?= $auMoreActive ? ' on' : '' ?>"<?= $auMoreActive ? ' open' : '' ?>>
         <summary>更多工具 ▾</summary>
         <div class="ulc-more-menu">
-          <a href="/automation?tab=journey">8 阶段旅程</a>
-          <a href="/automation?tab=loops">Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
-          <a href="/automation?tab=scoring">Churn / LTV / STO 评分</a>
-          <a href="/automation?tab=approvals">AI 风险审批 (<?=$ulKpi['pending_decisions']?>)</a>
-          <a href="/automation?tab=cro">活动与动态 CRO</a>
-          <a href="/automation?tab=identities">实名台账</a>
-          <a href="/automation?tab=ab">A/B z 检验</a>
-          <a href="/automation?tab=archive">原报文归档</a>
-          <a href="/automation?tab=config">桥接配置</a>
+          <a href="/automation?tab=journey"<?=$auTab === 'journey' ? ' class="on" aria-current="page"' : ''?>>8 阶段旅程</a>
+          <a href="/automation?tab=loops"<?=$auTab === 'loops' ? ' class="on" aria-current="page"' : ''?>>Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
+          <a href="/automation?tab=scoring"<?=$auTab === 'scoring' ? ' class="on" aria-current="page"' : ''?>>Churn / LTV / STO 评分</a>
+          <a href="/automation?tab=approvals"<?=$auTab === 'approvals' ? ' class="on" aria-current="page"' : ''?>>AI 风险审批 (<?=$ulKpi['pending_decisions']?>)</a>
+          <a href="/automation?tab=cro"<?=$auTab === 'cro' ? ' class="on" aria-current="page"' : ''?>>活动与动态 CRO</a>
+          <a href="/automation?tab=identities"<?=$auTab === 'identities' ? ' class="on" aria-current="page"' : ''?>>实名台账</a>
+          <a href="/automation?tab=ab"<?=$auTab === 'ab' ? ' class="on" aria-current="page"' : ''?>>A/B z 检验</a>
+          <a href="/automation?tab=archive"<?=$auTab === 'archive' ? ' class="on" aria-current="page"' : ''?>>原报文归档</a>
+          <a href="/automation?tab=config"<?=$auTab === 'config' ? ' class="on" aria-current="page"' : ''?>>桥接配置</a>
           <a href="/cdp">CDP 数据中台 →</a>
         </div>
       </details>
     </div>
 
-    <?php if ($auTab !== 'loop'): ?>
-      <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize', 'expanded' => false, 'title' => '✨ 触级 UserLoop · Agent 能力画布：说出你要做的邮件/私域/自动触达，画布直执并保存为 Flow']); ?>
-    <?php endif; ?>
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize', 'expanded' => false, 'title' => '✨ 触级 UserLoop · Agent 能力画布：说出你要做的邮件/私域/自动触达，画布直执并保存为 Flow']); ?>
 
     <?php if ($auTab === 'loop'): ?>
       <div class="of-flow-kpis" style="margin-bottom:4px">
@@ -1002,12 +1003,12 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
 
     <?php else: ?>
       <?php if (in_array($auTab, ['identities', 'ab', 'archive', 'config'], true)): ?>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px">
-        <a class="btn <?=$auTab === 'identities' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=identities">实名台账 (<?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?>)</a>
-        <a class="btn <?=$auTab === 'ab' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=ab">A/B z 检验</a>
-        <a class="btn <?=$auTab === 'archive' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=archive">原报文归档</a>
-        <a class="btn <?=$auTab === 'config' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=config">桥接配置</a>
-      </div>
+      <?= admin_tab_nav([
+        ['label' => '实名台账 (' . number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0)) . ')', 'href' => '/automation?tab=identities', 'on' => $auTab === 'identities'],
+        ['label' => 'A/B z 检验', 'href' => '/automation?tab=ab', 'on' => $auTab === 'ab'],
+        ['label' => '原报文归档', 'href' => '/automation?tab=archive', 'on' => $auTab === 'archive'],
+        ['label' => '桥接配置', 'href' => '/automation?tab=config', 'on' => $auTab === 'config'],
+      ], ['class' => 'of-flow-tabs-sub', 'aria' => 'UserLoop 细分工具']) ?>
       <?php endif; ?>
 
       <?php if ($auTab === 'cro'): ?>

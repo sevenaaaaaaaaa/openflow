@@ -154,6 +154,14 @@ function cp_items(): array {
     $add('flow', '运营主线（三流联动总览）', '/flow', '🔄', $sec, 'flow 主线 联动 数据流 内容流 价值流');
     $add('settings', '经营驾驶舱', '/dashboard', '📊', $sec, 'dashboard 驾驶舱 经营');
     $add('analytics', 'Glance 经营总览', '/insights?tab=glance', '📉', $sec, 'analytics glance 统计 访问 运营分析 漏斗 rfm');
+    $add('analytics', 'inFlow 洞察（CDP · 分群 · A/B）', '/insights?tab=insight', '🔬', $sec, 'inflow insight 洞察 cdp 分群 人群 标签 ab 归因');
+    $add('analytics', '自定义报表（ProDeck 同步）', '/insights?tab=reports', '📑', $sec, 'inflow report 自定义报表 prodeck');
+    $add('analytics', '埋点与数据接入', '/insights?tab=tracking', '📡', $sec, 'inflow tracking 埋点 接入 track.js');
+    $add('settings', 'UserLoop 个性化 Loop 中心', '/automation', '♻️', $sec, 'userloop automation loop 个性化 自动汇总洞察');
+    $add('settings', '触达渠道（邮件/微信/企微）', '/automation?tab=channels', '📨', $sec, 'userloop channels 触达渠道 邮件 微信 企微');
+    $add('articles', 'MFlow 内容生产看板', '/content-hub?tab=mflow', '🏭', $sec, 'mflow 生产看板 内容工厂 选题 分发');
+    $add('settings', 'MFlow SEO 与 GEO', '/content-hub?tab=seo', '🔍', $sec, 'mflow seo geo 搜索 大模型引用 情报 验证');
+    $add('', '统一拍板台', '/command?tab=decisions', '⚖️', $sec, 'command 拍板 审批 decision 待办');
 
     // ── 系统 ──
     $sec = '系统设置';

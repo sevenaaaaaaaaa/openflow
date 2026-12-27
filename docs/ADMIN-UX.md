@@ -170,3 +170,19 @@ v1 的七个区（概览/内容/社区/增长/数据/商业/系统）把 148 条
 聊天窗联动钩子 `window.OFWaifu.onSend/onReceive/onError/onChatToggle`。
 降级：≤840px / prefers-reduced-motion / 无 WebGL / 会话隐藏 → 旧圆形 FAB 兜底。
 助手默认皮肤改用后台 token（暗色模式自适应），其余四套显式皮肤保留。
+
+## 十一、顶级入口基础交互统一（2026-12-28）
+
+> 调研与待拍板事项见 [`docs/ADMIN-ENTRY-UNIFICATION-REPORT.md`](ADMIN-ENTRY-UNIFICATION-REPORT.md)。本节只写已生效的约定。
+
+**页内主标签只用一个组件**：`admin/config.php` 的 `admin_tab_nav(array $items, array $opts = [])` 输出 `.of-flow-tabs > .of-flow-tab`，当前项自动带 `.on` + `aria-current="page"`。`$items` 每项 `['label'=>?, 'href'=>?, 'on'=>bool, 'raw'=>bool]`，可选 `id` / `provider` / `aria` / `class` / `style` / `extra`。新页面不要另造 `.hub-tabs` / `.seo-tabs` / 私有 `.tabs` 主导航。
+
+**三层导航语义**：
+
+1. `.of-ctabs`：框架注入的簇内兄弟页胶囊条（侧栏只放聚合入口时，兄弟页在这里真跳转）；
+2. `.of-flow-tabs`：页内一级主标签（顶级工作台与 `admin_tab_nav()` 渲染的结果）；
+3. `.of-flow-tabs-sub`：嵌套在中心页里的二级标签（如 content-hub 内的 MFlow / 内容库 / SEO 子视图）。MFlow 以 `embedded=true` 渲染时自动降级。
+
+**页签 URL 约定**：一级页签优先统一用 `?tab=`；历史入口 `?view=` / `?sub=` 继续兼容（`landing-pages` 已接受 `tab` 别名，导航定位 `admin_nav_locate()` 同时读取 `view`/`sub`）。导航树里新增页签时，把 `script-tab` 映射补进 `includes/admin-nav.php` 的 `ADMIN_NAV_ALIAS`，保证定位与「最近打开」名称正确。
+
+**隐藏工具**：`/automation` 的「更多工具」在进入隐藏页签时自动展开并高亮当前项，不允许出现「三个主标签都不亮」的状态。

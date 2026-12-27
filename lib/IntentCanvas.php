@@ -48,7 +48,7 @@ function ic_node_catalog(): array {
             'icon'      => '🚀',
             'title'     => '多平台内容分发',
             'summary'   => '为公众号 / 小红书 / 知乎 / X / LinkedIn 生成对应语调的分发任务并入队',
-            'deep_url'  => '/content-hub?tab=mflow',
+            'deep_url'  => '/content-hub?tab=mflow&mftab=distributions',
             'deep_label'=> '进 MFlow 分发中心',
             'canvas_type' => 'publish_content',
             'keywords'  => ['分发', '多平台', '公众号', '小红书', '知乎', '推特', '社媒', '同步', '发布', 'distribute', 'social'],
@@ -139,7 +139,7 @@ function ic_node_catalog(): array {
             'title'     => '接入网站数据监测与埋点',
             'summary'   => '生成 1 行全站统计与行为埋点脚本，并实时检测当前站点是否已收到数据心跳',
             'deep_url'  => '/insights?tab=tracking',
-            'deep_label'=> '进 inFlow 埋点与热力图',
+            'deep_label'=> '进 inFlow 埋点与接入',
             'canvas_type' => 'trigger',
             'keywords'  => ['数据', '监测', '统计', '埋点', '分析', '归因', '流量', '访客', '热力图', 'cdp', 'inflow', 'analytics', 'track'],
             'fields'    => [
@@ -203,8 +203,8 @@ function ic_node_catalog(): array {
             'icon'      => '💬',
             'title'     => '微信 / 企微私域跟进',
             'summary'   => '配置新线索进入后自动企微提醒/服务号打标，承接国内私域转化',
-            'deep_url'  => '/automation?tab=omnichannel',
-            'deep_label'=> '进微信与企微生态',
+            'deep_url'  => '/automation?tab=channels',
+            'deep_label'=> '进触达渠道（微信/企微）',
             'canvas_type' => 'tag',
             'keywords'  => ['微信', '企微', '企业微信', '私域', '社群', '模板消息', 'wechat', 'wecom'],
             'fields'    => [
@@ -464,7 +464,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             return [
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => "已为「{$title}」创建 {$ch} 渠道分发任务，进入 MFlow 分发队列。",
-                'artifact_label' => '去 MFlow 查看分发队列', 'artifact_url' => '/content-hub?tab=mflow',
+                'artifact_label' => '去 MFlow 查看分发队列', 'artifact_url' => '/content-hub?tab=mflow&mftab=distributions',
                 'data' => ['task_id' => $tid, 'dist' => $d['item'] ?? $d],
             ];
         }
@@ -562,7 +562,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             return [
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => '已生成 1 行全站数据监测埋点代码，复制贴入目标网站 <head> 即可实时接收访问与转化事件' . ($recentCount > 0 ? "（近 24 小时已收到 {$recentCount} 条事件心跳）。" : '。'),
-                'artifact_label' => '进入 inFlow 埋点与实时数据', 'artifact_url' => '/insights?tab=tracking',
+                'artifact_label' => '进入 inFlow 埋点与接入', 'artifact_url' => '/insights?tab=tracking',
                 'snippet' => $snippet,
                 'data' => ['recent_events_24h' => $recentCount],
             ];
@@ -644,7 +644,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             return [
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => "已创建微信/企微私域跟进流「{$name}」（自动打标：{$tag}）。",
-                'artifact_label' => '去配置企微与公众号', 'artifact_url' => '/automation?tab=omnichannel',
+                'artifact_label' => '去配置触达渠道（微信/企微）', 'artifact_url' => '/automation?tab=channels',
                 'data' => ['flow_id' => $fid],
             ];
         }
@@ -806,11 +806,10 @@ function ic_save_as_flow(array $in, string $operator = 'admin'): array {
         }
     }
 
-    if (class_exists('AuditLog') && method_exists('AuditLog', 'record')) {
-        try {
-            AuditLog::record('intent_canvas_save_flow', $operator, ['flow_id' => $canvasId, 'mode' => $mode, 'nodes' => $nodeIds]);
-        } catch (\Throwable $e) {}
-    }
+    $auditDetails = ['flow_id' => $canvasId, 'mode' => $mode, 'nodes' => $nodeIds];
+    try {
+        audit('保存意图画布 Flow', 'flow', $auditDetails);
+    } catch (\Throwable $e) {}
 
     return [
         'ok'           => true,

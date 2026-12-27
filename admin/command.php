@@ -226,13 +226,13 @@ admin_header('增长指挥舱 · Command OS');
       </div>
     </div>
 
-    <nav class="of-flow-tabs">
-      <a class="of-flow-tab <?=$cmdTab === 'goal' ? 'on' : ''?>" href="/command?tab=goal">🎯 目标指挥舱（跨 TIPS 编排）</a>
-      <a class="of-flow-tab <?=$cmdTab === 'campaigns' ? 'on' : ''?>" href="/command?tab=campaigns">🚀 战役与全品类 Offer</a>
-      <a class="of-flow-tab <?=$cmdTab === 'decisions' ? 'on' : ''?>" href="/command?tab=decisions">⚡ 统一拍板台 (<?=(int)$inbox['total']?>)</a>
-      <a class="of-flow-tab <?=$cmdTab === 'flywheel' ? 'on' : ''?>" href="/command?tab=flywheel">🔁 裂变飞轮 & 周报复盘</a>
-      <a class="of-flow-tab <?=$cmdTab === 'audience' ? 'on' : ''?>" href="/command?tab=audience">🔍 一句话圈人 & 对象全景</a>
-    </nav>
+    <?= admin_tab_nav([
+      ['label' => '🎯 目标指挥舱（跨 TIPS 编排）', 'href' => '/command?tab=goal', 'on' => $cmdTab === 'goal'],
+      ['label' => '🚀 战役与全品类 Offer', 'href' => '/command?tab=campaigns', 'on' => $cmdTab === 'campaigns'],
+      ['label' => '⚡ 统一拍板台 (' . (int)$inbox['total'] . ')', 'href' => '/command?tab=decisions', 'on' => $cmdTab === 'decisions'],
+      ['label' => '🔁 裂变飞轮 & 周报复盘', 'href' => '/command?tab=flywheel', 'on' => $cmdTab === 'flywheel'],
+      ['label' => '🔍 一句话圈人 & 对象全景', 'href' => '/command?tab=audience', 'on' => $cmdTab === 'audience'],
+    ], ['aria' => '增长指挥舱功能']) ?>
 
     <?php if ($cmdMsg): ?><?=msg($cmdMsgType, $cmdMsg)?><?php endif; ?>
 

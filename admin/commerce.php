@@ -151,16 +151,16 @@ admin_header('统一交易中心');
     </div>
 
     <?php if ($pfEnabled): ?>
-    <nav class="of-flow-tabs" data-provider="payflow-commerce">
-      <a class="of-flow-tab <?=$tab === 'finance' ? 'on' : ''?>" href="/commerce?tab=finance">财务看板</a>
-      <a class="of-flow-tab <?=$tab === 'orders' ? 'on' : ''?>" href="/commerce?tab=orders">四通道订单</a>
-      <a class="of-flow-tab <?=$tab === 'exceptions' ? 'on' : ''?>" href="/commerce?tab=exceptions">异常订单中心<?=$pfExcOpen > 0 ? " ({$pfExcOpen})" : ''?></a>
-      <a class="of-flow-tab <?=$tab === 'subscriptions' ? 'on' : ''?>" href="/commerce?tab=subscriptions">统一订阅与重试</a>
-      <a class="of-flow-tab <?=$tab === 'products' ? 'on' : ''?>" href="/commerce?tab=products">数字商品 (<?=$stats['published']?>)</a>
-      <a class="of-flow-tab <?=$tab === 'coupons' ? 'on' : ''?>" href="/commerce?tab=coupons">优惠券与兑换券</a>
-      <a class="of-flow-tab <?=$tab === 'commissions' ? 'on' : ''?>" href="/commerce?tab=commissions">佣金与提现 (<?=(int)($pfRev['pending_withdrawals'] ?? 0)?>)</a>
-      <a class="of-flow-tab <?=$tab === 'deliveries' ? 'on' : ''?>" href="/commerce?tab=deliveries">虚拟货发货</a>
-    </nav>
+    <?= admin_tab_nav([
+      ['label' => '财务看板', 'href' => '/commerce?tab=finance', 'on' => $tab === 'finance'],
+      ['label' => '四通道订单', 'href' => '/commerce?tab=orders', 'on' => $tab === 'orders'],
+      ['label' => '异常订单中心' . ($pfExcOpen > 0 ? ' (' . $pfExcOpen . ')' : ''), 'href' => '/commerce?tab=exceptions', 'on' => $tab === 'exceptions'],
+      ['label' => '统一订阅与重试', 'href' => '/commerce?tab=subscriptions', 'on' => $tab === 'subscriptions'],
+      ['label' => '数字商品 (' . (int)$stats['published'] . ')', 'href' => '/commerce?tab=products', 'on' => $tab === 'products'],
+      ['label' => '优惠券与兑换券', 'href' => '/commerce?tab=coupons', 'on' => $tab === 'coupons'],
+      ['label' => '佣金与提现 (' . (int)($pfRev['pending_withdrawals'] ?? 0) . ')', 'href' => '/commerce?tab=commissions', 'on' => $tab === 'commissions'],
+      ['label' => '虚拟货发货', 'href' => '/commerce?tab=deliveries', 'on' => $tab === 'deliveries'],
+    ], ['provider' => 'payflow-commerce', 'aria' => '统一交易中心功能']) ?>
     <?php endif; ?>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>

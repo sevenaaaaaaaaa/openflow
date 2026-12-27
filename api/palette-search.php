@@ -4,7 +4,8 @@ declare(strict_types=1);
  * V2 · ⌘K 全局实时业务对象搜索（/api/palette-search）
  *
  * 打破「纯文字菜单导航」：在 ⌘K 输入任意关键词，实时检索文章、魔块落地页、
- * 全品类 Offer、增长战役、CRM 线索与 Studio Canvas Flow，选中直接右侧抽屉原位打开！
+ * 全品类 Offer、增长战役、MFlow 内容任务、CRM 线索与 Studio Canvas Flow，
+ * 选中直接右侧抽屉原位打开！
  */
 require_once dirname(__DIR__) . '/admin/config.php';
 require_once dirname(__DIR__) . '/lib/CanvasSystem.php';
@@ -86,7 +87,49 @@ try {
     }
 } catch (\Throwable $e) {}
 
-// 4. 文章
+// 4. 统一增长战役（Offer + MFlow + 落地页 + 分群）
+try {
+    foreach (of_campaign_list([], 30) as $c) {
+        if (!is_array($c) || empty($c['id'])) continue;
+        $label = (string)($c['title'] ?? $c['slug'] ?? $c['id']);
+        $slug = (string)($c['slug'] ?? $c['id']);
+        if (!$match($label . ' ' . $slug . ' ' . (string)($c['utm_campaign'] ?? ''))) continue;
+        $target = (float)($c['target_revenue'] ?? 0);
+        $items[] = [
+            'section'     => '🚀 增长战役',
+            'icon'        => '🚀',
+            'label'       => $label,
+            'sub'         => (string)($c['status'] ?? 'active') . ($target > 0 ? (' · 目标 ¥' . number_format($target, 0)) : '') . ' · ' . $slug,
+            'url'         => '/command?tab=campaigns',
+            'drawer_kind' => 'campaign',
+            'drawer_id'   => (string)$c['id'],
+        ];
+    }
+} catch (\Throwable $e) {}
+
+// 5. MFlow 内容生产任务
+try {
+    if (is_file(dirname(__DIR__) . '/lib/MFlowFactory.php')) {
+        require_once dirname(__DIR__) . '/lib/MFlowFactory.php';
+        foreach (mflow_task_list(['project_id' => '*'], 40) as $t) {
+            if (!is_array($t) || empty($t['id'])) continue;
+            $label = (string)($t['title'] ?? $t['id']);
+            if (!$match($label . ' ' . (string)($t['excerpt'] ?? '') . ' ' . (string)($t['id'] ?? ''))) continue;
+            $stage = (string)($t['stage'] ?? 'queued');
+            $items[] = [
+                'section'     => '📋 MFlow 内容任务',
+                'icon'        => '📋',
+                'label'       => $label,
+                'sub'         => (string)(MFLOW_STAGE_LABELS[$stage] ?? $stage) . ' · ' . (string)($t['priority'] ?? 'normal'),
+                'url'         => '/content-hub?tab=mflow',
+                'drawer_kind' => 'mflow_card',
+                'drawer_id'   => (string)$t['id'],
+            ];
+        }
+    }
+} catch (\Throwable $e) {}
+
+// 6. 文章
 try {
     foreach (array_slice(get_articles(), 0, 40) as $a) {
         $title = (string)($a['title'] ?? '');
@@ -102,7 +145,7 @@ try {
     }
 } catch (\Throwable $e) {}
 
-// 5. CRM 线索 / 客户 360°
+// 7. CRM 线索 / 客户 360°
 try {
     foreach (array_slice(get_leads(), 0, 30) as $l) {
         $name = (string)($l['姓名'] ?? ($l['name'] ?? ''));

@@ -8,7 +8,12 @@ declare(strict_types=1);
  *   - GET  ?kind=decision&dd_kind=...&id=... 查看待拍板详情 + 支持原地批准/驳回
  *   - GET  ?kind=execution&id=<exe_id>       查看真闭环执行产物、倒计时与归因结果
  *   - GET  ?kind=mflow_card&id=<task_id>     查看 MFlow 看板卡片详情与关联原文/分发
+ *   - GET  ?kind=landing_page&id=<slug>      查看魔块 WebsFlow 落地页速览
+ *   - GET  ?kind=offer&id=<slug>             查看全品类 Offer 与一行收银台代码
+ *   - GET  ?kind=campaign&id=<id|slug>       查看统一增长战役全链路仪表盘
+ *   - GET  ?kind=flow&id=<flow_id>           查看 Studio Canvas Flow 节点拓扑
  *   - POST ?action=decide                    原地拍板（CSRF 校验 → DecisionDesk → ActionExecutor）
+ *   - POST ?action=bind_offer                跨模块零复制绑定 Offer 收银台到落地页
  */
 require_once __DIR__ . '/../admin/config.php';
 require_login();
@@ -349,6 +354,53 @@ if ($kind === 'offer') {
         'title'    => '💰 ' . (string)($of['title'] ?? $slug),
         'subtitle' => 'EcoFlow 全品类 Offer · ¥' . number_format($price, 2),
         'badges'   => [(string)($of['category'] ?? 'bundle'), (string)($of['status'] ?? 'active')],
+        'sections' => $sections,
+        'full_url' => '/command?tab=campaigns',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'campaign') {
+    require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
+    $camp = of_campaign_get($id);
+    if (!$camp) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到增长战役：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $sc = of_campaign_scoreboard((string)$camp['id']);
+    $funnel = (array)($sc['funnel'] ?? []);
+    $finance = (array)($sc['finance'] ?? []);
+    $sections = [
+        [
+            'title' => '战役目标与归属',
+            'rows'  => [
+                ['k' => '战役编号 / Slug', 'v' => (string)$camp['id'] . ' · ' . (string)$camp['slug']],
+                ['k' => '状态 / 负责人',   'v' => (string)$camp['status'] . ' · ' . (string)($camp['owner'] ?? 'admin')],
+                ['k' => '战役目标',        'v' => (string)($camp['goal_text'] ?: '—')],
+                ['k' => '周期',            'v' => (string)($camp['start_date'] ?? '—') . ' → ' . ((string)($camp['end_date'] ?? '') ?: '持续')],
+                ['k' => 'UTM Campaign',    'v' => (string)($camp['utm_campaign'] ?? '')],
+            ],
+        ],
+        [
+            'title' => '全链路漏斗（增长战役背书）',
+            'rows'  => [
+                ['k' => '绑定 Offer / MFlow / 落地页', 'v' => count((array)($camp['offer_ids'] ?? [])) . ' / ' . (int)($funnel['mflow_tasks'] ?? 0) . ' / ' . (int)($funnel['landing_pages'] ?? 0)],
+                ['k' => '分群匹配 / 转化率',           'v' => number_format((int)($funnel['audience_matched'] ?? 0)) . ' 人 · ' . (string)($funnel['conversion_rate'] ?? 0) . '%'],
+                ['k' => '订单（已付 / 退款 / 裂变）',  'v' => (int)($funnel['paid_orders'] ?? 0) . ' 已付 · ' . (int)($funnel['refunded_orders'] ?? 0) . ' 退款 · ' . (int)($funnel['partner_orders'] ?? 0) . ' 裂变'],
+                ['k' => '净收入 / 目标进度',           'v' => '¥' . number_format((float)($finance['net_revenue'] ?? 0), 2) . ' / ¥' . number_format((float)($finance['target_revenue'] ?? 0), 2) . '（' . (string)($finance['progress_pct'] ?? 0) . '%）'],
+                ['k' => '分佣 / 权益发放',             'v' => '¥' . number_format((float)($finance['partner_commission'] ?? 0), 2) . ' · ' . (int)($funnel['active_grants'] ?? 0) . ' 项生效权益'],
+            ],
+        ],
+        [
+            'title' => '系统诊断与下一步建议',
+            'rows'  => array_map(static fn(string $d): array => ['k' => '建议', 'v' => $d], (array)($sc['diagnosis'] ?? [])) ?: [['k' => '建议', 'v' => '暂无诊断建议']],
+        ],
+    ];
+    if (!empty($camp['segment_query'])) {
+        $sections[] = ['title' => '分群查询（来自 UserLoop 洞察）', 'text' => (string)$camp['segment_query']];
+    }
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '🚀 ' . (string)($camp['title'] ?? $camp['slug']),
+        'subtitle' => '统一增长战役 · ' . (string)$camp['slug'],
+        'badges'   => [(string)($camp['status'] ?? 'active'), (string)($finance['progress_pct'] ?? 0) . '% 目标进度'],
         'sections' => $sections,
         'full_url' => '/command?tab=campaigns',
     ], JSON_UNESCAPED_UNICODE);
