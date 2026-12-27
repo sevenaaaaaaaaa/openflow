@@ -24,13 +24,16 @@ if (PHP_SAPI !== 'cli') {
 $args = array_slice($argv ?? [], 1);
 $dryRun   = in_array('--dry-run', $args, true);
 $offline  = in_array('--offline', $args, true);
-$discover = in_array('--discover', $args, true) || !$offline;
+$batch    = 'all';
 $minScore = 70;
 foreach ($args as $a) {
     if (str_starts_with($a, '--min-score=')) {
         $minScore = max(55, min(95, (int)substr($a, 12)));
+    } elseif (str_starts_with($a, '--batch=')) {
+        $batch = in_array(substr($a, 8), ['1', '2'], true) ? substr($a, 8) : 'all';
     }
 }
+$discover = in_array('--discover', $args, true) || (!$offline && $batch === 'all');
 
 $_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'nownexts.com';
 $_SERVER['REQUEST_URI'] = '/scripts/crawl-v3-ecosystem';
@@ -312,6 +315,132 @@ function v3_ecosystem_seed_candidates(): array {
 }
 
 /**
+ * 第 2 批定向垂类候选（小红书 / 公众号 / 社媒矩阵 / GEO&SEO / 跨境电商 / 邮件生态 / 分销归因 / 数据预对接）
+ *
+ * 入选口径（2026-12-27 实测 GitHub）：未归档、宽松协议（NOASSERTION 已人工读 LICENSE 定案）、近一年活跃、星数可信。
+ * 已排除：NanmiCoder/MediaCrawler（已归档且无协议）、jackwener/wechat-article-to-markdown（无协议）、doocs/md（WTFPL 不在白名单）、
+ *         gitroomhq/postiz-app、inovector/mixpost、knadh/listmonk、useplunk/plunk、usesend/useSend、Openpanel-dev/openpanel、saleor/saleor-mcp（AGPL-3.0 待法务）、
+ *         dubinc/dub（AGPL + EE）、vendurehq/vendure（GPL/商业双授权）、Shopify/shopify-api-js（已归档）、星数 < 50 的早期仓库。
+ *
+ * @return list<array<string,mixed>>
+ */
+function v3_ecosystem_batch2_candidates(): array {
+    // 2026-12-27 gh api 认证实测基线（★ 星数, pushed_at）；匿名 API 限流时回退使用
+    $baseline = [
+        'xpzouying/xiaohongshu-mcp' => [18024, '2026-12-21'], 'dreammis/social-auto-upload' => [17861, '2026-11-27'],
+        'ReaJason/xhs' => [2251, '2025-07-01'], 'TryGhost/Ghost' => [56105, '2026-12-27'], 'bluesky-social/atproto' => [9793, '2026-12-26'],
+        'caol64/wenyan-mcp' => [1381, '2026-12-14'], 'caol64/wenyan' => [1107, '2026-10-08'],
+        'xwang152-jack/wechat-official-account-mcp' => [72, '2026-12-26'], 'Auriti-Labs/geo-optimizer-skill' => [1548, '2026-12-23'],
+        'AnswerDotAI/llms-txt' => [2755, '2026-12-21'], 'GoogleChrome/lighthouse' => [31446, '2026-12-24'],
+        'ChromeDevTools/chrome-devtools-mcp' => [64845, '2026-12-25'], 'sethblack/python-seo-analyzer' => [1505, '2026-12-26'],
+        'googleanalytics/google-analytics-mcp' => [4059, '2026-12-21'], 'medusajs/medusa' => [37935, '2026-12-27'],
+        'saleor/saleor' => [23688, '2026-12-22'], 'Shopify/shopify-app-js' => [547, '2026-12-22'],
+        'wechatpay-apiv3/wechatpay-php' => [599, '2026-09-18'], 'resend/react-email' => [20103, '2026-12-23'],
+        'mjmlio/mjml' => [18331, '2026-12-18'], 'nodemailer/nodemailer' => [17728, '2026-12-27'], 'postalsys/imapflow' => [591, '2026-12-26'],
+        'getshlink/shlink' => [5502, '2026-12-20'], 'thedevs-network/kutt' => [11259, '2026-12-21'], 'growthbook/growthbook' => [8760, '2026-12-27'],
+        'dlt-hub/dlt' => [6254, '2026-12-27'], 'snowplow/snowplow' => [7056, '2026-12-21'], 'googleapis/mcp-toolbox' => [17370, '2026-12-25'],
+        'supabase/mcp' => [3076, '2026-12-24'], 'ClickHouse/mcp-clickhouse' => [938, '2026-12-22'], 'googleads/google-ads-python' => [769, '2026-12-09'],
+        'duckdb/duckdb' => [44510, '2026-12-24'], 'motherduckdb/mcp-server-motherduck' => [551, '2026-11-14'], 'grafana/mcp-grafana' => [3822, '2026-12-27'],
+        'makenotion/notion-mcp-server' => [4761, '2026-12-18'], 'larksuite/lark-openapi-mcp' => [897, '2025-08-14'],
+        'taylorwilsdon/google_workspace_mcp' => [3702, '2026-12-27'],
+    ];
+    $c = static fn(string $repo, string $name, string $theme, string $kind, string $area, string $slot, string $runtime, array $surfaces, string $license, string $desc): array => [
+        'repo' => $repo, 'name' => $name, 'theme' => $theme, 'tool_kind' => $kind, 'tips_area' => $area, 'slot' => $slot,
+        'runtime' => $runtime, 'surfaces' => $surfaces, 'license' => $license, 'description' => $desc,
+        'baseline' => isset($baseline[$repo]) ? ['stars' => $baseline[$repo][0], 'pushed_at' => $baseline[$repo][1]] : null,
+    ];
+    return [
+        // ── 小红书 & 社媒矩阵分发 ──
+        $c('xpzouying/xiaohongshu-mcp', '小红书 MCP（登录 / 图文发布 / 搜索 / 评论）', '小红书', 'distribution', 'touch', 'publish_channel', 'mcp', ['publish', 'mcp_tool', 'ingest'], 'Apache-2.0',
+            '让本地 Agent 通过 MCP 登录小红书账号、发布图文笔记、搜索笔记与读取评论，风媒 MFlow 成稿后可直接推送小红书。'),
+        $c('dreammis/social-auto-upload', 'social-auto-upload 短视频社媒矩阵自动发布', '社媒矩阵', 'distribution', 'touch', 'publish_channel', 'service', ['publish', 'schedule'], 'MIT',
+            '一套脚本批量定时发布视频到抖音、小红书、视频号、快手、B 站、TikTok、YouTube 等平台，承接 MFlow 多账号矩阵分发。'),
+        $c('ReaJason/xhs', 'xhs 小红书数据采集 SDK', '小红书', 'data_intel', 'insight', 'intel_source', 'service', ['ingest', 'schedule'], 'MIT',
+            '基于小红书 Web 端的 Python 数据 SDK，可采集笔记、用户与评论数据，为 inFlow 提供赛道热点与竞品账号情报（请遵守平台条款与频控）。'),
+        $c('TryGhost/Ghost', 'Ghost 开源博客与 Newsletter 发布平台', '社媒矩阵', 'distribution', 'touch', 'publish_channel', 'service', ['publish', 'api_route', 'hook'], 'MIT',
+            '成熟的开源出版与会员订阅平台，通过 Admin API 承接 MFlow 长文同步发布、Newsletter 推送与付费会员内容。'),
+        $c('bluesky-social/atproto', 'Bluesky AT Protocol 官方 SDK', '社媒矩阵', 'distribution', 'touch', 'publish_channel', 'service', ['publish', 'ingest', 'api_route'], 'MIT',
+            'Bluesky 官方 AT Protocol TypeScript SDK（MIT/Apache-2.0 双授权），用于出海社媒矩阵的帖子发布、互动采集与账号运营。'),
+
+        // ── 公众号 ──
+        $c('caol64/wenyan-mcp', '文颜 MCP · 公众号排版与草稿箱发布', '公众号', 'distribution', 'touch', 'publish_channel', 'mcp', ['publish', 'mcp_tool'], 'Apache-2.0',
+            '文颜的 MCP Server 版本：本地 Agent 将 Markdown 按主题排版后直接推送到微信公众号草稿箱。'),
+        $c('caol64/wenyan', '文颜 · 多平台 Markdown 排版（公众号/知乎/头条）', '公众号', 'distribution', 'touch', 'publish_channel', 'client', ['publish'], 'Apache-2.0',
+            '把 Markdown 一键排版为微信公众号、知乎、今日头条等平台可直接粘贴的富文本，内置多套主题。'),
+        $c('xwang152-jack/wechat-official-account-mcp', '微信公众号 MCP（素材 / 草稿 / 发布）', '公众号', 'distribution', 'touch', 'publish_channel', 'mcp', ['publish', 'mcp_tool', 'api_route'], 'MIT',
+            '基于公众号官方接口的 MCP Server，支持素材上传、草稿管理与发布，适合把 MFlow 成稿交给本地 Agent 托管上稿。'),
+
+        // ── GEO & SEO ──
+        $c('Auriti-Labs/geo-optimizer-skill', 'GEO Optimizer · AI 搜索可见度优化 Skill', 'GEO', 'data_intel', 'insight', 'intel_source', 'skill', ['mcp_tool', 'ingest'], 'MIT',
+            '面向生成式引擎优化（GEO）的 Agent Skill，诊断页面在 AI 搜索 / 答案引擎中的可引用性并给出改写建议，配合 MFlow SEO&GEO 体检使用。'),
+        $c('AnswerDotAI/llms-txt', 'llms.txt 标准与生成工具', 'GEO', 'publish', 'touch', 'content_io', 'client', ['publish', 'api_route'], 'Apache-2.0',
+            'llms.txt 提案与参考工具：为站点生成面向大模型的内容索引文件，让 MFlow 已发布内容更容易被 AI 搜索抓取与引用。'),
+        $c('GoogleChrome/lighthouse', 'Lighthouse 页面性能 / SEO / 可访问性审计', 'SEO', 'data_intel', 'insight', 'intel_source', 'service', ['ingest', 'schedule', 'api_route'], 'Apache-2.0',
+            'Google 官方页面质量审计引擎，可定时跑 WebsFlow 落地页与官网的性能、SEO、最佳实践评分并回流 inFlow 巡检。'),
+        $c('ChromeDevTools/chrome-devtools-mcp', 'Chrome DevTools 官方 MCP', 'SEO', 'mcp', 'studio', 'mcp_tool', 'mcp', ['mcp_tool', 'api_route'], 'BSD-3-Clause',
+            'Chrome DevTools 团队官方 MCP Server，让本地 Agent 驱动真实 Chrome 做性能追踪、网络与控制台排查，用于落地页上线前验收。'),
+        $c('sethblack/python-seo-analyzer', 'Python SEO Analyzer 全站 SEO 体检爬虫', 'SEO', 'data_intel', 'insight', 'intel_source', 'service', ['ingest', 'schedule'], 'BSD-3-Clause',
+            '爬取整站并分析标题、描述、关键词、死链与页面结构问题，输出可交给 MFlow 逐条修复的 SEO 清单。'),
+        $c('googleanalytics/google-analytics-mcp', 'Google Analytics 官方 MCP（GA4 报表）', '数据预对接', 'data_intel', 'insight', 'data_connector', 'mcp', ['ingest', 'mcp_tool', 'api_route'], 'Apache-2.0',
+            'Google Analytics 官方 MCP Server，让 Agent 直接查询 GA4 报表与实时数据，与 inFlow 运营分析交叉核对。'),
+
+        // ── 跨境电商 ──
+        $c('medusajs/medusa', 'Medusa 开源无头商城（跨境多币种）', '跨境电商', 'payment', 'sales', 'crm_sync', 'service', ['api_route', 'hook'], 'MIT',
+            '模块化开源无头电商引擎，支持多区域、多币种、多仓库，订单与客户可通过 Webhook 同步进 EcoFlow CRM 与 PayFlow 对账（核心 MIT，EE 目录除外）。'),
+        $c('saleor/saleor', 'Saleor 高性能 GraphQL 无头商城', '跨境电商', 'payment', 'sales', 'crm_sync', 'service', ['api_route', 'hook'], 'BSD-3-Clause',
+            'GraphQL 优先的开源无头商城，原生多渠道、多币种与多语言，适合跨境独立站与 PayFlow 全品类 Offer 联动。'),
+        $c('Shopify/shopify-app-js', 'Shopify 官方 App JS 工具包', '跨境电商', 'payment', 'sales', 'crm_sync', 'service', ['api_route', 'hook'], 'MIT',
+            'Shopify 官方 App 开发工具集（Admin API / Webhook / OAuth），用于把 Shopify 店铺订单、客户与商品同步进 OpenFlow。'),
+        $c('wechatpay-apiv3/wechatpay-php', '微信支付 APIv3 官方 PHP SDK', '跨境电商', 'payment', 'sales', 'payment_gateway', 'service', ['api_route', 'hook'], 'Apache-2.0',
+            '微信支付官方 PHP Library（APIv3，兼容 APIv2），与 OpenFlow 同为 PHP 栈，可直接扩展 PayFlow 的 JSAPI / Native / H5 收款与回调验签。'),
+
+        // ── 邮件生态 ──
+        $c('resend/react-email', 'React Email 邮件模板组件库', '邮件生态', 'email_crm', 'personalize', 'email_outreach', 'client', ['publish', 'block'], 'MIT',
+            '用 React 组件编写并渲染兼容主流客户端的 HTML 邮件，作为 UserLoop 欢迎信 / 召回信的模板层。'),
+        $c('mjmlio/mjml', 'MJML 响应式邮件标记语言', '邮件生态', 'email_crm', 'personalize', 'email_outreach', 'client', ['publish', 'block'], 'MIT',
+            '把简洁标记编译为响应式、兼容 Outlook 等客户端的 HTML 邮件，降低 UserLoop 营销信排版与兼容成本。'),
+        $c('nodemailer/nodemailer', 'Nodemailer SMTP 邮件发送库', '邮件生态', 'email_crm', 'personalize', 'email_outreach', 'service', ['publish', 'api_route'], 'MIT',
+            'Node.js 生态最常用的邮件发送库，支持 SMTP、DKIM 签名与附件，适合本地 Agent 搓轻量发信插件。'),
+        $c('postalsys/imapflow', 'ImapFlow IMAP 收信与回复捕获', '邮件生态', 'email_crm', 'personalize', 'email_outreach', 'service', ['ingest', 'hook'], 'MIT',
+            '现代 IMAP 客户端库，可监听邮箱新邮件，把客户回复、退信自动回流 UserLoop 与 EcoFlow CRM 跟进记录。'),
+
+        // ── 分销与渠道归因 ──
+        $c('getshlink/shlink', 'Shlink 自建短链与分销渠道归因', '分销生态', 'data_intel', 'insight', 'data_connector', 'service', ['api_route', 'hook', 'ingest'], 'MIT',
+            '自托管短链服务，为每个分销员 / 渠道生成专属短链与访问统计（来源、设备、地域），点击数据回流 inFlow 做佣金与渠道归因。'),
+        $c('thedevs-network/kutt', 'Kutt 开源短链与推广链接统计', '分销生态', 'data_intel', 'insight', 'data_connector', 'service', ['api_route', 'ingest'], 'MIT',
+            '轻量自托管短链与点击统计，支持自定义域名与 API 批量生成推广链接，适合课程 / 社群分销渠道追踪。'),
+        $c('growthbook/growthbook', 'GrowthBook 开源 A/B 实验与 Feature Flag', '数据预对接', 'data_intel', 'insight', 'data_connector', 'service', ['api_route', 'ingest'], 'MIT',
+            '开源实验平台，直连数仓做 A/B 统计与功能开关，可补强 inFlow A/B 测试的统计引擎（核心 MIT，EE 目录除外）。'),
+
+        // ── 各类数据预对接 ──
+        $c('dlt-hub/dlt', 'dlt 数据加载工具（数百数据源 → 数仓）', '数据预对接', 'data_intel', 'insight', 'data_connector', 'service', ['ingest', 'schedule'], 'Apache-2.0',
+            'Python 声明式数据管道库，把 SaaS API、数据库与文件增量加载进 DuckDB / ClickHouse 等目标，作为 CDP 外部数据预对接层。'),
+        $c('snowplow/snowplow', 'Snowplow 客户行为数据采集管道', '数据预对接', 'data_intel', 'insight', 'data_connector', 'service', ['ingest', 'api_route'], 'Apache-2.0',
+            '企业级事件采集与建模管道，支持 Web / App / 服务端埋点，适合对数据所有权要求高的 inFlow 部署。'),
+        $c('googleapis/mcp-toolbox', 'MCP Toolbox for Databases（Google 官方）', '数据预对接', 'mcp', 'insight', 'data_connector', 'mcp', ['mcp_tool', 'ingest', 'api_route'], 'Apache-2.0',
+            'Google 官方数据库 MCP 网关，统一接入 Postgres、MySQL、BigQuery、Spanner 等，让 Agent 受控查询业务库。'),
+        $c('supabase/mcp', 'Supabase 官方 MCP Server', '数据预对接', 'mcp', 'insight', 'data_connector', 'mcp', ['mcp_tool', 'ingest'], 'Apache-2.0',
+            'Supabase 官方 MCP，让 Agent 查询表结构、执行受控 SQL 与读取日志，适合已用 Supabase 的业务数据对接。'),
+        $c('ClickHouse/mcp-clickhouse', 'ClickHouse 官方 MCP Server', '数据预对接', 'mcp', 'insight', 'data_connector', 'mcp', ['mcp_tool', 'ingest'], 'Apache-2.0',
+            'ClickHouse 官方 MCP，让 Agent 直接对海量行为日志做只读分析查询。'),
+        $c('googleads/google-ads-python', 'Google Ads API 官方 Python 客户端', '数据预对接', 'data_intel', 'personalize', 'audience_sync', 'service', ['api_route', 'publish', 'schedule'], 'Apache-2.0',
+            'Google Ads 官方客户端库，用于上传客户匹配名单、离线转化回传与投放报表拉取，承接 UserLoop 人群激活。'),
+        $c('duckdb/duckdb', 'DuckDB 嵌入式分析数据库', '数据预对接', 'data_intel', 'insight', 'bi_export', 'service', ['api_route', 'schedule'], 'MIT',
+            '零运维嵌入式列式分析库，可直接读 OpenFlow 的 SQLite / JSON / CSV 导出做秒级多维分析。'),
+        $c('motherduckdb/mcp-server-motherduck', 'MotherDuck / DuckDB MCP Server', '数据预对接', 'mcp', 'insight', 'bi_export', 'mcp', ['mcp_tool', 'api_route'], 'MIT',
+            '让 Agent 通过 MCP 用 SQL 查询本地 DuckDB 或 MotherDuck 云端数据，生成经营分析与战报。'),
+        $c('grafana/mcp-grafana', 'Grafana 官方 MCP Server', '数据预对接', 'mcp', 'insight', 'bi_export', 'mcp', ['mcp_tool', 'api_route'], 'Apache-2.0',
+            'Grafana 官方 MCP，Agent 可检索仪表盘、查询数据源与告警，把增长指标与系统巡检放到同一视图。'),
+        $c('makenotion/notion-mcp-server', 'Notion 官方 MCP Server', '数据预对接', 'mcp', 'insight', 'bi_export', 'mcp', ['mcp_tool', 'api_route'], 'MIT',
+            'Notion 官方 MCP，Agent 可读写页面与数据库，把复盘、周报与选题库同步到 Notion。'),
+        $c('larksuite/lark-openapi-mcp', '飞书 / Lark 官方 OpenAPI MCP', '数据预对接', 'mcp', 'insight', 'bi_export', 'mcp', ['mcp_tool', 'api_route'], 'MIT',
+            '飞书官方 OpenAPI MCP，Agent 可操作多维表格、文档与消息，把 OpenFlow 战报与线索表导出到飞书。'),
+        $c('taylorwilsdon/google_workspace_mcp', 'Google Workspace MCP（Gmail / Sheets / Docs / Calendar）', '数据预对接', 'mcp', 'insight', 'bi_export', 'mcp', ['mcp_tool', 'api_route'], 'MIT',
+            '覆盖 Gmail、Sheets、Docs、Drive、Calendar 的 MCP Server，适合出海团队把数据导出到表格并联动邮件与日程。'),
+    ];
+}
+
+/**
  * HTTP GET JSON 工具（带 GitHub User-Agent 与可选 GITHUB_TOKEN）
  *
  * @return array{ok:bool,status:int,data:mixed,error:string}
@@ -437,7 +566,12 @@ function v3_discover_github_extras(array $existingRepos): array {
 echo "=== OpenFlow V3 生态首批插件广泛爬取与上架 ===\n";
 echo '模式：' . ($offline ? 'OFFLINE' : 'LIVE-GITHUB') . ($dryRun ? ' + DRY-RUN' : ' + PUBLISH') . " · 最低上架门槛：{$minScore} 分\n\n";
 
-$seeds = v3_ecosystem_seed_candidates();
+$seeds = match ($batch) {
+    '1'     => v3_ecosystem_seed_candidates(),
+    '2'     => v3_ecosystem_batch2_candidates(),
+    default => array_merge(v3_ecosystem_seed_candidates(), v3_ecosystem_batch2_candidates()),
+};
+echo "批次：{$batch}\n";
 $seenRepoMap = [];
 foreach ($seeds as $s) {
     $seenRepoMap[strtolower((string)$s['repo'])] = true;
@@ -498,6 +632,11 @@ foreach ($seeds as $idx => $cand) {
         usleep(120000);
     } elseif ($liveVerified) {
         $stats['live_verified']++;
+    }
+    if (!$liveVerified && is_array($cand['baseline'] ?? null)) {
+        $stars = (int)$cand['baseline']['stars'];
+        $pushedAt = (string)$cand['baseline']['pushed_at'];
+        $liveVerified = true;
     }
 
     if ($archived) {
@@ -606,6 +745,7 @@ foreach ($seeds as $idx => $cand) {
             'evaluated_at'=> date('c'),
         ];
         $manifest['bootstrap_prompt'] = (string)($boot['bootstrap_prompt'] ?? '');
+        if (!empty($cand['theme'])) $manifest['theme'] = (string)$cand['theme'];
 
         Database::execute(
             'UPDATE of_ecoflow_plugins SET manifest_json = ?, surfaces_json = ?, permissions_json = ?, updated_at = ? WHERE id = ?',
@@ -661,7 +801,8 @@ $stats['missing_slots'] = $missingSlots;
 $stats['generated_at'] = date('c');
 
 if (!$dryRun) {
-    json_write(DATA_DIR . '/ecoflow-crawl-report.json', $stats);
+    $stats['batch'] = $batch;
+    json_write(DATA_DIR . ($batch === '2' ? '/ecoflow-crawl-report-batch2.json' : '/ecoflow-crawl-report.json'), $stats);
 }
 
 echo "\n=== 汇总 ===\n";
