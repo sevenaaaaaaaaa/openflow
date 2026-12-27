@@ -18,6 +18,22 @@ header('Cache-Control: no-store');
 
 $action = trim((string)($_GET['action'] ?? ($_POST['action'] ?? '')));
 
+// 原地跨模块零复制动作：把全品类 Offer 直接绑定到魔块 WebsFlow 落地页
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $action === 'bind_offer') {
+    csrf_verify();
+    $raw = (string)file_get_contents('php://input');
+    $body = json_decode($raw, true);
+    if (!is_array($body)) $body = $_POST;
+    require_once __DIR__ . '/../lib/WebsFlowStudio.php';
+    $slug = trim((string)($body['slug'] ?? ''));
+    $offerSlug = trim((string)($body['offer_slug'] ?? ''));
+    $ctaLabel = trim((string)($body['cta_label'] ?? '立即购买开通'));
+    $r = wf_bind_offer_checkout($slug, $offerSlug, '', $ctaLabel);
+    if (empty($r['ok'])) http_response_code(422);
+    echo json_encode($r, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 // 原地拍板提交（支持 JSON 或表单 POST）
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $action === 'decide') {
     csrf_verify();
@@ -266,6 +282,112 @@ if ($kind === 'mflow_card') {
         'badges'   => [(string)$task['stage'], '源:' . (string)$task['source']],
         'sections' => $sections,
         'full_url' => !empty($task['article_id']) ? ('/article-edit?id=' . urlencode((string)$task['article_id'])) : '/content-hub?tab=mflow',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'landing_page') {
+    require_once __DIR__ . '/../lib/WebsFlowStudio.php';
+    require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
+    $pg = wf_get_page($id);
+    if (!$pg) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到落地页：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $offers = of_offer_list([], 20);
+    $sections = [
+        [
+            'title' => '魔块 WebsFlow 落地页概览',
+            'rows'  => [
+                ['k' => '页面路径',   'v' => '/landing.php?wf=' . (string)$pg['slug']],
+                ['k' => '状态 / 模板','v' => (string)($pg['status'] ?? 'draft') . ' · ' . (string)($pg['template_id'] ?? 'custom')],
+                ['k' => '区块数量',   'v' => count((array)($pg['blocks'] ?? [])) . ' 个成品区块'],
+                ['k' => '更新时间',   'v' => (string)($pg['updated_at'] ?? '')],
+            ],
+        ],
+        [
+            'title' => '零复制跨模块衔接（一键串联下一个 TIPS 环节）',
+            'rows'  => [
+                ['k' => '挂上收款按钮', 'v' => count($offers) > 0 ? ('可选 ' . count($offers) . ' 个在售 Offer：' . implode(' / ', array_slice(array_column($offers, 'slug'), 0, 3))) : '尚无 Offer，可去 EcoFlow 建首个 Offer'],
+                ['k' => '接数据监测',   'v' => '已自动复用全站 track.js，去 inFlow 看实时来源'],
+                ['k' => '接欢迎邮件',   'v' => '去 UserLoop 开启「表单提交 → 自动欢迎信」'],
+            ],
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '🧱 ' . (string)($pg['title'] ?? $pg['slug']),
+        'subtitle' => '魔块 WebsFlow 落地页 · ' . (string)$pg['slug'],
+        'badges'   => [(string)($pg['status'] ?? 'draft'), count((array)($pg['blocks'] ?? [])) . ' 区块'],
+        'sections' => $sections,
+        'full_url' => '/landing-pages?view=studio&slug=' . urlencode((string)$pg['slug']),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'offer') {
+    require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
+    $of = of_offer_get($id);
+    if (!$of) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到 Offer：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $slug = (string)($of['slug'] ?? $id);
+    $price = (float)($of['price'] ?? 0);
+    $snippet = '<button data-payflow-buy data-offer="' . htmlspecialchars($slug, ENT_QUOTES) . '">立即购买 ¥' . number_format($price, 2) . '</button>';
+    $sections = [
+        [
+            'title' => '全品类 Offer 商业元数据',
+            'rows'  => [
+                ['k' => 'Slug / 品类', 'v' => $slug . ' · ' . (string)($of['category'] ?? 'bundle')],
+                ['k' => '权威售价',     'v' => '¥' . number_format($price, 2) . '（' . (string)($of['billing_mode'] ?? 'one_time') . '）'],
+                ['k' => '裂变分佣',     'v' => round((float)($of['commission_rate'] ?? 0) * 100, 1) . '%'],
+                ['k' => '自动履约权益', 'v' => count((array)($of['entitlements'] ?? [])) . ' 项多态权益'],
+            ],
+        ],
+        [
+            'title' => '一行嵌入式收银台代码（复制粘贴即可收款）',
+            'text'  => $snippet,
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '💰 ' . (string)($of['title'] ?? $slug),
+        'subtitle' => 'EcoFlow 全品类 Offer · ¥' . number_format($price, 2),
+        'badges'   => [(string)($of['category'] ?? 'bundle'), (string)($of['status'] ?? 'active')],
+        'sections' => $sections,
+        'full_url' => '/command?tab=campaigns',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'flow') {
+    require_once __DIR__ . '/../lib/CanvasSystem.php';
+    $found = null;
+    foreach ((array)canvas_get() as $f) {
+        if (is_array($f) && (string)($f['id'] ?? '') === $id) { $found = $f; break; }
+    }
+    if (!$found) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到 Flow：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $nodeRows = [];
+    foreach ((array)($found['nodes'] ?? []) as $idx => $n) {
+        $nodeRows[] = ['k' => '节点 #' . ($idx + 1) . ' · ' . (string)($n['type'] ?? ''), 'v' => (string)($n['label'] ?? $n['id'] ?? '')];
+    }
+    $sections = [
+        [
+            'title' => 'Studio Flow 概览',
+            'rows'  => [
+                ['k' => '状态 / 模式', 'v' => (!empty($found['enabled']) ? '运行中' : '已停用') . ' · ' . (string)($found['mode'] ?? 'flow')],
+                ['k' => '原始意图',     'v' => (string)($found['intent'] ?? '手动编排画布')],
+                ['k' => '节点 / 连线',  'v' => count((array)($found['nodes'] ?? [])) . ' 节点 · ' . count((array)($found['edges'] ?? [])) . ' 连线'],
+                ['k' => '创建时间',     'v' => (string)($found['created_at'] ?? '')],
+            ],
+        ],
+        [
+            'title' => '节点拓扑链',
+            'rows'  => $nodeRows ?: [['k' => '状态', 'v' => '暂无节点']],
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '🔄 ' . (string)($found['name'] ?? $id),
+        'subtitle' => 'Studio Canvas Flow · ' . $id,
+        'badges'   => [!empty($found['enabled']) ? '运行中' : '已停', (string)($found['mode'] ?? 'flow')],
+        'sections' => $sections,
+        'full_url' => '/flow-workspace?id=' . urlencode($id),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }

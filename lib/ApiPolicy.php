@@ -74,6 +74,9 @@ if (!function_exists('api_policy_defaults')) {
             'morning-briefing' => ['tier' => 'admin', 'perm' => 'dashboard', 'note' => '晨会简报：briefing 的 AI 增强会花钱，调用方为后台控制台'],
             'context-drawer'   => ['tier' => 'admin', 'perm' => '',          'note' => '后台全局右侧上下文抽屉：客户 360°、待拍板详情与原地拍板，调用方 admin/'],
             'intent-canvas'    => ['tier' => 'admin', 'perm' => '',          'note' => 'V1 Agent 意图→能力画布编排、节点原地执行与保存 Flow/Loop，调用方 admin/'],
+            'agent-connect'    => ['tier' => 'admin', 'perm' => 'settings',  'note' => 'V2 连接本地强 Agent（Scoped Token 签发、主流客户端 MCP 配置与审计流），调用方 admin/'],
+            'palette-search'   => ['tier' => 'admin', 'perm' => '',          'note' => 'V2 ⌘K 全局实时业务对象搜索（文章/落地页/Offer/线索/Flow），调用方 admin/'],
+            'micro-ai'         => ['tier' => 'admin', 'perm' => '',          'note' => 'V2 线上极轻嵌入式微 AI（改写标题/SEO Meta/指标一句解读），调用方 admin/'],
             'matrix-admin'    => ['tier' => 'admin', 'perm' => 'settings',  'note' => '矩阵互通后台操作（签发/轮换 client_secret），调用方 admin/matrix.php'],
             // matrix.php 保持 public：enter 靠会员会话、redeem 靠 client_secret 强校验、apps 只列已启用应用——各自自带鉴权
 

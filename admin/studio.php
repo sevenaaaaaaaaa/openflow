@@ -21,6 +21,7 @@ require_once __DIR__ . '/../lib/CanvasSystem.php';
 require_once __DIR__ . '/../lib/FlowWorkspace.php';
 require_once __DIR__ . '/../lib/LoopLifecycle.php';
 require_once __DIR__ . '/../lib/BlockSchema.php';
+require_once __DIR__ . '/../lib/AgentConnect.php';
 require_login();
 require_perm('settings');
 
@@ -116,6 +117,9 @@ $wfPagesCount = is_file(dirname(__DIR__) . '/lib/WebsFlowStudio.php')
 $courseCount = count(json_read(DATA_DIR . '/courses/index.json') ?? []);
 $pluginList = class_exists('PluginSystem') ? PluginSystem::get_plugins() : [];
 $enabledPlugins = count(array_filter($pluginList, static fn(array $p): bool => !empty($p['enabled'])));
+$acTokens = ac_list_agent_tokens();
+$acToolCount = count(mcp_tools());
+$acAuditRecent = ac_recent_mcp_audit(5);
 
 admin_header('OpenFlow Studio · 超级驾驶舱');
 ?>
@@ -145,12 +149,26 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     </div>
     <div class="v-actions" style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()">🔌 连接本地 Agent（<?=$acToolCount?> MCP）</button>
       <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">🧩 EcoFlow 插件生态 (<?=$enabledPlugins?>)</a>
       <a class="btn btn-primary btn-sm" href="/command">🎯 发起新战役</a>
     </div>
   </div>
 
   <?php if ($studioMsg !== ''): ?><?=msg($studioMsgType, $studioMsg)?><?php endif; ?>
+
+  <!-- V2：线上决策 × 本地强 Agent（MCP）协同条 -->
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border-radius:12px;border:1px solid var(--border);background:var(--surface)">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px">
+      <span class="badge badge-green">MCP 赋能本地 Agent</span>
+      <span>已暴露 <strong><?=$acToolCount?></strong> 个授权 MCP 工具 · 已签发 <strong><?=count($acTokens)?></strong> 个令牌 · 近期外部调用 <strong><?=count($acAuditRecent)?></strong> 次</span>
+      <span class="text-muted">（重活交给 Claude Code / Cursor / Codex，高风险动作自动进拍板台由你确认）</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="btn btn-primary btn-sm" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()">🔌 1-Click 接入配置</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="fcFocusSearch()">⌘K 搜对象</button>
+    </div>
+  </div>
 
   <!-- 1. Studio 核心：Agent 需求入口 → 可执行能力画布 → 备选能力池 → 一键保存为 Flow / Loop -->
   <?php
@@ -255,6 +273,7 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
               <?php if (!empty($dd['summary'])): ?><span class="t-d"><?=htmlspecialchars(mb_substr((string)$dd['summary'], 0, 90))?></span><?php endif; ?>
             </span>
             <span style="display:flex;gap:5px;flex-shrink:0">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="window.ofOpenDrawer&&window.ofOpenDrawer('decision',{dd_kind:<?=htmlspecialchars(json_encode((string)($dd['kind'] ?? '')), ENT_QUOTES)?>,id:<?=htmlspecialchars(json_encode((string)($dd['id'] ?? '')), ENT_QUOTES)?>})">详情</button>
               <form method="post" style="display:inline;margin:0">
                 <?=csrf_field()?>
                 <input type="hidden" name="studio_act" value="quick_decide">
@@ -333,7 +352,7 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
       <div class="p-body">
         <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/canvas">新建第一条</a></div>
         <?php else: foreach (array_slice($canvasFlows, 0, 5) as $f): $eds = is_array($f['nodes'] ?? null) ? count($f['nodes']) : 0; ?>
-        <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线</span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
+        <div class="todo-row" style="cursor:pointer" onclick="window.ofOpenDrawer&&window.ofOpenDrawer('flow',{id:<?=htmlspecialchars(json_encode((string)($f['id'] ?? '')), ENT_QUOTES)?>})"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线 · 点击抽屉预览</span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
         <?php endforeach; endif; ?>
       </div>
     </div>

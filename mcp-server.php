@@ -73,6 +73,19 @@ function mcp_growth_prompts(): array {
 3) 转化:growth_conversion_truth 看成交真相;
 4) 保留:growth_goal_status 看复购/订阅状态。
 输出:四环各一条结论 + 一个本周可执行的改进项,不超过 200 字。"]]],
+        ['id' => 'local_agent_canvas_build', 'description' => 'V2 本地强 Agent 剧本：把业务需求编排到能力画布、执行基础节点并固化为 Flow',
+         'arguments' => ['instructions' => ['default' =>
+"请作为我的本地增长 Agent 操作 OpenFlow：
+1) 先调 canvas_plan_intent 把「{{goal}}」编排为后台真实能力节点链；
+2) 对安全的草稿/建页/埋点节点调 canvas_execute_node 完成基础落盘；
+3) 调 canvas_save_flow 保存为持久化 Flow；
+4) 若涉及发邮件/发优惠券/公开发布，必须调 proposal_submit 提交到统一拍板台等我在 Web 确认，切勿直接越权发送。"]]],
+        ['id' => 'local_agent_campaign_launch', 'description' => 'V2 本地强 Agent 剧本：从数据诊断到提交待拍板增长提案（人机协同闭环）',
+         'arguments' => ['instructions' => ['default' =>
+"请帮我筹备下一场增长战役：
+1) 调 offers_list、campaigns_list 与 growth_conversion_truth 摸清当前在售 Offer 与真实转化；
+2) 调 decisions_pending 确认目前无重复待审项；
+3) 调 proposal_submit 提交 2-3 条具体可执行的营销提案进入 OpenFlow 统一拍板台，等我一键拍板真执行。"]]],
     ];
 }
 
@@ -278,6 +291,68 @@ function mcp_call(string $name, array $args): array {
                 'enqueue_decay' => !empty($args['enqueue_decay']),
             ]);
             return ['content'=>[['type'=>'text','text'=>json_encode($res, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'decisions_pending':
+            require_once __DIR__ . '/lib/DecisionDesk.php';
+            $inbox = dd_inbox(['kind' => (string)($args['kind'] ?? 'all'), 'limit' => (int)($args['limit'] ?? 30)]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($inbox, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'proposal_submit':
+            require_once __DIR__ . '/lib/UserLoopNative.php';
+            $targetEmail = strtolower(trim((string)($args['target_email'] ?? ($args['email'] ?? ''))));
+            $propInput = [
+                'canonical_id'  => $targetEmail !== '' ? $targetEmail : 'segment:mcp_agent',
+                'stage'         => 'consideration',
+                'action_type'   => trim((string)($args['action_type'] ?? 'issue_coupon')),
+                'channel'       => 'email',
+                'audience_size' => 1,
+                'subject'       => trim((string)($args['subject'] ?? '本地 Agent 行动提案')),
+                'body'          => trim((string)($args['body'] ?? '')),
+                'coupon_code'   => strtoupper(trim((string)($args['coupon_code'] ?? ''))),
+                'coupon_value'  => is_numeric($args['coupon_value'] ?? '') ? (float)$args['coupon_value'] : 15.0,
+                'offer_slug'    => trim((string)($args['offer_slug'] ?? '')),
+                'tag'           => trim((string)($args['tag'] ?? '')),
+            ];
+            if ($targetEmail !== '') {
+                $propInput['target_email'] = $targetEmail;
+                $propInput['addr'] = $targetEmail;
+            }
+            $sr = ul_decision_submit($propInput, ['local_hour' => 10, 'skip_frequency_cap' => true, 'force_approval' => true]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($sr, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'canvas_plan_intent':
+            require_once __DIR__ . '/lib/IntentCanvas.php';
+            $plan = ic_plan_from_intent((string)($args['intent'] ?? ''), (string)($args['scope'] ?? 'studio'));
+            return ['content'=>[['type'=>'text','text'=>json_encode($plan, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'canvas_execute_node':
+            require_once __DIR__ . '/lib/IntentCanvas.php';
+            $ex = ic_execute_node((string)($args['node_id'] ?? ''), is_array($args['params'] ?? null) ? $args['params'] : [], 'mcp_agent');
+            return ['content'=>[['type'=>'text','text'=>json_encode($ex, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'canvas_save_flow':
+            require_once __DIR__ . '/lib/IntentCanvas.php';
+            $sv = ic_save_as_flow($args, 'mcp_agent');
+            return ['content'=>[['type'=>'text','text'=>json_encode($sv, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'offers_list':
+            require_once __DIR__ . '/lib/OfferCampaignBackbone.php';
+            $offers = of_offer_list([], (int)($args['limit'] ?? 50));
+            return ['content'=>[['type'=>'text','text'=>json_encode(['ok' => true, 'count' => count($offers), 'items' => $offers], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'campaigns_list':
+            require_once __DIR__ . '/lib/OfferCampaignBackbone.php';
+            $camps = of_campaign_list([], (int)($args['limit'] ?? 50));
+            return ['content'=>[['type'=>'text','text'=>json_encode(['ok' => true, 'count' => count($camps), 'items' => $camps], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'ecoflow_blueprint':
+            require_once __DIR__ . '/lib/EcoFlowSystem.php';
+            return ['content'=>[['type'=>'text','text'=>json_encode([
+                'ok'        => true,
+                'blueprint' => ecoflow_tips_slot_blueprint(),
+                'showcases' => ecoflow_official_showcases(),
+                'plugins'   => ecoflow_plugin_list([], 100),
+            ], JSON_UNESCAPED_UNICODE)]]];
     }
     // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
     $pTools = PluginSystem::mcp_tools();

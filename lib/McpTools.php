@@ -124,6 +124,23 @@ function mcp_tools(): array
      'inputSchema'=>['type'=>'object','properties'=>['period_type'=>['type'=>'string','description'=>'weekly 或 monthly'],'limit'=>['type'=>'integer']]]],
     ['name'=>'seo_report_generate', 'description'=>'按 RULES-10 标准生成 SEO 周报或月报（强制环比、不等长窗口日均值、三段式洞察，可选自动将衰减页推入 MFlow decay_rework）',
      'inputSchema'=>['type'=>'object','properties'=>['period_type'=>['type'=>'string','description'=>'weekly 或 monthly'],'anchor_date'=>['type'=>'string','description'=>'YYYY-MM-DD'],'enqueue_decay'=>['type'=>'boolean']]]],
+    // ── V2 本地强 Agent 赋能：能力画布 + 统一拍板提案 + Offer/Campaign + EcoFlow 生态 ──
+    ['name'=>'decisions_pending', 'description'=>'查询统一拍板台（DecisionDesk）当前所有待人工审批的提案、草稿、四轨道闸门与异常核账',
+     'inputSchema'=>['type'=>'object','properties'=>['kind'=>['type'=>'string','description'=>'all|ai_decision|mflow_gate|draft_article|payflow_exception|inflow_verify'],'limit'=>['type'=>'integer']]]],
+    ['name'=>'proposal_submit', 'description'=>'【安全写操作】本地强 Agent 提交可执行业务提案到 OpenFlow 统一拍板台（人拍板后才触发真实发券/发信/发布，绝不越权执行）',
+     'inputSchema'=>['type'=>'object','required'=>['action_type','subject'],'properties'=>['action_type'=>['type'=>'string','description'=>'issue_coupon|send_email|publish_article|grant_offer|invite_partner|add_tag'],'target_email'=>['type'=>'string'],'subject'=>['type'=>'string'],'body'=>['type'=>'string'],'coupon_code'=>['type'=>'string'],'coupon_value'=>['type'=>'number'],'offer_slug'=>['type'=>'string'],'tag'=>['type'=>'string']]]],
+    ['name'=>'canvas_plan_intent', 'description'=>'调用 V1 意图画布引擎：输入自然语言业务需求，返回推荐的后台能力节点链与备选扩展能力池',
+     'inputSchema'=>['type'=>'object','required'=>['intent'],'properties'=>['intent'=>['type'=>'string'],'scope'=>['type'=>'string','description'=>'studio|touch|insight|personalize|sales']]]],
+    ['name'=>'canvas_execute_node', 'description'=>'在 V1 能力画布中执行单个后台真实能力节点（如创建落地页模板、生成埋点代码、写入 MFlow 选题、建 Offer 等）',
+     'inputSchema'=>['type'=>'object','required'=>['node_id'],'properties'=>['node_id'=>['type'=>'string'],'params'=>['type'=>'object']]]],
+    ['name'=>'canvas_save_flow', 'description'=>'将画布节点链保存为持久化 Flow（进入 CanvasSystem/FlowWorkspace），可选 mode=loop 升级为持续 Loop',
+     'inputSchema'=>['type'=>'object','required'=>['node_ids'],'properties'=>['name'=>['type'=>'string'],'intent'=>['type'=>'string'],'node_ids'=>['type'=>'array','items'=>['type'=>'string']],'mode'=>['type'=>'string','description'=>'flow 或 loop']]]],
+    ['name'=>'offers_list', 'description'=>'列出 OpenFlow 全品类 Offer 商品权益包（含售价、品类、分佣比例与嵌入购买代码）',
+     'inputSchema'=>['type'=>'object','properties'=>['limit'=>['type'=>'integer']]]],
+    ['name'=>'campaigns_list', 'description'=>'列出当前所有统一增长战役（Campaign）及其目标营收与实时状态',
+     'inputSchema'=>['type'=>'object','properties'=>['limit'=>['type'=>'integer']]]],
+    ['name'=>'ecoflow_blueprint', 'description'=>'获取 EcoFlow Studio + TIPS 五阶段 16 个开放插件槽位蓝图、官方标杆插件与已上架生态插件目录',
+     'inputSchema'=>['type'=>'object','properties'=>[]]],
 ];
 }
 

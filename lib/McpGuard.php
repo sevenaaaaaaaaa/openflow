@@ -47,20 +47,28 @@ function mcp_tool_meta(): array {
         'objects_catalog'          => ['read',  '',          '九类业务对象目录'],
         'objects_query'            => ['read',  '',          '统一业务对象查询'],
         'person_360'               => ['read',  'crm',       '客户 360° 图谱'],
-        'seo_report_list'          => ['read',  'insights',  'SEO 环比报告列表'],
-        // ── 写操作：会改站点数据，必须有 write 权限，且逐次留痕 ──
-        'article_create'           => ['write', 'articles',  '创建文章'],
-        'article_publish'          => ['write', 'articles',  '发布文章'],
-        'skill_execute'            => ['write', 'marketplace','执行技能'],
-        'sentiment_scan'           => ['write', 'sentiment', '发起舆情扫描'],
+        'seo_report_list'          => ['read',  'insights',  'SEO 环比报告列表', 'read'],
+        'decisions_pending'        => ['read',  'flow',      '查询待拍板事项',   'read'],
+        'canvas_plan_intent'       => ['read',  'flow',      '意图编排能力画布', 'read'],
+        'offers_list'              => ['read',  'commerce',  '查询全品类 Offer', 'read'],
+        'campaigns_list'           => ['read',  'flow',      '查询增长战役列表', 'read'],
+        'ecoflow_blueprint'        => ['read',  'plugins',   '查询 EcoFlow 生态蓝图', 'read'],
+        // ── 写操作：会改站点数据，必须有 write（或细粒度 draft/propose）权限，且逐次留痕 ──
+        'article_create'           => ['write', 'articles',  '创建文章',         'draft'],
+        'article_publish'          => ['write', 'articles',  '发布文章',         'write'],
+        'skill_execute'            => ['write', 'marketplace','执行技能',        'write'],
+        'sentiment_scan'           => ['write', 'sentiment', '发起舆情扫描',     'write'],
         // ── 动作类工具（agent 可执行；写操作必须 write + 逐次留痕） ──
-        'flow_run'                 => ['write', 'flow',        '触发流程事件'],
-        'automation_run'           => ['write', 'flow',        '手动运行自动化'],
-        'cdp_add_tag'              => ['write', 'cdp',         '给画像打标签'],
-        'email_send'               => ['write', 'email',       '发送邮件'],
-        'lead_create'              => ['write', 'crm',         '创建线索'],
-        'goal_orchestrate'         => ['write', 'flow',        '跨产品目标编排'],
-        'seo_report_generate'      => ['write', 'insights',    '生成 SEO 环比周/月报'],
+        'flow_run'                 => ['write', 'flow',        '触发流程事件',   'write'],
+        'automation_run'           => ['write', 'flow',        '手动运行自动化', 'write'],
+        'cdp_add_tag'              => ['write', 'cdp',         '给画像打标签',   'draft'],
+        'email_send'               => ['write', 'email',       '发送邮件',       'write'],
+        'lead_create'              => ['write', 'crm',         '创建线索',       'draft'],
+        'goal_orchestrate'         => ['write', 'flow',        '跨产品目标编排', 'propose'],
+        'seo_report_generate'      => ['write', 'insights',    '生成 SEO 环比周/月报', 'draft'],
+        'proposal_submit'          => ['write', 'flow',        '提交待拍板行动提案', 'propose'],
+        'canvas_execute_node'      => ['write', 'flow',        '画布内执行基础节点', 'draft'],
+        'canvas_save_flow'         => ['write', 'flow',        '保存画布为 Flow/Loop', 'draft'],
     ];
 }
 
@@ -120,14 +128,20 @@ function mcp_identify(string $transport): array {
     return ['ok' => false, 'ctx' => [], 'error' => '缺少或无效的 API Key（Authorization: Bearer <key>）'];
 }
 
-/** 调用方能否使用某个工具 */
+/** 调用方能否使用某个工具（支持 read / draft / propose / write / admin 细粒度作用域） */
 function mcp_can(array $ctx, string $tool): bool {
     $perms = (array)($ctx['permissions'] ?? []);
     if (in_array('admin', $perms, true)) return true;
-    // 写操作要求 write 权限；只读要求 read 或 write
-    $scope = mcp_tool_scope($tool);
-    if ($scope === 'write') return in_array('write', $perms, true);
-    return in_array('read', $perms, true) || in_array('write', $perms, true);
+    $meta = mcp_tool_meta()[$tool] ?? null;
+    $scope = $meta[0] ?? 'write';
+    $tier  = $meta[3] ?? $scope;   // read | draft | propose | write
+    if ($scope === 'read') {
+        return in_array('read', $perms, true) || in_array('draft', $perms, true) || in_array('propose', $perms, true) || in_array('write', $perms, true);
+    }
+    if (in_array('write', $perms, true)) return true;
+    if ($tier === 'draft' && in_array('draft', $perms, true)) return true;
+    if ($tier === 'propose' && in_array('propose', $perms, true)) return true;
+    return false;
 }
 
 /** 过滤工具清单：调用方看不到自己无权调用的工具（等价于 WP 的 show_in_abilities + 权限校验） */

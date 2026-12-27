@@ -1516,6 +1516,9 @@ $roleLabel = $roleLabels[$role] ?? $role;
       <?php if (has_perm('tasks')): ?>
       <a href="/teams" class="cbtn teams-entry" aria-label="Teams+" title="Teams+ · 团队协作（项目 / 任务 / 多维表格）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Teams+</span></a>
       <?php endif; ?>
+      <?php if (has_perm('settings')): ?>
+      <button type="button" class="cbtn teams-entry" onclick="window.ofOpenAgentConnect&&window.ofOpenAgentConnect()" aria-label="连接本地 Agent (MCP)" title="V2 · 一键签发 Scoped Token，连接 Claude Code / Cursor / Codex / Antigravity 本地强 Agent">🔌 <span>连接 Agent</span></button>
+      <?php endif; ?>
       <select onchange="document.cookie='of_lang_admin='+encodeURIComponent(this.value)+';path=/;max-age=31536000';location.reload()" aria-label="界面语言" title="界面语言" style="padding:6px 9px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12.5px;cursor:pointer">
         <?php foreach ([['zh-CN','简体'],['zh-TW','繁體'],['en','EN'],['ja','日本語']] as $__al): ?>
         <option value="<?=htmlspecialchars($__al[0])?>"<?=of_admin_locale()===$__al[0]?' selected':''?>><?=htmlspecialchars($__al[1])?></option>
@@ -2400,11 +2403,115 @@ function fcHelperSend() {
 </style>
 <div class="fc-palette" id="fcPalette">
   <div class="fc-palette-box">
-    <input id="fcPaletteInput" placeholder="搜索功能…（Ctrl+K）" autocomplete="off">
-    <div class="pal-hint"><span>⌨️ 输入跳转 · 方向键选择 · 回车打开</span><span style="margin-left:auto">ESC 关闭</span></div>
+    <input id="fcPaletteInput" placeholder="搜索页面、文章、落地页、Offer、客户、Flow…（⌘K）" autocomplete="off">
+    <div class="pal-hint"><span>⌨️ 搜页面或实时对象 · 回车直达或右侧抽屉打开</span><span style="margin-left:auto">ESC 关闭</span></div>
     <div class="fc-palette-list" id="fcPaletteList"></div>
   </div>
 </div>
+<!-- V2：连接本地强 Agent（MCP & API）全局滑出工作台 -->
+<div id="ofAgentConnectWrap" style="display:none;position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,.45);backdrop-filter:blur(2px)" onclick="if(event.target===this)window.ofCloseAgentConnect()">
+  <aside id="ofAgentConnectPanel" style="position:absolute;top:0;right:0;bottom:0;width:min(560px,95vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;border-bottom:1px solid var(--border)">
+      <div>
+        <div style="font-weight:800;font-size:16px">🔌 连接本地强 Agent（MCP & API）</div>
+        <div class="text-xs text-muted">不重造弱智内置聊天框——把 OpenFlow 37+ 项业务能力通过安全 MCP 交给你的 Claude Code / Cursor / Codex / Antigravity</div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="window.ofCloseAgentConnect()">✕</button>
+    </div>
+    <div id="ofAgentConnectBody" style="flex:1;overflow:auto;padding:16px 20px;font-size:13px">加载中…</div>
+  </aside>
+</div>
+<script>
+(function(){
+  var wrap = document.getElementById('ofAgentConnectWrap');
+  var body = document.getElementById('ofAgentConnectBody');
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function renderConnect(d, issued){
+    var h = '';
+    h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">'
+      + '<span class="badge badge-green">MCP 工具 ' + (d.total_mcp_tools||0) + ' 个</span>'
+      + '<span class="badge badge-gray">待拍板提案 ' + (d.pending_decisions||0) + ' 条</span>'
+      + '<span class="badge badge-gray mono">' + esc(d.mcp_endpoint||'') + '</span>'
+      + '</div>';
+    if (issued && issued.ok) {
+      h += '<div style="border:1.5px solid var(--ok,#16a34a);border-radius:12px;padding:12px 14px;background:color-mix(in oklch,var(--ok,#16a34a) 8%,var(--surface));margin-bottom:14px">'
+        + '<div style="font-weight:800;margin-bottom:6px">✅ 新令牌已签发（仅展示一次，请立即复制配置）</div>'
+        + '<div class="text-xs text-muted" style="margin-bottom:8px">名称：' + esc(issued.name) + ' · 可用工具 ' + issued.visible_tools + ' 个 · 权限：<code>' + esc((issued.permissions||[]).join(',')) + '</code></div>';
+      Object.keys(issued.client_configs||{}).forEach(function(ck){
+        var c = issued.client_configs[ck];
+        h += '<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:12px">' + esc(c.label) + '</strong>'
+          + '<button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.nextElementSibling.textContent).then(function(){window.fcToast&&fcToast(\'已复制配置\',\'success\')})">复制</button>'
+          + '<pre style="display:none">' + esc(c.snippet) + '</pre></div>'
+          + '<pre style="margin:4px 0 0;padding:8px;border-radius:8px;background:var(--surface-2);font-size:11px;overflow:auto;border:1px solid var(--border)">' + esc(c.snippet) + '</pre></div>';
+      });
+      h += '</div>';
+    }
+    h += '<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">'
+      + '<div style="font-weight:800;margin-bottom:8px">① 一键签发最小权限 Agent 令牌</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">'
+      + '<input id="ofAcName" placeholder="给这台设备起个名（如：MacBook Claude Code）" style="flex:1;min-width:180px;height:36px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--fg)">'
+      + '<select id="ofAcPreset" style="height:36px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--fg)">';
+    (d.presets||[]).forEach(function(p){
+      h += '<option value="' + esc(p.id) + '">' + esc(p.label) + '</option>';
+    });
+    h += '</select><button type="button" class="btn btn-primary btn-sm" onclick="window.__ofIssueAgentToken()">签发并生成配置</button></div>'
+      + '<div class="text-xs text-muted">推荐选「受控运营助手」：本地强 Agent 可读全站数据并提交提案，但所有发信/发券/发布必须经你在拍板台确认。</div>'
+      + '</div>';
+    h += '<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">'
+      + '<div style="font-weight:800;margin-bottom:8px">② 线上 Web × 本地强 Agent 黄金分工边界</div>';
+    (d.boundary_matrix||[]).forEach(function(b){
+      h += '<div style="padding:7px 0;border-top:1px dashed var(--border)"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>' + esc(b.task) + '</strong><span class="badge badge-gray">' + esc(b.where) + '</span></div>'
+        + '<div class="text-xs text-muted" style="margin-top:2px">' + esc(b.why) + '</div></div>';
+    });
+    h += '</div>';
+    h += '<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">'
+      + '<div style="font-weight:800;margin-bottom:8px">③ 已连接令牌（' + (d.tokens||[]).length + '）</div>';
+    if (!(d.tokens||[]).length) {
+      h += '<div class="text-xs text-muted">暂未签发本地 Agent 令牌，点击上方「签发并生成配置」即可 1 分钟接通。</div>';
+    } else {
+      (d.tokens||[]).slice(0,8).forEach(function(t){
+        h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--border)">'
+          + '<div><strong>' + esc(t.name) + '</strong> <code style="font-size:11px">' + esc(t.key_prefix) + '</code><div class="text-xs text-muted">权限：' + esc((t.permissions||[]).join(',')) + ' · 可用 ' + t.visible_tools + ' 工具 · 调用 ' + t.request_count + ' 次</div></div>'
+          + '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="window.__ofRevokeAgentToken(\'' + esc(t.id) + '\')">吊销</button></div>';
+      });
+    }
+    h += '</div>';
+    h += '<div style="border:1px solid var(--border);border-radius:12px;padding:14px">'
+      + '<div style="font-weight:800;margin-bottom:8px">④ 最近外部 Agent MCP 调用审计（' + (d.recent_audit||[]).length + '）</div>';
+    if (!(d.recent_audit||[]).length) {
+      h += '<div class="text-xs text-muted">暂无外部 Agent 调用记录。</div>';
+    } else {
+      (d.recent_audit||[]).slice(0,8).forEach(function(a){
+        h += '<div class="text-xs" style="padding:6px 0;border-top:1px dashed var(--border)"><span class="mono text-muted">' + esc(a.time) + '</span> · <strong>' + esc(a.action) + '</strong> · ' + esc(a.user) + '</div>';
+      });
+    }
+    h += '</div>';
+    body.innerHTML = h;
+  }
+  function loadConnect(issued){
+    fetch('/api/agent-connect.php?action=status', {credentials:'include'}).then(function(r){return r.json();}).then(function(d){
+      if(!d.ok){ body.innerHTML = '<div class="text-sm text-muted">加载失败：' + esc(d.error||'') + '</div>'; return; }
+      renderConnect(d, issued||null);
+    }).catch(function(){ body.innerHTML = '<div class="text-sm text-muted">网络异常</div>'; });
+  }
+  window.ofOpenAgentConnect = function(){ if(!wrap)return; wrap.style.display='block'; body.innerHTML='正在读取 MCP 与令牌状态…'; loadConnect(); };
+  window.ofCloseAgentConnect = function(){ if(wrap) wrap.style.display='none'; };
+  window.__ofIssueAgentToken = function(){
+    var nm = (document.getElementById('ofAcName')||{}).value || '';
+    var pr = (document.getElementById('ofAcPreset')||{}).value || 'ops_proposer';
+    fetch('/api/agent-connect.php?action=issue', {
+      method:'POST', credentials:'include', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({_csrf_token: window.OF_CSRF || '', name: nm, preset: pr, expire_days: 90})
+    }).then(function(r){return r.json();}).then(function(res){ loadConnect(res); });
+  };
+  window.__ofRevokeAgentToken = function(kid){
+    fetch('/api/agent-connect.php?action=revoke', {
+      method:'POST', credentials:'include', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({_csrf_token: window.OF_CSRF || '', key_id: kid})
+    }).then(function(){ loadConnect(); });
+  };
+})();
+</script>
 <script>
 var FC_PALETTE_ITEMS = <?=json_encode(cp_items(), JSON_UNESCAPED_UNICODE)?>;
 (function(){
@@ -2467,17 +2574,39 @@ var FC_PALETTE_ITEMS = <?=json_encode(cp_items(), JSON_UNESCAPED_UNICODE)?>;
 
   function exec(it){
     if (!it) return;
+    if (it.drawer_kind && it.drawer_id && window.ofOpenDrawer) {
+      close();
+      window.ofOpenDrawer(it.drawer_kind, { id: it.drawer_id });
+      return;
+    }
+    if (it.action === 'agent-connect') { close(); window.ofOpenAgentConnect && window.ofOpenAgentConnect(); return; }
     if (it.action) { if (it.action === 'ask') it.query = input.value.trim(); runAction(it); return; }
     if (it.url) { pushRecent(it); location.href = it.url; }
   }
 
-  function open(){ box.classList.add('open'); input.value=''; render(); input.focus(); }
+  var liveItems = [], liveTimer = null;
+  function fetchLive(q){
+    if (liveTimer) clearTimeout(liveTimer);
+    if (!q || q.length < 1) { liveItems = []; return; }
+    liveTimer = setTimeout(function(){
+      fetch('/api/palette-search.php?q=' + encodeURIComponent(q) + '&limit=8', { credentials: 'include' })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if (d && d.ok && input.value.trim().toLowerCase() === q) {
+            liveItems = d.items || [];
+            render(true);
+          }
+        }).catch(function(){});
+    }, 160);
+  }
+
+  function open(){ box.classList.add('open'); input.value=''; liveItems=[]; render(); input.focus(); }
   function close(){ box.classList.remove('open'); }
 
-  function render(){
+  function render(skipFetch){
     var q = input.value.trim().toLowerCase();
+    if (!skipFetch) fetchLive(q);
     if (q) {
-      // 相关度打分 + 稳定排序：自动索引页加入后条目变多，不能只靠"命中顺序"
       var scored = [];
       allItems.forEach(function(it, idx){
         var label = (it.label||'').toLowerCase();
@@ -2485,11 +2614,11 @@ var FC_PALETTE_ITEMS = <?=json_encode(cp_items(), JSON_UNESCAPED_UNICODE)?>;
         var hay = label + ' ' + kw + ' ' + (it.section||'').toLowerCase();
         var s = 0;
         if (label === q) s = 100;
-        else if (label.indexOf(q) === 0) s = 60;          // 标题前缀命中
-        else if (label.indexOf(q) >= 0) s = 40;           // 标题包含
-        else if (kw.indexOf(q) >= 0) s = 25;              // 关键词命中
-        else if (hay.indexOf(q) >= 0) s = 12;             // 分区/其它命中
-        else if (q.length >= 2) {                          // 逐字兜底
+        else if (label.indexOf(q) === 0) s = 60;
+        else if (label.indexOf(q) >= 0) s = 40;
+        else if (kw.indexOf(q) >= 0) s = 25;
+        else if (hay.indexOf(q) >= 0) s = 12;
+        else if (q.length >= 2) {
           var all = true;
           for (var i=0;i<q.length;i++){ if (hay.indexOf(q[i])<0){ all=false; break; } }
           if (all) s = 5;
@@ -2497,13 +2626,14 @@ var FC_PALETTE_ITEMS = <?=json_encode(cp_items(), JSON_UNESCAPED_UNICODE)?>;
         if (s > 0) scored.push({ s: s, w: (it.weight||0), i: idx, it: it });
       });
       scored.sort(function(a,b){ return (b.s - a.s) || (a.w - b.w) || (a.i - b.i); });
-      items = scored.slice(0, 12).map(function(r){ return r.it; });
-      /* 自然语言兜底：没命中或命中少时，让 AI 助手直接处理这句话 */
+      items = liveItems.concat(scored.slice(0, 10).map(function(r){ return r.it; }));
+      items.push({ label: '🔌 连接本地强 Agent（MCP 令牌与配置）', icon: '🔌', section: '🤖 本地 Agent', action: 'agent-connect', url: '' });
       items.push({ label: '让 AI 助手处理「' + input.value.trim() + '」', icon: '✨', section: '🤖 AI', action: 'ask', url: '' });
     } else {
       var rec = recentItems();
-      var acts = allItems.filter(function(it){ return it.section.indexOf('快捷动作') >= 0; });
-      items = rec.concat(acts).concat(allItems.filter(function(it){ return it.section.indexOf('快捷动作') < 0; })).slice(0, 14);
+      var acts = [{ label: '🔌 连接本地强 Agent（Claude / Cursor / Codex MCP）', icon: '🔌', section: '⚡ 快捷动作', action: 'agent-connect', url: '' }]
+        .concat(allItems.filter(function(it){ return it.section.indexOf('快捷动作') >= 0; }));
+      items = rec.concat(acts).concat(allItems.filter(function(it){ return it.section.indexOf('快捷动作') < 0; })).slice(0, 15);
     }
     sel = items.length ? 0 : -1;
     var html = '', lastSec = '';
@@ -2511,9 +2641,10 @@ var FC_PALETTE_ITEMS = <?=json_encode(cp_items(), JSON_UNESCAPED_UNICODE)?>;
       var it = items[i];
       var sec = it.section || '';
       if (sec !== lastSec){ html += '<div class="fc-palette-grp">' + fcEscape(sec) + '</div>'; lastSec = sec; }
+      var rightTag = it.drawer_kind ? ('抽屉预览 · ' + (it.sub||'')) : (it.action ? (it.action === 'ask' ? 'AI 执行' : '直接执行') : (it.sub || it.url));
       html += '<div class="fc-palette-item" data-i="' + i + '">' +
         '<span class="p-ic">' + (it.icon||'') + '</span><span>' + fcEscape(it.label) + '</span>' +
-        '<span class="p-sec">' + fcEscape(it.action ? (it.action === 'ask' ? 'AI 执行' : '直接执行') : it.url) + '</span></div>';
+        '<span class="p-sec">' + fcEscape(rightTag) + '</span></div>';
     }
     list.innerHTML = html || '<div class="fc-palette-empty">没有找到匹配的功能</div>';
     var els = list.querySelectorAll('.fc-palette-item');
