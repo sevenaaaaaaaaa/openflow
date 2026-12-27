@@ -265,10 +265,16 @@ function v3_ecosystem_seed_candidates(): array {
             'description' => '面向国内团队的飞书 MCP Server，支持机器人交互卡片推送、群聊触达、云文档同步与审批协作。',
         ],
         [
-            'repo' => 'segmentio/analytics-node', 'name' => 'Segment 协议人群激活与多端受众回传',
+            'repo' => 'jitsucom/jitsu', 'name' => 'Jitsu 开源实时客户事件路由与广告受众同步',
             'tool_kind' => 'data_intel', 'tips_area' => 'personalize', 'slot' => 'audience_sync',
             'runtime' => 'service', 'surfaces' => ['api_route', 'publish', 'schedule'], 'license' => 'MIT',
-            'description' => '标准 CDP Identify/Track 协议出站连接器，将触级 UserLoop 圈选的高意向分群实时同步至外部广告与营销通道。',
+            'description' => '开源 Segment 替代方案，将触级 UserLoop 圈选的高意向人群与转化事件实时同步至数仓及 Meta/Google 等外部受众通道。',
+        ],
+        [
+            'repo' => 'segmentio/analytics-next', 'name' => 'Segment Analytics-Next 多端身份与受众激活连接器',
+            'tool_kind' => 'data_intel', 'tips_area' => 'personalize', 'slot' => 'audience_sync',
+            'runtime' => 'service', 'surfaces' => ['api_route', 'publish'], 'license' => 'MIT',
+            'description' => 'Segment 官方新一代开源标准协议库，支持 Identify/Track/Group 事件与 UserLoop 实时分群同步激活。',
         ],
 
         // ═══════ S · 销售与生态（EcoFlow，2 槽位） ═══════
