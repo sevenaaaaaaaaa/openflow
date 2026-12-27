@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "id": "inflow",
+  "name": "洞澜 inFlow",
+  "latin": "inFlow",
+  "version": "2.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "insight",
+  "capability_slot": "intelligence",
+  "plugin_id": "insight-flow",
+  "entry": "/insights?tab=glance",
+  "description": "洞察总览 Glance、CDP 洞察与归因、自定义报表、外部情报与 14 天动作验证回流。",
+  "ui": {
+    "shell": "lib/InFlowWorkspace.php",
+    "renderer": "inflow_render_workspace",
+    "host": "admin/insights.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · inFlow 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/InsightGlance.php",
+      "probes": [
+        { "file": "lib/InsightGlance.php", "symbol": "glance_build" },
+        { "file": "lib/InsightGlance.php", "symbol": "glance_period_metrics" },
+        { "file": "lib/InsightGlance.php", "symbol": "glance_publish_prodeck" },
+        { "file": "lib/InFlowWorkspace.php", "symbol": "inflow_promote_action" },
+        { "file": "lib/InFlowProDeckBridge.php", "symbol": "inflow_publish_insights_digest_to_prodeck" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · inFlow 情报服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "insight-flow",
+      "runtime": "service",
+      "compose_profile": "inflow",
+      "default_upstream": "http://127.0.0.1:8400",
+      "health_path": "/api/v1/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "glance",
+    "cdp_insights",
+    "segments",
+    "attribution",
+    "custom_reports",
+    "external_intelligence",
+    "verification_loop",
+    "prodeck_publish"
+  ],
+  "events": {
+    "publishes": ["insight.high_priority", "action.completed", "inflow.report.prodeck_published"],
+    "subscribes": []
+  },
+  "mcp_tools": [
+    "inflow_list_insights",
+    "inflow_promote_insight"
+  ],
+  "permissions": ["hooks", "config", "log", "http", "api", "schedule", "notify", "menu", "page", "events.pub", "mcp"]
+}

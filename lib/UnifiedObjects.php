@@ -331,7 +331,7 @@ if (!function_exists('uo_catalog')) {
                 if (uo_has_table('insights')) {
                     foreach (Database::query("SELECT * FROM insights ORDER BY updated_at DESC LIMIT 200") as $ins) {
                         $iid = (string)($ins['insight_id'] ?? ($ins['id'] ?? ''));
-                        $items[] = uo_envelope('Insight', $iid, (string)($ins['title'] ?? $iid), (string)($ins['severity'] ?? 'info'), 'InsightStore', '', (string)($ins['updated_at'] ?: ($ins['received_at'] ?? '')), '/insights?tab=feed', ['source' => (string)($ins['source'] ?? ''), 'summary' => (string)($ins['summary'] ?? '')]);
+                        $items[] = uo_envelope('Insight', $iid, (string)($ins['title'] ?? $iid), (string)($ins['severity'] ?? 'info'), 'InsightStore', '', (string)($ins['updated_at'] ?: ($ins['received_at'] ?? '')), '/content-hub?tab=seo&sub=feed', ['source' => (string)($ins['source'] ?? ''), 'summary' => (string)($ins['summary'] ?? '')]);
                     }
                 }
                 break;

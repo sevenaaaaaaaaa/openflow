@@ -155,7 +155,7 @@ if (!function_exists('dd_inbox')) {
                         'created_at'    => (string)($v['created_at'] ?? ''),
                         'approve_label' => '验证有效',
                         'reject_label'  => '无效/忽略',
-                        'link'          => '/insights?tab=verify',
+                        'link'          => '/content-hub?tab=seo&sub=verify',
                     ];
                 }
             }

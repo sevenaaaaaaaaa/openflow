@@ -9,6 +9,7 @@ declare(strict_types=1);
  *  - GET /api/v1/platform/plugins       管理：返回已安装插件清单（含 schema_version、runtime、弃用提示）
  *  - GET /api/v1/platform/events        管理：返回 EventBus 驱动、订阅与死信队列状态
  *  - GET /api/v1/platform/storage       管理：返回 Database 驱动（sqlite/pgsql）与版本化迁移状态
+ *  - GET /api/v1/platform/flow-packs    管理：返回 V4 7 大 Flow 契约矩阵、双态驱动与前端同步状态
  */
 
 require_once __DIR__ . '/../../admin/config.php';
@@ -17,6 +18,7 @@ require_once __DIR__ . '/../../lib/CapabilityProvider.php';
 require_once __DIR__ . '/../../lib/Database.php';
 require_once __DIR__ . '/../../lib/EventBus.php';
 require_once __DIR__ . '/../../lib/FamilyBridge.php';
+require_once __DIR__ . '/../../lib/FlowPackRuntime.php';
 require_once __DIR__ . '/../../lib/MigrationRunner.php';
 require_once __DIR__ . '/../../lib/PluginSystem.php';
 
@@ -64,6 +66,8 @@ if ($resource === '') {
 
 // 1. 公开契约协商端点（仅返回无敏感信息的版本与协议规格）
 if ($resource === 'contracts') {
+    $flowManifest = flow_pack_public_manifest();
+    $frontendSync = flow_pack_frontend_manifest();
     ApiEnvelope::sendOk([
         'platform_version'          => '3.1',
         'openflow_version'          => function_exists('of_version') ? of_version() : 'unknown',
@@ -81,6 +85,15 @@ if ($resource === 'contracts') {
         'capability_slots'          => array_keys(CapabilityProvider::SLOTS),
         'storage_drivers'           => ['sqlite', 'pgsql'],
         'queue_drivers'             => ['file_outbox', 'redis_streams'],
+        // V4：契约先行 / Flow 包 Release Train / 前端版本同步
+        'core_api'                  => flow_pack_core_api_version(),
+        'flow_contract_schema'      => '1.0',
+        'release_train'             => (string)($flowManifest['release_train'] ?? ''),
+        'flow_packs'                => $flowManifest['packs'] ?? [],
+        'events_schema_version'     => (string)($flowManifest['events']['schema_version'] ?? ''),
+        'frontend_schema_version'   => $frontendSync['schema_version'],
+        'frontend_compat'           => $frontendSync['frontend_compat'],
+        'frontend_kits'             => $frontendSync['kits'],
     ]);
     exit;
 }
@@ -132,10 +145,14 @@ switch ($resource) {
         ]);
         break;
 
+    case 'flow-packs':
+        ApiEnvelope::sendOk(flow_pack_matrix());
+        break;
+
     default:
         ApiEnvelope::sendError(
             'not_found',
-            "未知的平台资源：{$resource}（可选：contracts / capabilities / plugins / events / storage）",
+            "未知的平台资源：{$resource}（可选：contracts / capabilities / plugins / events / storage / flow-packs）",
             404
         );
         break;

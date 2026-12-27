@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "id": "payflow",
+  "name": "芭乐 Pay PayFlow",
+  "latin": "PayFlow",
+  "version": "1.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "sales",
+  "capability_slot": "billing",
+  "plugin_id": "payflow-commerce",
+  "entry": "/commerce?tab=finance",
+  "description": "统一收款、订阅续费、退款撤权、虚拟货交付、分销佣金与财务看板。",
+  "ui": {
+    "shell": "lib/PayFlowWorkspace.php",
+    "renderer": "payflow_render_workspace",
+    "host": "admin/commerce.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · PayFlow 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/PayFlowCommerce.php",
+      "probes": [
+        { "file": "lib/PayFlowCommerce.php", "symbol": "pf_commerce_ensure" },
+        { "file": "lib/PayFlowCommerce.php", "symbol": "pf_order_create" },
+        { "file": "lib/PayFlowCommerce.php", "symbol": "pf_order_mark_paid" },
+        { "file": "lib/PayFlowCommerce.php", "symbol": "pf_subscription_create" },
+        { "file": "lib/PayFlowCommerce.php", "symbol": "pf_revenue_summary" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · PayFlow 独立服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "payflow-commerce",
+      "runtime": "php-inproc",
+      "compose_profile": "payflow",
+      "default_upstream": "",
+      "health_path": "/api/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "checkout",
+    "order_lifecycle",
+    "subscriptions",
+    "entitlements",
+    "license",
+    "affiliate_commission",
+    "finance_dashboard",
+    "readiness_check"
+  ],
+  "events": {
+    "publishes": ["commerce.order.paid", "commerce.refunded", "commerce.subscription.updated", "offer.fulfilled"],
+    "subscribes": ["commerce.refunded"]
+  },
+  "mcp_tools": [
+    "payflow_entitlement_check",
+    "payflow_create_order",
+    "payflow_revenue_summary",
+    "payflow_subscription_tick",
+    "payflow_partner_summary",
+    "payflow_verify_license",
+    "payflow_exceptions_summary",
+    "payflow_finance_dashboard",
+    "payflow_readiness_check"
+  ],
+  "permissions": ["hooks", "config", "log", "http", "api", "menu", "page", "slot", "data.read", "data.write", "events.pub", "mcp"]
+}

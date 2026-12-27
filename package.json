@@ -10,7 +10,9 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
-    "ci": "npm run typecheck && npm test && npm run build && git diff --exit-code -- assets/site-shell.js"
+    "ci": "npm run typecheck && npm test && npm run build && git diff --exit-code -- assets/site-shell.js",
+    "dev": "node scripts/build.mjs --watch",
+    "check:frontend": "php scripts/check-frontend-sync.php"
   },
   "devDependencies": {
     "@types/node": "^26.6.1",

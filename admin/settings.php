@@ -1,7 +1,14 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/../lib/FlowPackRuntime.php';
 require_login();
 require_perm('settings');
+
+$v4Compat = flow_pack_compatibility();
+$v4SchemaVersion = (string)($v4Compat['frontend']['schema_version'] ?? '1.0');
+$v4FrontendCompat = (string)($v4Compat['frontend']['compat'] ?? '>=1.0 <2.0');
+$v4CoreApi = flow_pack_core_api_version();
+$v4CoreVersion = flow_pack_core_version();
 
 $settingsFile = DATA_DIR . '/settings.json';
 $settings = json_read($settingsFile);
@@ -242,6 +249,29 @@ admin_header('系统设置');
 
       <button type="submit" class="btn btn-primary">保存所有设置</button>
     </form>
+
+    <div class="card" style="margin-top:16px">
+      <h2>契约版本与前端同步 <span class="hint" style="font-weight:400">· Flow 契约 / Headless API 同源暴露</span></h2>
+      <p class="text-sm text-muted">
+        站点设置与 Headless API（<code>/api/v1/headless/site</code>）统一暴露 <code>schema_version</code> / <code>frontend_compat</code>；
+        前端 kit（PHP 主题 / Astro 站点 / TS SDK）与 Core 在构建和 CI 中自动核对兼容矩阵。
+      </p>
+      <div class="field-row">
+        <div class="field">
+          <label>schema_version</label>
+          <input type="text" value="<?=htmlspecialchars($v4SchemaVersion)?>" readonly>
+        </div>
+        <div class="field">
+          <label>frontend_compat</label>
+          <input type="text" value="<?=htmlspecialchars($v4FrontendCompat)?>" readonly>
+        </div>
+        <div class="field">
+          <label>core_api（Release Train）</label>
+          <input type="text" value="Kernel v<?=htmlspecialchars($v4CoreVersion)?> · core_api v<?=htmlspecialchars($v4CoreApi)?>" readonly>
+        </div>
+      </div>
+      <a href="/flow-family" class="btn btn-ghost btn-sm">前往 Flow 家族与定制版 →</a>
+    </div>
   </div>
 </div>
 <?php admin_footer(); ?>

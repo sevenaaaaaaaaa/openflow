@@ -153,7 +153,7 @@ function ic_node_catalog(): array {
             'icon'      => '👥',
             'title'     => '一句话圈定目标人群',
             'summary'   => '用自然语言从 CDP 实时筛出目标客户群，直接供下游邮件/发券/广告使用',
-            'deep_url'  => '/insights?tab=audience',
+            'deep_url'  => '/insights?tab=insight#audience',
             'deep_label'=> '进人群与标签体系',
             'canvas_type' => 'condition',
             'keywords'  => ['人群', '分群', '圈人', '画像', '标签', '活跃', '未付费', 'segment', 'audience'],
@@ -168,7 +168,7 @@ function ic_node_catalog(): array {
             'icon'      => '🧪',
             'title'     => '创建 A/B 转化对比实验',
             'summary'   => '对比两版标题、价格或 CTA 的真实转化率，自动做统计学显著性检验',
-            'deep_url'  => '/insights?tab=abtests',
+            'deep_url'  => '/insights?tab=insight#ab',
             'deep_label'=> '进 A/B 实验平台',
             'canvas_type' => 'split',
             'keywords'  => ['ab', 'a/b', '实验', '对比', '测试', '优化转化'],
@@ -481,7 +481,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             return [
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => "已生成「{$repTitle}」，并将「{$kw}」GEO 补位选题送入 MFlow 看板。",
-                'artifact_label' => '查看 SEO 环比报告', 'artifact_url' => '/insights?tab=seo_reports',
+                'artifact_label' => '查看 SEO 环比报告', 'artifact_url' => '/content-hub?tab=seo&sub=reports',
                 'data' => ['report_id' => (string)($gen['report']['id'] ?? '')],
             ];
         }

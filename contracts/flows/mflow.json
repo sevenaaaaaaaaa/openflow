@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "id": "mflow",
+  "name": "风媒 MFlow",
+  "latin": "MFlow",
+  "version": "2.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "touch",
+  "capability_slot": "geo_content",
+  "plugin_id": "mflow-geo",
+  "entry": "/content-hub?tab=mflow",
+  "description": "内容生产、选题池、GEO 多语言与多渠道个性化分发工作台。",
+  "ui": {
+    "shell": "lib/MFlowWorkspace.php",
+    "renderer": "mflow_render_workspace",
+    "host": "admin/content-hub.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · MFlow 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/MFlowFactory.php",
+      "probes": [
+        { "file": "lib/MFlowFactory.php", "symbol": "mflow_content_snapshot" },
+        { "file": "lib/MFlowFactory.php", "symbol": "mflow_task_upsert" },
+        { "file": "lib/MFlowFactory.php", "symbol": "mflow_distribution_upsert" },
+        { "file": "lib/MFlowFactory.php", "symbol": "mflow_board_columns" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · MFlow 独立服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "mflow-geo",
+      "runtime": "service",
+      "compose_profile": "mflow",
+      "default_upstream": "http://127.0.0.1:8088",
+      "health_path": "/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "board",
+    "topic_intake",
+    "content_snapshot",
+    "distribution_matrix",
+    "calendar",
+    "multilang_plan",
+    "citation_probe",
+    "sanity_gate"
+  ],
+  "events": {
+    "publishes": ["content.draft.created", "geo.topic.queued", "seo.report.generated"],
+    "subscribes": ["clip.captured", "insight.high_priority"]
+  },
+  "mcp_tools": [
+    "mflow_content_snapshot",
+    "mflow_queue_topic",
+    "mflow_list_tasks",
+    "mflow_claim_task",
+    "mflow_update_task",
+    "mflow_submit_draft",
+    "mflow_submit_qa",
+    "mflow_plan_distribution",
+    "mflow_list_distributions",
+    "mflow_distribution_gate",
+    "mflow_multilang_plan",
+    "mflow_citation_probe",
+    "mflow_sanity_list_drafts",
+    "mflow_sanity_save_draft",
+    "mflow_sanity_gate_check",
+    "project_list_profiles",
+    "project_read_docs",
+    "project_seed_playbooks"
+  ],
+  "permissions": ["config", "log", "http", "api", "menu", "page", "events.pub", "events.sub", "mcp"]
+}

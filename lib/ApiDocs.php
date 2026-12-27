@@ -215,6 +215,17 @@ class ApiDocs {
                     ],
                 ],
             ],
+            '/api/v1/platform/flow-packs' => [
+                'get' => [
+                    'tags' => ['Platform v4'],
+                    'summary' => '查询 V4 7 大 Flow 契约矩阵、Embedded Lite / Standalone Pro 驱动状态、事件注册表与前端版本同步',
+                    'security' => [['adminSession' => []], ['bearerAuth' => []]],
+                    'responses' => [
+                        '200' => ['description' => '标准 ApiEnvelope Flow 契约矩阵'],
+                        '401' => ['description' => '未认证'],
+                    ],
+                ],
+            ],
         ];
         foreach (glob(__DIR__ . '/../api/*.php') ?: [] as $file) {
             $slug = basename($file, '.php');

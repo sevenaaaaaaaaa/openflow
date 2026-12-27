@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0",
+  "release_train": "2026.12",
+  "updated_at": "2026-12-28",
+  "core": {
+    "name": "openflow-kernel",
+    "version": "2.5.0",
+    "api_version": "1.0.0",
+    "api_compat": ">=1.0 <2.0"
+  },
+  "packs": {
+    "mflow": {
+      "contract": "flows/mflow.json",
+      "version": "2.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "mflow-geo",
+      "capability_slot": "geo_content",
+      "area": "touch"
+    },
+    "websflow": {
+      "contract": "flows/websflow.json",
+      "version": "1.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "websflow-builder",
+      "capability_slot": "landing",
+      "area": "touch"
+    },
+    "inflow": {
+      "contract": "flows/inflow.json",
+      "version": "2.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "insight-flow",
+      "capability_slot": "intelligence",
+      "area": "insight"
+    },
+    "userloop": {
+      "contract": "flows/userloop.json",
+      "version": "2.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "userloop-engine",
+      "capability_slot": "ma_cdp",
+      "area": "personalize"
+    },
+    "payflow": {
+      "contract": "flows/payflow.json",
+      "version": "1.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "payflow-commerce",
+      "capability_slot": "billing",
+      "area": "sales"
+    },
+    "learnflow": {
+      "contract": "flows/learnflow.json",
+      "version": "1.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "learnflow-academy",
+      "capability_slot": "courses",
+      "area": "sales"
+    },
+    "prodeck": {
+      "contract": "flows/prodeck.json",
+      "version": "1.0.0",
+      "core_api": ">=1.0 <2.0",
+      "plugin_id": "",
+      "capability_slot": null,
+      "area": "studio"
+    }
+  },
+  "frontend": {
+    "schema_version": "1.0",
+    "compat": ">=1.0 <2.0",
+    "kits": {
+      "php-theme": {
+        "version": "1.0.0",
+        "compat": ">=1.0 <2.0",
+        "path": "assets/tokens.css"
+      },
+      "astro-site": {
+        "version": "1.0.0",
+        "compat": ">=1.0 <2.0",
+        "path": "starters/astro-site"
+      },
+      "sdk-ts": {
+        "version": "1.0.0",
+        "compat": ">=1.0 <2.0",
+        "path": "packages/sdk-ts"
+      }
+    }
+  }
+}

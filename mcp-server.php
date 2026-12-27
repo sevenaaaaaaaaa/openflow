@@ -86,6 +86,13 @@ function mcp_growth_prompts(): array {
 1) 调 offers_list、campaigns_list 与 growth_conversion_truth 摸清当前在售 Offer 与真实转化；
 2) 调 decisions_pending 确认目前无重复待审项；
 3) 调 proposal_submit 提交 2-3 条具体可执行的营销提案进入 OpenFlow 统一拍板台，等我一键拍板真执行。"]]],
+        ['id' => 'userloop_turn_loop', 'description' => 'UserLoop 增长 Loop 自转：读自动汇总洞察 → 快速建 Loop → 跑一轮 → 回验 → 有效放量',
+         'arguments' => ['instructions' => ['default' =>
+"请用 OpenFlow 的增长 Loop 能力帮我跑一轮闭环：
+1) 调 userloop_insights 读取最新自动汇总的洞察（CDP 结论 / inFlow 分群 / 标签特征 / Loop 回验）；
+2) 挑一条证据最扎实的洞察，调 userloop_create_loop 传 insight_id 并设 run_now=true（或自行传 audience + action）快速建 Loop 并跑第一轮；
+3) 调 userloop_loops 查看每轮回验结果；有效就调 userloop_loop_action(action=scale) 用新流入人群放量，无效就换动作/人群再建一条；
+4) 汇报：洞察依据、触达与转化数字、是否放量及下一步。触达必须尊重人群与频控，不设计轰炸式群发。"]]],
     ];
 }
 
@@ -376,6 +383,132 @@ function mcp_call(string $name, array $args): array {
             require_once __DIR__ . '/lib/AgentPluginBridge.php';
             $inst = apb_install_local($args, 'mcp_agent');
             return ['content'=>[['type'=>'text','text'=>json_encode($inst, JSON_UNESCAPED_UNICODE)]]];
+
+        // ── UserLoop 增长 Loop：洞察自动汇总 → 快速建 Loop → 跑一轮 → 回验反哺 → 放量 ──
+        case 'userloop_insights': {
+            require_once __DIR__ . '/lib/UserLoopInsights.php';
+            $refresh = !empty($args['refresh']);
+            if ($refresh) ulo_insights_refresh(true);
+            $all = ulo_insights_all(true, !$refresh);
+            $kind = trim((string)($args['kind'] ?? ''));
+            if ($kind !== '' && $kind !== 'all') {
+                $all = array_values(array_filter($all, static fn(array $i): bool => (string)($i['kind'] ?? '') === $kind));
+            }
+            $limit = max(1, min(50, (int)($args['limit'] ?? 20)));
+            $store = ulo_store_read();
+            $out = [
+                'ok'         => true,
+                'updated_at' => (int)$store['updated_at'] > 0 ? date('Y-m-d H:i:s', (int)$store['updated_at']) : '',
+                'total'      => count($all),
+                'insights'   => array_slice($all, 0, $limit),
+                'next'       => '挑一条洞察，把它的 id 传给 userloop_create_loop 并设 run_now=true，即可快速建 Loop 并跑第一轮',
+            ];
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+        }
+
+        case 'userloop_loops': {
+            require_once __DIR__ . '/lib/UserLoopInsights.php';
+            require_once __DIR__ . '/lib/UserLoopEngine.php';
+            $loopId = trim((string)($args['loop_id'] ?? ''));
+            if ($loopId !== '') {
+                $loop = ulo_loop_get($loopId);
+                if (!$loop) return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>false,'error'=>'loop_not_found'], JSON_UNESCAPED_UNICODE)]]];
+                $out = ['ok'=>true, 'loop'=>$loop, 'rounds'=>ulo_loop_rounds($loopId, 20), 'stats'=>ulo_loop_stats(), 'insights'=>array_slice(ulo_insights_all(true, false), 0, 5)];
+            } else {
+                $status = trim((string)($args['status'] ?? ''));
+                $limit = max(1, min(50, (int)($args['limit'] ?? 20)));
+                $loops = ulo_loop_list($status !== '' ? $status : null, $limit);
+                foreach ($loops as &$lp) {
+                    $lp['rounds'] = ulo_loop_rounds((string)$lp['id'], 5);
+                }
+                unset($lp);
+                $out = ['ok'=>true, 'loops'=>$loops, 'stats'=>ulo_loop_stats()];
+            }
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+        }
+
+        case 'userloop_create_loop': {
+            require_once __DIR__ . '/lib/UserLoopInsights.php';
+            require_once __DIR__ . '/lib/UserLoopEngine.php';
+            $insightId = trim((string)($args['insight_id'] ?? ''));
+            $aud = $args['audience'] ?? null;
+            if (is_string($aud) && trim($aud) !== '') $aud = ['type'=>'nl','query'=>trim($aud)];
+            if (!is_array($aud) && trim((string)($args['audience_query'] ?? '')) !== '') {
+                $aud = ['type'=>'nl','query'=>trim((string)$args['audience_query'])];
+            }
+            $created = ulo_loop_create([
+                'insight_id'  => $insightId,
+                'name'        => (string)($args['name'] ?? ''),
+                'source'      => $insightId !== '' ? 'insight' : 'mcp',
+                'audience'    => is_array($aud) ? $aud : [],
+                'action'      => is_array($args['action'] ?? null) ? $args['action'] : [],
+                'goal_event'  => (string)($args['goal_event'] ?? ''),
+                'window_days' => (int)($args['window_days'] ?? 0),
+                'auto_scale'  => !empty($args['auto_scale']),
+                'max_rounds'  => (int)($args['max_rounds'] ?? 5),
+            ], 'mcp_agent');
+            if (empty($created['ok'])) {
+                return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>false,'error'=>(string)($created['error'] ?? 'create_failed')], JSON_UNESCAPED_UNICODE)]]];
+            }
+            $out = [
+                'ok'               => true,
+                'loop'             => $created['loop'] ?? null,
+                'audience_preview' => (int)($created['audience_preview'] ?? 0),
+            ];
+            if (!empty($args['run_now']) && !empty($created['loop']['id'])) {
+                $run = ulo_loop_run_round((string)$created['loop']['id'], ['operator'=>'mcp_agent']);
+                $out['round']       = $run['round'] ?? null;
+                $out['round_ok']    = !empty($run['ok']);
+                $out['round_error'] = (string)($run['error'] ?? '');
+                $out['message']     = (string)($run['message'] ?? '');
+                $out['loop']        = $run['loop'] ?? ($created['loop'] ?? null);
+            }
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+        }
+
+        case 'userloop_loop_action': {
+            require_once __DIR__ . '/lib/UserLoopInsights.php';
+            require_once __DIR__ . '/lib/UserLoopEngine.php';
+            $loopId = trim((string)($args['loop_id'] ?? ''));
+            $act = trim((string)($args['action'] ?? ''));
+            if ($loopId === '' || $act === '') {
+                return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>false,'error'=>'loop_id+action required'], JSON_UNESCAPED_UNICODE)]]];
+            }
+            switch ($act) {
+                case 'run':
+                    $r = ulo_loop_run_round($loopId, ['operator'=>'mcp_agent']);
+                    break;
+                case 'scale':
+                    $opts = ['operator'=>'mcp_agent'];
+                    if (is_array($args['audience'] ?? null)) $opts['audience'] = $args['audience'];
+                    $r = ulo_loop_scale($loopId, $opts);
+                    break;
+                case 'verify':
+                    $rid = trim((string)($args['round_id'] ?? ''));
+                    if ($rid !== '') {
+                        $rd = ulo_loop_round($rid);
+                        if (!$rd || (string)$rd['loop_id'] !== $loopId) {
+                            $r = ['ok'=>false, 'error'=>'round_not_found'];
+                        } else {
+                            $r = ulo_loop_verify($rid, null, true);
+                        }
+                    } else {
+                        $r = ulo_loop_verify_all($loopId, null, true);
+                    }
+                    break;
+                case 'pause':
+                case 'resume':
+                case 'archive':
+                    $st = $act === 'pause' ? 'paused' : ($act === 'resume' ? 'active' : 'archived');
+                    $ok = ulo_loop_set_status($loopId, $st);
+                    $r = ['ok'=>$ok, 'error'=>$ok ? '' : 'loop_not_found', 'loop'=>ulo_loop_get($loopId)];
+                    break;
+                default:
+                    $r = ['ok'=>false, 'error'=>'unsupported_action'];
+            }
+            $out = ['ok'=>!empty($r['ok']), 'action'=>$act, 'result'=>$r, 'loop'=>ulo_loop_get($loopId)];
+            return ['content'=>[['type'=>'text','text'=>json_encode($out, JSON_UNESCAPED_UNICODE)]]];
+        }
     }
     // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
     $pTools = PluginSystem::mcp_tools();

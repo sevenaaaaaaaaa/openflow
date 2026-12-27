@@ -153,7 +153,7 @@ function cp_items(): array {
     $sec = '增长与分析';
     $add('flow', '运营主线（三流联动总览）', '/flow', '🔄', $sec, 'flow 主线 联动 数据流 内容流 价值流');
     $add('settings', '经营驾驶舱', '/dashboard', '📊', $sec, 'dashboard 驾驶舱 经营');
-    $add('analytics', '访问统计', '/analytics', '📉', $sec, 'analytics 统计 访问');
+    $add('analytics', 'Glance 经营总览', '/insights?tab=glance', '📉', $sec, 'analytics glance 统计 访问 运营分析 漏斗 rfm');
 
     // ── 系统 ──
     $sec = '系统设置';

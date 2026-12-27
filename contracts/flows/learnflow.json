@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "id": "learnflow",
+  "name": "林下学院 LearnFlow",
+  "latin": "LearnFlow",
+  "version": "1.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "sales",
+  "capability_slot": "courses",
+  "plugin_id": "learnflow-academy",
+  "entry": "/manage-courses?tab=enrollments",
+  "description": "课程与训练营交付、学籍管理、作业测验、证书与退款自动撤权。",
+  "ui": {
+    "shell": "lib/LearnFlowWorkspace.php",
+    "renderer": "learnflow_render_workspace",
+    "host": "admin/courses.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · LearnFlow 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/LearnFlowAcademy.php",
+      "probes": [
+        { "file": "lib/LearnFlowAcademy.php", "symbol": "lf_academy_ensure" },
+        { "file": "lib/LearnFlowAcademy.php", "symbol": "lf_enrollment_upsert" },
+        { "file": "lib/LearnFlowAcademy.php", "symbol": "lf_enrollment_list" },
+        { "file": "lib/LearnFlowAcademy.php", "symbol": "lf_camp_list" },
+        { "file": "lib/LearnFlowAcademy.php", "symbol": "lf_quiz_submit" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · LearnFlow 独立服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "learnflow-academy",
+      "runtime": "php-inproc",
+      "compose_profile": "learnflow",
+      "default_upstream": "",
+      "health_path": "/api/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "enrollment",
+    "camps",
+    "checkin",
+    "quiz",
+    "certificate",
+    "media_signing",
+    "health_check"
+  ],
+  "events": {
+    "publishes": ["course.enrolled", "course.completed", "course.revoked"],
+    "subscribes": ["commerce.order.paid", "commerce.refunded"]
+  },
+  "mcp_tools": [
+    "learnflow_enrollment_status",
+    "learnflow_camp_overview",
+    "learnflow_risk_students",
+    "learnflow_grade_homework",
+    "learnflow_submit_quiz",
+    "learnflow_sign_media"
+  ],
+  "permissions": ["config", "log", "http", "api", "menu", "page", "events.pub", "events.sub", "mcp"]
+}

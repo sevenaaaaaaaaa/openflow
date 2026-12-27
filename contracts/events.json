@@ -1,0 +1,222 @@
+{
+  "schema_version": "1.0",
+  "specversion": "1.0",
+  "description": "OpenFlow V4 Flow 家族标准事件 Schema（CloudEvents 1.0 兼容）。Flow 契约只能引用此处登记的事件；新增事件须在此登记版本与最小负载字段，破坏性变更提升事件 version。",
+  "events": {
+    "content.draft.created": {
+      "owner": "mflow",
+      "version": "1.0",
+      "description": "MFlow 产出一篇可审核草稿时广播，供内容中心与外部 Agent 订阅。",
+      "required": ["article_id", "task_id", "title"],
+      "properties": {
+        "article_id": "string",
+        "task_id": "string",
+        "title": "string",
+        "channel": "string",
+        "source": "string"
+      }
+    },
+    "geo.topic.queued": {
+      "owner": "mflow",
+      "version": "1.0",
+      "description": "选题进入 MFlow 选题池 / GEO 内容队列。",
+      "required": ["id", "title"],
+      "properties": {
+        "id": "string",
+        "title": "string",
+        "url": "string",
+        "source": "string",
+        "priority": "string"
+      }
+    },
+    "clip.captured": {
+      "owner": "core",
+      "version": "1.0",
+      "description": "网页剪藏来源入库事件（由 Core / ZeroZen 连接器发出）。",
+      "required": ["title"],
+      "properties": {
+        "title": "string",
+        "url": "string",
+        "excerpt": "string",
+        "source": "string"
+      }
+    },
+    "insight.high_priority": {
+      "owner": "inflow",
+      "version": "1.0",
+      "description": "inFlow 高优先级外部洞察，推送到今日主线、MFlow 选题池与通知通道。",
+      "required": ["insight_id", "title"],
+      "properties": {
+        "insight_id": "string",
+        "title": "string",
+        "summary": "string",
+        "severity": "string"
+      }
+    },
+    "action.completed": {
+      "owner": "inflow",
+      "version": "1.0",
+      "description": "inFlow 洞察转行动进入完成态，用于 14 天验证回流。",
+      "required": ["action_id", "status"],
+      "properties": {
+        "action_id": "string",
+        "insight_id": "string",
+        "status": "string",
+        "metric_delta": "number"
+      }
+    },
+    "inflow.report.prodeck_published": {
+      "owner": "inflow",
+      "version": "1.0",
+      "description": "inFlow 将洞察 / 报表发布为 ProDeck 项目后广播。",
+      "required": ["slug"],
+      "properties": {
+        "slug": "string",
+        "report_id": "string",
+        "kind": "string",
+        "version": "number"
+      }
+    },
+    "landing.page.published": {
+      "owner": "websflow",
+      "version": "1.0",
+      "description": "WebsFlow 落地页发布 / 更新后广播，供 Headless 与转化归因消费。",
+      "required": ["slug", "title"],
+      "properties": {
+        "slug": "string",
+        "title": "string",
+        "version": "number",
+        "url": "string"
+      }
+    },
+    "landing.form.submitted": {
+      "owner": "websflow",
+      "version": "1.0",
+      "description": "WebsFlow 落地页表单提交，作为线索与实名归因输入。",
+      "required": ["slug"],
+      "properties": {
+        "slug": "string",
+        "email": "string",
+        "phone": "string",
+        "name": "string"
+      }
+    },
+    "commerce.order.paid": {
+      "owner": "payflow",
+      "version": "1.0",
+      "description": "PayFlow 订单支付成功（含续费 / 外部回调），触发开课、实名归因与权益发放。",
+      "required": ["order_no", "email"],
+      "properties": {
+        "order_no": "string",
+        "email": "string",
+        "product": "string",
+        "amount": "number",
+        "currency": "string",
+        "ref_code": "string"
+      }
+    },
+    "commerce.refunded": {
+      "owner": "payflow",
+      "version": "1.0",
+      "description": "PayFlow 订单退款，触发撤权与开课撤销。",
+      "required": ["order_no", "email"],
+      "properties": {
+        "order_no": "string",
+        "email": "string",
+        "reason": "string",
+        "amount": "number"
+      }
+    },
+    "commerce.subscription.updated": {
+      "owner": "payflow",
+      "version": "1.0",
+      "description": "PayFlow 订阅状态变化（创建 / 续费 / 取消 / 过期 / 宽限）。",
+      "required": ["email", "status"],
+      "properties": {
+        "email": "string",
+        "status": "string",
+        "level": "string",
+        "order_no": "string"
+      }
+    },
+    "offer.fulfilled": {
+      "owner": "payflow",
+      "version": "1.0",
+      "description": "Offer / 虚拟货交付完成。",
+      "required": ["order_no", "email"],
+      "properties": {
+        "order_no": "string",
+        "email": "string",
+        "offer": "string"
+      }
+    },
+    "cdp.identity.merged": {
+      "owner": "userloop",
+      "version": "1.0",
+      "description": "UserLoop 完成跨端身份合并，写入统一画像 canonical_id。",
+      "required": ["canonical_id"],
+      "properties": {
+        "canonical_id": "string",
+        "key": "string",
+        "email": "string",
+        "source": "string"
+      }
+    },
+    "ma.journey.triggered": {
+      "owner": "userloop",
+      "version": "1.0",
+      "description": "UserLoop 旅程 / Loop 触发器命中，进入自动化动作执行。",
+      "required": ["event", "email"],
+      "properties": {
+        "event": "string",
+        "email": "string",
+        "loop_id": "string"
+      }
+    },
+    "course.enrolled": {
+      "owner": "learnflow",
+      "version": "1.0",
+      "description": "LearnFlow 学员开课 / 续课入学。",
+      "required": ["email"],
+      "properties": {
+        "email": "string",
+        "course": "string",
+        "status": "string",
+        "order_no": "string"
+      }
+    },
+    "course.completed": {
+      "owner": "learnflow",
+      "version": "1.0",
+      "description": "LearnFlow 学员完成课程 / 训练营。",
+      "required": ["email"],
+      "properties": {
+        "email": "string",
+        "course": "string",
+        "certificate_no": "string"
+      }
+    },
+    "course.revoked": {
+      "owner": "learnflow",
+      "version": "1.0",
+      "description": "LearnFlow 学籍撤销（退款或人工撤权）。",
+      "required": ["email"],
+      "properties": {
+        "email": "string",
+        "course": "string",
+        "reason": "string"
+      }
+    },
+    "seo.report.generated": {
+      "owner": "mflow",
+      "version": "1.0",
+      "description": "MFlow SEO 与 GEO 环比报告生成，供 Glance 与外部订阅方消费。",
+      "required": ["report_id"],
+      "properties": {
+        "report_id": "string",
+        "period": "string",
+        "site": "string"
+      }
+    }
+  }
+}

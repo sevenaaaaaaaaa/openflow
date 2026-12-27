@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "id": "userloop",
+  "name": "触级 UserLoop",
+  "latin": "UserLoop",
+  "version": "2.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "personalize",
+  "capability_slot": "ma_cdp",
+  "plugin_id": "userloop-engine",
+  "entry": "/automation",
+  "description": "增长 Loop 中心、CDP 洞察自动汇总、AI 旅程编排与全渠道触达。",
+  "ui": {
+    "shell": "lib/UserLoopWorkspace.php",
+    "renderer": "userloop_render_workspace",
+    "host": "admin/automation.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · UserLoop 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/UserLoopInsights.php",
+      "probes": [
+        { "file": "lib/UserLoopInsights.php", "symbol": "ulo_compute_base_insights" },
+        { "file": "lib/UserLoopInsights.php", "symbol": "ulo_audience_resolve" },
+        { "file": "lib/UserLoopEngine.php", "symbol": "ulo_loop_create" },
+        { "file": "lib/UserLoopEngine.php", "symbol": "ulo_loop_run_round" },
+        { "file": "lib/UserLoopNative.php", "symbol": "ul_loop_trigger" },
+        { "file": "lib/UserLoopNative.php", "symbol": "ul_loop_verify" },
+        { "file": "lib/UserLoopWorkspace.php", "symbol": "userloop_kpi_summary" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · UserLoop 独立服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "userloop-engine",
+      "runtime": "service",
+      "compose_profile": "userloop",
+      "default_upstream": "http://127.0.0.1:8600",
+      "health_path": "/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "loop_center",
+    "insights_aggregate",
+    "nl_segment",
+    "user_scoring",
+    "ab_ztest",
+    "risk_policy",
+    "journey_trigger",
+    "touch_dispatch"
+  ],
+  "events": {
+    "publishes": ["cdp.identity.merged", "ma.journey.triggered"],
+    "subscribes": ["commerce.order.paid", "landing.form.submitted"]
+  },
+  "mcp_tools": [
+    "userloop_insights",
+    "userloop_loops",
+    "userloop_create_loop",
+    "userloop_loop_action",
+    "userloop_user_profile",
+    "userloop_ab_ztest",
+    "userloop_score_user",
+    "userloop_loop_status",
+    "userloop_risk_evaluate",
+    "userloop_nl_segment",
+    "userloop_touch_dispatch"
+  ],
+  "permissions": ["config", "log", "http", "api", "menu", "page", "slot", "events.pub", "events.sub", "mcp"]
+}

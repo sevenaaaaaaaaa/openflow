@@ -76,6 +76,16 @@ else
   FAIL=1
 fi
 
+hdr "0.95/5 前端版本同步（Headless schema_version / frontend_compat ↔ 前端套件与构建）"
+if php scripts/check-frontend-sync.php >/tmp/of_ci_frontend_sync.log 2>&1; then
+  tail -1 /tmp/of_ci_frontend_sync.log
+  grn "✓ 前端版本同步一致"
+else
+  red "✗ 前端版本同步不一致"
+  cat /tmp/of_ci_frontend_sync.log
+  FAIL=1
+fi
+
 hdr "1/5 契约与单元测试（tests/*_test.php）"
 P=0; F=0
 for t in tests/*_test.php; do

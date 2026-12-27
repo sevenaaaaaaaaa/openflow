@@ -44,6 +44,16 @@ $activeDomain = $isLegacyLibraryTab ? 'articles' : $tab;
 
 define('OF_EMBED', 1);
 
+// SEO 与 GEO 附带能力（SEO 环比报告 / 外部情报 / 14 天验证）—— 原 inFlow 单独入口收归此处，信号同步给 inFlow Glance
+$seoSub = 'tools';
+$seoPost = ['msg' => '', 'type' => 'success', 'report' => null];
+if ($tab === 'seo') {
+    require_once dirname(__DIR__) . '/lib/MFlowSeoSignals.php';
+    $seoSub = (string)($_GET['sub'] ?? 'tools');
+    if (!isset(mflow_seo_subs()[$seoSub])) $seoSub = 'tools';
+    $seoPost = mflow_seo_handle_post();
+}
+
 $conflowEnabled = class_exists('PluginSystem') && PluginSystem::is_enabled('conflow-bridge');
 $conflowExportResult = null;
 $hubMsg = '';
@@ -221,6 +231,25 @@ admin_header('风媒 MFlow · 内容全量中心');
         </div>
 
       <?php elseif ($tab === 'seo'): ?>
+        <?php
+        $seoReportCount = count(seo_report_list('', 100));
+        require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
+        $seoIfMetrics = inflow_cdp_metrics();
+        $seoCounts = ['reports' => $seoReportCount, 'feed' => $seoIfMetrics['insights'], 'verify' => $seoIfMetrics['pending_verifs']];
+        ?>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px">
+          <?php foreach (mflow_seo_subs() as $sk => $sl): ?>
+          <a class="btn <?=$seoSub === $sk ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="<?=htmlspecialchars(mflow_seo_url($sk))?>"><?=htmlspecialchars($sl)?><?=isset($seoCounts[$sk]) ? ' (' . (int)$seoCounts[$sk] . ')' : ''?></a>
+          <?php endforeach; ?>
+          <span class="text-sm text-muted" style="margin-left:auto">报告环比、衰减页、情报与验证状态自动同步到 <a href="/insights?tab=glance">inFlow Glance</a></span>
+        </div>
+        <?php if ($seoPost['msg'] !== ''): ?><?=msg($seoPost['type'], $seoPost['msg'])?><?php endif; ?>
+
+        <?php if ($seoSub === 'reports'): ?>
+          <?php mflow_seo_render_reports($seoPost['report']); ?>
+        <?php elseif ($seoSub === 'feed' || $seoSub === 'verify'): ?>
+          <?php inflow_render_workspace(['base_url' => '/content-hub', 'fixed_query' => ['tab' => 'seo'], 'sub_param' => 'sub', 'sub' => $seoSub, 'embedded' => true, 'render_tabs' => false]); ?>
+        <?php else: ?>
         <div class="card">
           <h2 style="margin:0 0 4px">🔍 SEO 与 GEO 增长引擎</h2>
           <p class="text-sm text-muted" style="margin:0 0 14px">覆盖搜索引擎优化、大模型引用监控（GEO）、舆情监测以及用户问卷与 NPS 反馈采集。</p>
@@ -232,12 +261,15 @@ admin_header('风媒 MFlow · 内容全量中心');
                 ['/sentiment',                   '💬 舆情监测',        '全网品牌口碑与竞品讨论热度跟踪'],
                 ['/manage-survey',               '📝 问卷调研',        '调研表单设计与回收统计（/survey-stats）'],
                 ['/manage-nps',                  '⭐ NPS 口碑评分',    '净推荐值采集，联动裂变飞轮自动邀请推广伙伴'],
-                ['/insights?tab=seo_reports',    '📈 SEO 环比周/月报', 'RULES-10 强制环比报告，衰减页自动回炉 MFlow'],
+                [mflow_seo_url('reports'),       '📈 SEO 环比周/月报', 'RULES-10 强制环比报告，衰减页自动回炉 MFlow'],
+                [mflow_seo_url('feed'),          '📡 外部情报流',      '外部趋势 / 竞品 / AI 引用情报，一键推入主线'],
+                [mflow_seo_url('verify'),        '⏱️ 14 天效果验证',   '情报动作上线后 14 天回看是否有效并回流 CDP'],
             ] as [$u, $t, $d]): ?>
             <a class="mf-hub-card" href="<?=htmlspecialchars($u)?>"><strong><?=htmlspecialchars($t)?></strong><span><?=htmlspecialchars($d)?></span></a>
             <?php endforeach; ?>
           </div>
         </div>
+        <?php endif; ?>
 
       <?php elseif ($tab === 'io'): ?>
         <?php

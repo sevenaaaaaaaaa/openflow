@@ -170,10 +170,13 @@ $pull = litmus_pull_bundle();
 $pullIds = array_map(static fn($it) => (string)($it['id'] ?? ''), (array)($pull['items'] ?? []));
 ok(in_array('prodeck_inflow-seo-weekly', $pullIds, true) && in_array('prodeck_inflow-weekly-exec', $pullIds, true), 'ProDeck inFlow 交互报表自动出现在 Litmus 增量同步包中');
 
+// SEO 环比 / 情报与验证已收归风媒 MFlow（/content-hub?tab=seo），发布按钮随之迁移；inFlow 侧保留 Glance 发布
+$seoSrc      = (string)file_get_contents(dirname(__DIR__) . '/lib/MFlowSeoSignals.php');
 $insightsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/insights.php');
 $commandSrc  = (string)file_get_contents(dirname(__DIR__) . '/admin/command.php');
 $litmusSrc   = (string)file_get_contents(dirname(__DIR__) . '/plugins/connector-litmus/plugin.php');
-ok(str_contains($insightsSrc, 'publish_prodeck') && str_contains($insightsSrc, 'publish_insights_prodeck'), 'admin/insights.php 已接入 SEO/情报一键发布 ProDeck 按钮');
+ok(str_contains($seoSrc, 'publish_prodeck') && str_contains($seoSrc, 'publish_insights_prodeck'), 'MFlow SEO 与 GEO 已接入 SEO/情报一键发布 ProDeck 按钮');
+ok(str_contains($insightsSrc, 'glance_publish_prodeck'), 'admin/insights.php Glance 已接入一键发布 ProDeck');
 ok(str_contains($commandSrc, 'publish_weekly_prodeck'), 'admin/command.php 已接入每周经营复盘单一键发布 ProDeck 按钮');
 ok(str_contains($litmusSrc, "'library/list'") && str_contains($litmusSrc, "'articles/publish'") && str_contains($litmusSrc, "'library/batch'") && str_contains($litmusSrc, "'content.publish'"), 'connector-litmus 已注册三库列表/批量管理/一键发文路由与权限');
 

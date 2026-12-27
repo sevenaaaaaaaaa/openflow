@@ -9,7 +9,7 @@ require_once __DIR__ . '/../admin/config.php';
 
 function site_config(): array {
     $d = json_read(DATA_DIR . '/settings.json');
-    return array_merge([
+    $defaults = array_merge([
         'site_name' => '林下 Understory · OpenFlow',
         'site_url' => 'https://nownexts.com',
         'company_name' => '林下 Understory（OpenFlow）科技有限公司',
@@ -27,7 +27,18 @@ function site_config(): array {
         'beian' => '',
         'copyright_text' => '',                 // 自定义版权文案（空则自动生成）
         'assistant_theme' => 'default',         // 小助手皮肤 default/dark/fresh/jade
-    ], $d);
+        // V4 前端契约版本同步：与 HeadlessDelivery / contracts/compatibility.json 保持一致
+        'schema_version' => defined('HL_SCHEMA_VERSION') ? HL_SCHEMA_VERSION : '1.0',
+        'frontend_compat' => defined('HL_FRONTEND_COMPAT') ? HL_FRONTEND_COMPAT : '>=1.0 <2.0',
+    ], []);
+    // Edition Overlay 品牌包作为默认值基线（data/settings.json 中的显式设置优先）
+    if (function_exists('edition_brand_overlay')) {
+        $overlay = edition_brand_overlay();
+        if ($overlay !== []) {
+            $defaults = array_merge($defaults, $overlay);
+        }
+    }
+    return array_merge($defaults, $d);
 }
 
 /**

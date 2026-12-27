@@ -373,7 +373,7 @@ function mainline_src_unified_objects(): array {
                         '高优外部洞察 ' . count($high) . ' 条待转化选题', [
                             'icon' => '💡', 'severity' => 'info', 'est_min' => 5,
                             'why' => '统一 Insight 对象捕获高优先市场机会，可一键编排进 MFlow 内容生产',
-                            'action_label' => '查看洞察', 'action_url' => '/insights?tab=feed',
+                            'action_label' => '查看洞察', 'action_url' => '/content-hub?tab=seo&sub=feed',
                             'meta' => ['object_type' => 'Insight', 'count' => count($high)],
                         ]);
                 }

@@ -40,6 +40,7 @@ if (!function_exists('flow_cron_state_file')) {
             'seo_reports'           => ['status' => 'skipped'],
             'db_hygiene'            => ['status' => 'skipped'],
             'growth_flywheel'       => ['status' => 'skipped'],
+            'userloop_growth'       => ['status' => 'skipped'],
         ];
         $dirty = false;
 
@@ -243,6 +244,20 @@ if (!function_exists('flow_cron_state_file')) {
                 $dirty = true;
             } catch (\Throwable $e) {
                 $out['growth_flywheel'] = ['status' => 'error', 'error' => $e->getMessage()];
+            }
+        }
+
+        // ── 8. UserLoop 增长 Loop 自转：自动汇总洞察 + 回验轮次 + 有效后放量（每 15 分钟）──
+        $lastUlgTs = (int)($state['userloop_growth']['ts'] ?? 0);
+        if ($force || ($now - $lastUlgTs) >= 900) {
+            try {
+                require_once __DIR__ . '/UserLoopEngine.php';
+                $ug = ulo_heartbeat($now, false);
+                $out['userloop_growth'] = ['status' => 'done', 'result' => $ug];
+                $state['userloop_growth'] = ['ts' => $now, 'at' => date('Y-m-d H:i:s', $now), 'result' => $ug];
+                $dirty = true;
+            } catch (\Throwable $e) {
+                $out['userloop_growth'] = ['status' => 'error', 'error' => $e->getMessage()];
             }
         }
 

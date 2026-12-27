@@ -56,6 +56,8 @@ function mcp_tool_meta(): array {
         'ecosystem_introspect'     => ['read',  'plugins',   '内省后台生态能力蓝图', 'read'],
         'ecosystem_github_bootstrap'=> ['read', 'plugins',   '生成 GitHub 免适配引导词', 'read'],
         'ecosystem_evaluate'       => ['read',  'plugins',   '官方评测打分与使用建议', 'read'],
+        'userloop_insights'        => ['read',  'automation','读取 UserLoop 汇总洞察', 'read'],
+        'userloop_loops'           => ['read',  'automation','查看增长 Loop 与回验', 'read'],
         // ── 写操作：会改站点数据，必须有 write（或细粒度 draft/propose）权限，且逐次留痕 ──
         'article_create'           => ['write', 'articles',  '创建文章',         'draft'],
         'article_publish'          => ['write', 'articles',  '发布文章',         'write'],
@@ -73,6 +75,8 @@ function mcp_tool_meta(): array {
         'canvas_execute_node'      => ['write', 'flow',        '画布内执行基础节点', 'draft'],
         'canvas_save_flow'         => ['write', 'flow',        '保存画布为 Flow/Loop', 'draft'],
         'ecosystem_install_local'  => ['write', 'plugins',     '本地直装 Agent 插件/Skill', 'draft'],
+        'userloop_create_loop'     => ['write', 'automation',  '用洞察快速创建增长 Loop', 'write'],
+        'userloop_loop_action'     => ['write', 'automation',  '运行/回验/放量增长 Loop', 'write'],
     ];
 }
 

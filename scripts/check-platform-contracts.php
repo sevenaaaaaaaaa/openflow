@@ -23,6 +23,7 @@ require_once $root . '/admin/config.php';
 require_once $root . '/lib/ApiPolicy.php';
 require_once $root . '/lib/FamilyBridge.php';
 require_once $root . '/lib/PluginScaffolder.php';
+require_once $root . '/lib/FlowPackRuntime.php';
 
 $errors = [];
 $warnings = [];
@@ -124,9 +125,22 @@ if ($nodeBin !== '') {
     }
 }
 
+// ── 5. V4 Flow 家族契约矩阵 + 前端版本同步（破坏性变更拦截）──
+$flowAll = flow_pack_validate_all();
+foreach ($flowAll['errors'] as $fe) {
+    $errors[] = '[flow-contract] ' . $fe;
+}
+foreach ($flowAll['warnings'] as $fw) {
+    $warnings[] = '[flow-contract] ' . $fw;
+}
+$frontendSync = flow_pack_frontend_sync_check();
+foreach ($frontendSync['errors'] as $fe) {
+    $errors[] = '[frontend-sync] ' . $fe;
+}
+
 exec('rm -rf ' . escapeshellarg($tmp));
 
-echo "Platform v3 契约门禁：已校验 {$checkedPlugins} 个 v3 插件 · 全部 api/*.php 权限登记 · 路由不变量 · 跨语言双活验签\n";
+echo "Platform v3 契约门禁：已校验 {$checkedPlugins} 个 v3 插件 · 全部 api/*.php 权限登记 · 路由不变量 · 跨语言双活验签 · V4 Flow 契约矩阵（{$flowAll['checked']} 项 / {$flowAll['events']} 事件）· 前端版本同步（" . count($frontendSync['checks']) . " 项）\n";
 if ($warnings !== []) {
     echo "警告 (" . count($warnings) . ")：\n";
     foreach ($warnings as $w) echo "  ! {$w}\n";

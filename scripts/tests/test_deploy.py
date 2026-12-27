@@ -10,7 +10,8 @@ import deploy  # noqa: E402
 class TestAllowlist(unittest.TestCase):
     def test_allows_whitelisted_dirs(self):
         for rel in ["admin/config.php", "api/member.php", "lib/SeoHead.php",
-                    "includes/site-nav.php", "assets/modules.css", "plugins/x/plugin.php"]:
+                    "includes/site-nav.php", "assets/modules.css", "plugins/x/plugin.php",
+                    "contracts/flows/mflow.json", "contracts/compatibility.json"]:
             ok, why = deploy.is_deployable(rel)
             self.assertTrue(ok, f"{rel} 应允许：{why}")
 

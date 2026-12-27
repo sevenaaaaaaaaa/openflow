@@ -261,14 +261,14 @@ PluginSystem::register_schedule('insight-flow.daily-digest', 'daily', function (
     $high = count(array_filter($recent, fn($i) => in_array(strtolower((string)$i['severity']), ['high', 'critical'], true)));
     $titles = array_slice(array_map(fn($i) => (string)($i['title'] ?: $i['insight_id']), $recent), 0, 3);
     notify('system', 'Insight Flow 每日洞察：' . count($recent) . ' 条' . ($high ? "（高优 {$high}）" : ''),
-           implode('；', $titles), '/insights?tab=feed');
+           implode('；', $titles), '/content-hub?tab=seo&sub=feed');
 });
 
 // ── Platform v3：已原生融合进「洞察中心 / CDP」（不再单独列为「扩展能力」）──
 PluginSystem::register_admin_menu([
     'id'          => 'insight-flow',
     'label'       => '洞澜外部情报',
-    'href'        => '/insights?tab=feed',
+    'href'        => '/content-hub?tab=seo&sub=feed',
     'area'        => 'insight',
     'group'       => 'CDP 与洞察',
     'badge'       => 'Flow',

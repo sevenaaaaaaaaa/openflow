@@ -107,7 +107,7 @@ if BIND_ADDR:
 
 # 允许部署的顶层路径（相对仓库根）
 ALLOW_PREFIXES = ("admin/", "api/", "lib/", "includes/", "assets/", "plugins/", "scripts/", "deploy/",
-                   "legacy/")   # legacy/：老页面纪念快照（静态 HTML，noindex）
+                   "contracts/", "legacy/")   # contracts/：V4 Flow 契约真源（FlowPackRuntime 运行时读取）
 ALLOW_ROOT_FILES = {".htaccess", "robots.txt", "sitemap.php",
                     "VERSION", "CHANGELOG.md"}   # version single source + changelog (read by changelog.php / docs.php)
 # 永不部署

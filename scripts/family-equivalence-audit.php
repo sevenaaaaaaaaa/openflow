@@ -227,13 +227,13 @@ $matrix = [
             [
                 'capability' => 'SEO 周报/月报强制环比自动成稿',
                 'status'     => 'equivalent',
-                'note'       => 'SeoReportSystem 实现 RULES-10 强制环比、不等长窗口日均值、三段式洞察、FlowCron 自动生成、/insights?tab=seo_reports 看板与衰减页推入 MFlow decay_rework',
+                'note'       => 'SeoReportSystem 实现 RULES-10 强制环比、不等长窗口日均值、三段式洞察、FlowCron 自动生成、MFlow /content-hub?tab=seo&sub=reports 看板（信号同步 inFlow Glance）与衰减页推入 MFlow decay_rework',
                 'probes'     => [
                     ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_generate\b/'],
                     ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_validate_contract\b/'],
                     ['file' => 'lib/SeoReportSystem.php', 'pattern' => '/function\s+seo_report_render_markdown\b/'],
                     ['file' => 'lib/FlowCron.php',        'pattern' => '/seo_reports/'],
-                    ['file' => 'admin/insights.php',      'pattern' => '/seo_reports/'],
+                    ['file' => 'lib/MFlowSeoSignals.php',  'pattern' => '/function\s+mflow_seo_render_reports\b/'],
                 ],
             ],
         ],

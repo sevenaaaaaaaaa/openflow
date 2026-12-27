@@ -128,3 +128,13 @@ docs/handbook/gana-tool-writing-skill.md
 
 # local tool state
 .mimosa/
+
+# bin/of dev 本地沙箱（隔离数据库与演示数据） / 定制版构建产物
+/.of-dev/
+/dist/
+
+# 私有定制版（editions/<name>/ 由客户现场维护，仓库只保留 editions/README.md）
+/editions/*/
+!/editions/README.md
+__pycache__/
+*.pyc

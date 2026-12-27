@@ -30,12 +30,41 @@ require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/SentimentSystem.php';
 require_once __DIR__ . '/../lib/Database.php';
+require_once __DIR__ . '/../lib/FlowPackRuntime.php';
+require_once __DIR__ . '/../lib/EditionOverlay.php';
+require_once __DIR__ . '/../lib/DevEnvironment.php';
 
 function of_out(string $msg): void {
     global $OF_JSON;
     echo $OF_JSON ? json_encode(['message'=>$msg], JSON_UNESCAPED_UNICODE) . "\n" : $msg . "\n";
 }
 function of_json($data): void { echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n"; }
+
+/** 解析 --key=value / --flag，返回 [flags, positional] */
+function of_cli_parse_tokens(array $tokens): array {
+    $flags = [];
+    $pos = [];
+    $n = count($tokens);
+    for ($i = 0; $i < $n; $i++) {
+        $tok = (string)$tokens[$i];
+        if (!str_starts_with($tok, '--')) { $pos[] = $tok; continue; }
+        $body = substr($tok, 2);
+        if (str_contains($body, '=')) {
+            [$k, $v] = explode('=', $body, 2);
+            $flags[str_replace('-', '_', $k)] = $v;
+        } else {
+            $key = str_replace('-', '_', $body);
+            $next = $tokens[$i + 1] ?? null;
+            if ($next !== null && !str_starts_with((string)$next, '--')) {
+                $flags[$key] = (string)$next;
+                $i++;
+            } else {
+                $flags[$key] = true;
+            }
+        }
+    }
+    return [$flags, $pos];
+}
 
 // 全局 --json：让所有命令输出结构化 JSON（agent 友好，可被 shell 捕获）
 $OF_JSON = false;
@@ -319,6 +348,253 @@ switch ($cmd) {
         }
         break;
 
+    // ─── dev（V4 本地全栈一键启动：PHP Server + 隔离沙箱 + 演示数据 + 可选 Docker Profile + 热重载）───
+    case 'dev':
+        $opts = of_dev_parse_args($params);
+        $asJson = !empty($OF_JSON);
+        if ($asJson && empty($opts['serve']) && empty($opts['no_serve']) && empty($opts['dry_run'])) $opts['dry_run'] = true;
+        $plan = of_dev_plan($opts);
+        $dryRun = !empty($plan['dry_run']);
+        if ($dryRun) {
+            if ($asJson) {
+                of_json(['ok' => $plan['ok'], 'plan' => $plan]);
+                exit($plan['ok'] ? 0 : 1);
+            }
+            if (!$plan['ok']) {
+                foreach ($plan['errors'] as $e) of_out('✗ ' . $e);
+                exit(1);
+            }
+            of_out('OpenFlow V4 本地全栈计划（dry-run）');
+            of_out('  URL    : ' . $plan['url'] . '  · 后台 ' . $plan['admin_url']);
+            of_out('  沙箱   : ' . $plan['sandbox']);
+            foreach ($plan['steps'] as $step) of_out('  ' . $step);
+            of_out('  server : ' . $plan['server_command']);
+            if ($plan['profile'] !== '') of_out('  docker : ' . $plan['docker_command']);
+            of_out('  watch  : ' . ($plan['watch_enabled'] ? $plan['watch_command'] : '未启用（安装 node_modules 后自动启用）'));
+            exit(0);
+        }
+        if (!$plan['ok']) {
+            if ($asJson) of_json(['ok' => false, 'plan' => $plan]);
+            foreach ($plan['errors'] as $e) of_out('✗ ' . $e);
+            exit(1);
+        }
+        $prep = of_dev_prepare($plan);
+        if (empty($prep['ok'])) {
+            if ($asJson) of_json(['ok' => false, 'error' => $prep['error'] ?? '沙箱创建失败']);
+            of_out('✗ ' . (string)($prep['error'] ?? '沙箱创建失败'));
+            exit(1);
+        }
+        $seed = null;
+        if (empty($opts['no_seed'])) {
+            $seed = of_dev_seed($plan, !empty($opts['force']));
+            if (empty($seed['ok'])) {
+                if ($asJson) of_json(['ok' => false, 'error' => $seed['error'] ?? '演示数据失败', 'output' => $seed['output'] ?? '']);
+                of_out('✗ 演示数据预置失败：' . (string)($seed['error'] ?? ''));
+                if (!empty($seed['output'])) of_out((string)$seed['output']);
+                exit(1);
+            }
+            if (!$asJson && !empty($seed['output'])) echo rtrim((string)$seed['output']) . "\n";
+        }
+        $dockerOutput = '';
+        if (!empty($plan['with_docker']) && $plan['profile'] !== '' && $plan['docker_command'] !== '') {
+            $outLines = [];
+            $rc = 0;
+            @exec($plan['docker_command'] . ' 2>&1', $outLines, $rc);
+            $dockerOutput = implode("\n", $outLines);
+            if ($rc !== 0) {
+                if ($asJson) of_json(['ok' => false, 'error' => 'docker compose 启动失败', 'output' => $dockerOutput]);
+                of_out('✗ docker compose 启动失败：' . $dockerOutput);
+                exit(1);
+            }
+        }
+        if ($asJson || empty($plan['serve'])) {
+            if ($asJson) {
+                of_json(['ok' => true, 'plan' => $plan, 'prepared' => $prep, 'seed' => $seed, 'docker_output' => $dockerOutput]);
+            } else {
+                of_out('✓ OpenFlow dev 沙箱已就绪：' . $plan['url']);
+                of_out('  数据目录：' . $plan['data_dir']);
+                of_out('  下一步启动：' . $plan['server_command']);
+            }
+            exit(0);
+        }
+        of_out('OpenFlow V4 dev · ' . $plan['url'] . ' · 沙箱 ' . $plan['sandbox']);
+        of_out('后台：' . $plan['admin_url'] . ' · 按 Ctrl+C 停止');
+        $descriptors = [0 => STDIN, 1 => STDOUT, 2 => STDERR];
+        $watchProc = null;
+        if (!empty($plan['watch_enabled']) && empty($opts['no_watch'])) {
+            $watchProc = @proc_open($plan['watch_command'], [0 => ['file', '/dev/null', 'r'], 1 => STDOUT, 2 => STDERR], $wp, of_dev_root());
+        }
+        $serverProc = @proc_open($plan['server_command'], $descriptors, $sp, of_dev_root());
+        if (!is_resource($serverProc)) {
+            if (is_resource($watchProc)) proc_terminate($watchProc);
+            of_out('✗ 无法启动 PHP Server：' . $plan['server_command']);
+            exit(1);
+        }
+        $stopChildren = static function () use (&$serverProc, &$watchProc): void {
+            if (is_resource($serverProc)) { @proc_terminate($serverProc); proc_close($serverProc); $serverProc = null; }
+            if (is_resource($watchProc)) { @proc_terminate($watchProc); proc_close($watchProc); $watchProc = null; }
+        };
+        if (function_exists('pcntl_async_signals') && defined('SIGINT') && defined('SIGTERM')) {
+            pcntl_async_signals(true);
+            $sigHandler = static function () use ($stopChildren): void { $stopChildren(); exit(0); };
+            pcntl_signal(SIGINT, $sigHandler);
+            pcntl_signal(SIGTERM, $sigHandler);
+        }
+        $exitCode = 0;
+        while (true) {
+            $st = proc_get_status($serverProc);
+            if (empty($st['running'])) { $exitCode = (int)($st['exitcode'] ?? 0); break; }
+            usleep(200000);
+        }
+        $stopChildren();
+        exit($exitCode);
+
+    // ─── pack（V4 Flow 包安装 / 升级 / 体检）───
+    case 'pack':
+        [$flags, $pos] = of_cli_parse_tokens($params);
+        $sub = $pos[0] ?? 'list';
+        $arg = $pos[1] ?? '';
+        if ($sub === 'list') {
+            $rows = flow_pack_list_rows();
+            if ($OF_JSON) {
+                $matrix = flow_pack_matrix();
+                of_json(['ok' => true, 'summary' => $matrix['summary'], 'packs' => $rows]);
+                break;
+            }
+            of_out('OpenFlow V4 Flow 包（Release Train ' . (flow_pack_compatibility()['release_train'] ?? '') . ' · core_api ' . flow_pack_core_api_version() . '）');
+            foreach ($rows as $r) {
+                $d = $r['driver'];
+                of_out(sprintf(
+                    '  %-10s %-10s v%-8s installed=%-16s driver=%-6s native=%d/%d · %s',
+                    $r['id'], $r['latin'], $r['version'], ($r['installed_version'] !== '' ? $r['installed_version'] : '-'),
+                    (string)$d['active'], (int)$d['native_probe_passed'], (int)$d['native_probe_total'], (string)$d['mode_label']
+                ));
+            }
+            of_out('用法: php bin/of pack install <id> | upgrade <id|--all> | doctor [--json] | matrix');
+            break;
+        }
+        if ($sub === 'matrix') {
+            $m = flow_pack_matrix();
+            if ($OF_JSON) { of_json($m); break; }
+            of_out('契约矩阵：' . ($m['ok'] ? '通过' : '存在错误'));
+            foreach ($m['packs'] as $r) {
+                of_out(sprintf('  %-10s valid=%s version=%s core_api=%s slot=%s plugin=%s', $r['id'], $r['valid'] ? 'yes' : 'no', $r['version'], $r['core_api'], (string)($r['capability_slot'] ?? '-'), $r['plugin_id'] !== '' ? $r['plugin_id'] : '-'));
+            }
+            break;
+        }
+        if ($sub === 'install') {
+            $res = flow_pack_install($arg, ['force' => !empty($flags['force']), 'enable_plugin' => !empty($flags['enable_plugin'])]);
+            if ($OF_JSON) of_json($res); else of_out((!empty($res['ok']) ? '✓ ' : '✗ ') . (string)($res['message'] ?? $res['error'] ?? ''));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'upgrade') {
+            if ($arg === '--all' || !empty($flags['all'])) {
+                $installed = flow_pack_installed_map();
+                $results = [];
+                $allOk = true;
+                foreach (array_keys($installed) as $pid) {
+                    $r = flow_pack_upgrade((string)$pid, ['enable_plugin' => !empty($flags['enable_plugin'])]);
+                    $results[] = $r;
+                    if (empty($r['ok'])) $allOk = false;
+                }
+                if ($OF_JSON) of_json(['ok' => $allOk, 'results' => $results]);
+                else foreach ($results as $r) of_out((!empty($r['ok']) ? '✓ ' : '✗ ') . (string)($r['message'] ?? $r['error'] ?? ''));
+                exit($allOk ? 0 : 1);
+            }
+            if ($arg === '') { of_out('用法: php bin/of pack upgrade <id>|--all'); exit(1); }
+            $res = flow_pack_upgrade($arg, ['enable_plugin' => !empty($flags['enable_plugin'])]);
+            if ($OF_JSON) of_json($res); else of_out((!empty($res['ok']) ? '✓ ' : '✗ ') . (string)($res['message'] ?? $res['error'] ?? ''));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'doctor') {
+            $res = flow_pack_doctor();
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            of_out('OpenFlow V4 Flow 家族体检（' . $res['checked_at'] . '）');
+            foreach ($res['checks'] as $c) of_out('  ' . ($c['ok'] ? '✓' : '✗') . ' ' . $c['label'] . ($c['detail'] !== '' ? ' · ' . $c['detail'] : ''));
+            foreach ($res['warnings'] as $w) of_out('  ! ' . $w);
+            foreach ($res['errors'] as $e) of_out('  ✗ ' . $e);
+            of_out(!empty($res['ok']) ? '✓ Flow 体检通过' : '✗ Flow 体检失败');
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        of_out('用法: php bin/of pack [list|matrix|install <id|path>|upgrade <id|--all>|doctor] [--json]');
+        break;
+
+    // ─── edition（V4 零侵入定制版：列表 / 创建 / 校验 / 构建 / 激活）───
+    case 'edition':
+        [$flags, $pos] = of_cli_parse_tokens($params);
+        $sub = $pos[0] ?? 'list';
+        $arg = $pos[1] ?? '';
+        if ($sub === 'list') {
+            $rows = edition_list();
+            $active = edition_active_id();
+            if ($OF_JSON) { of_json(['ok' => true, 'active' => $active, 'editions' => $rows]); break; }
+            of_out('OpenFlow V4 定制版（editions/ · ' . edition_root_dir() . '）');
+            if ($rows === []) of_out('  （暂无定制版，运行 php bin/of edition create <id> --name="..." 创建）');
+            foreach ($rows as $r) {
+                of_out(sprintf('  %-16s v%-8s %s%s · %s', $r['id'], $r['version'], $r['name'], $r['active'] ? ' [激活]' : '', $r['valid'] ? 'OK' : ('错误：' . implode('；', $r['errors']))));
+            }
+            break;
+        }
+        if ($sub === 'create') {
+            if ($arg === '') { of_out('用法: php bin/of edition create <id> [--name=...] [--site-name=...] [--company-name=...] [--version=1.0.0]'); exit(1); }
+            $opts = [];
+            foreach (['name', 'version', 'description', 'site_name', 'company_name', 'site_slogan', 'site_url', 'email', 'phone', 'beian', 'site_desc'] as $k) {
+                if (isset($flags[$k]) && is_string($flags[$k])) $opts[$k] = $flags[$k];
+            }
+            if (isset($flags['slogan']) && empty($opts['site_slogan'])) $opts['site_slogan'] = (string)$flags['slogan'];
+            $res = edition_scaffold($arg, $opts);
+            if ($OF_JSON) of_json($res); else of_out(!empty($res['ok']) ? ('✓ 已创建定制版 ' . $res['id'] . ' → ' . $res['dir']) : ('✗ ' . (string)($res['error'] ?? '创建失败')));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'validate') {
+            if ($arg === '--all' || !empty($flags['all'])) {
+                $rows = edition_list();
+                $results = [];
+                $allOk = true;
+                foreach ($rows as $r) {
+                    $v = edition_validate((string)$r['id']);
+                    $results[] = $v;
+                    if (empty($v['ok'])) $allOk = false;
+                }
+                if ($OF_JSON) of_json(['ok' => $allOk, 'results' => $results]);
+                else foreach ($results as $v) of_out(($v['ok'] ? '✓ ' : '✗ ') . $v['id'] . ($v['errors'] === [] ? '' : ' · ' . implode('；', $v['errors'])));
+                exit($allOk ? 0 : 1);
+            }
+            if ($arg === '') { of_out('用法: php bin/of edition validate <id>|--all'); exit(1); }
+            $res = edition_validate($arg);
+            if ($OF_JSON) of_json($res);
+            else {
+                of_out(($res['ok'] ? '✓ ' : '✗ ') . $arg . ($res['errors'] === [] ? '' : ' · ' . implode('；', $res['errors'])));
+                foreach ($res['warnings'] as $w) of_out('  ! ' . $w);
+            }
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'build') {
+            if ($arg === '') { of_out('用法: php bin/of edition build <id> [--out=<dir>]'); exit(1); }
+            $res = edition_build($arg, ['out' => isset($flags['out']) && is_string($flags['out']) ? $flags['out'] : '']);
+            if ($OF_JSON) of_json($res);
+            else of_out(!empty($res['ok'])
+                ? ('✓ 已构建定制版 ' . $res['id'] . ' v' . $res['version'] . ' → ' . $res['out'] . '（' . $res['files'] . ' 个文件）')
+                : ('✗ ' . (string)($res['error'] ?? '构建失败')));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'activate') {
+            if ($arg === '' || $arg === '--none' || !empty($flags['none'])) {
+                $res = edition_deactivate();
+            } else {
+                $res = edition_activate($arg);
+            }
+            if ($OF_JSON) of_json($res); else of_out((!empty($res['ok']) ? '✓ ' : '✗ ') . (string)($res['message'] ?? $res['error'] ?? ''));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($sub === 'deactivate') {
+            $res = edition_deactivate();
+            if ($OF_JSON) of_json($res); else of_out((!empty($res['ok']) ? '✓ ' : '✗ ') . (string)($res['message'] ?? $res['error'] ?? ''));
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        of_out('用法: php bin/of edition [list|create <id>|validate <id|--all>|build <id>|activate <id>|deactivate] [--json]');
+        break;
+
     default:
         // 插件注册的 CLI 命令（PluginSystem::register_cli）
         $pcli = PluginSystem::cli_commands();
@@ -330,4 +606,7 @@ switch ($cmd) {
         of_out("OpenFlow CLI");
         of_out("用法: php bin/of <命令>");
         of_out("命令: articles / article / pages / members / leads / orders / sentiment / topic / cron / search / plugin / migrate / events / auth");
+        of_out("      dev [--port=8080] [--profile=<flow>] [--dry-run]   本地全栈一键启动");
+        of_out("      pack [list|matrix|install <id>|upgrade <id|--all>|doctor]   Flow 包版本管理");
+        of_out("      edition [list|create <id>|validate <id>|build <id>|activate <id>]  零侵入定制版");
 }

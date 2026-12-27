@@ -965,7 +965,7 @@ if (!function_exists('mflow_factory_ensure')) {
         return [
             'inflow' => [
                 'label'   => '洞澜 inFlow 情报',
-                'url'     => '/insights?tab=feed',
+                'url'     => '/content-hub?tab=seo&sub=feed',
                 'sources' => ['inflow', 'inflow_insight', 'insight'],
             ],
             'trend_radar' => [
@@ -985,7 +985,7 @@ if (!function_exists('mflow_factory_ensure')) {
             ],
             'seo_gap' => [
                 'label'   => 'SEO 衰减 / AI 引用缺口',
-                'url'     => '/insights?tab=seo_reports',
+                'url'     => '/content-hub?tab=seo&sub=reports',
                 'sources' => ['seo_report', 'ai_citation_gap', 'decay_audit'],
             ],
         ];

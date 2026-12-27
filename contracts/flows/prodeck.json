@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "id": "prodeck",
+  "name": "ProDeck 项目空间",
+  "latin": "ProDeck",
+  "version": "1.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "studio",
+  "capability_slot": null,
+  "plugin_id": "",
+  "entry": "/prodeck",
+  "description": "项目托管、报表 / 驾驶舱发布、动态协作看板、多版本回滚与只读分享链接。",
+  "ui": {
+    "shell": "lib/ProDeckWorkspace.php",
+    "renderer": "prodeck_workspace_summary",
+    "host": "admin/prodeck.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · ProDeck 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/ProDeck.php",
+      "probes": [
+        { "file": "lib/ProDeck.php", "symbol": "rh_ensure" },
+        { "file": "lib/ProDeck.php", "symbol": "rh_projects" },
+        { "file": "lib/ProDeck.php", "symbol": "rh_create_project" },
+        { "file": "lib/ProDeck.php", "symbol": "rh_publish" },
+        { "file": "lib/ProDeck.php", "symbol": "rh_versions" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · ProDeck 独立服务（预留）",
+      "mode": "external",
+      "priority": 50,
+      "plugin_id": "",
+      "runtime": "external",
+      "compose_profile": "",
+      "default_upstream": "",
+      "health_path": "/api/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": true
+    }
+  },
+  "capabilities": [
+    "project_space",
+    "report_publish",
+    "collaboration",
+    "comments",
+    "versioning",
+    "share_links"
+  ],
+  "events": {
+    "publishes": [],
+    "subscribes": []
+  },
+  "mcp_tools": [],
+  "permissions": ["config", "log", "http", "api", "menu", "page"]
+}

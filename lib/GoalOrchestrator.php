@@ -87,7 +87,7 @@ if (!function_exists('uo_orchestrate_goal')) {
                 'auto'        => true,
                 'action'      => '盘点近期相关市场趋势与高优情报，提炼核心痛点与卖点',
                 'context'     => ['matched_insights' => count($insights), 'total_insights' => (int)($overview['objects']['Insight']['total'] ?? 0)],
-                'admin_url'   => '/insights?tab=feed',
+                'admin_url'   => '/content-hub?tab=seo&sub=feed',
             ],
             [
                 'step'        => 2,

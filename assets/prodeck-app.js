@@ -276,15 +276,20 @@
           var data = (b.data || []).filter(function (d) { return matchItem(d, filters); });
           var maxV = 1;
           data.forEach(function (d) { if ((Number(d.value) || 0) > maxV) maxV = Number(d.value); });
-          var bars = data.length
-            ? data.map(function (d) {
+          var bars = !data.length ? '<div class="pd-empty">当前筛选条件下无数据</div>'
+            : b.kind === 'columns'
+            ? '<div class="pd-cols">' + data.map(function (d) {
+                var cv = Number(d.value) || 0;
+                return '<div class="pd-col" title="' + esc(d.label) + '：' + fmtNum(cv) + '"><i style="height:' +
+                  Math.max(2, Math.round((cv / maxV) * 100)) + '%"></i><span>' + esc(d.label) + '</span></div>';
+              }).join('') + '</div>'
+            : data.map(function (d) {
                 var val = Number(d.value) || 0;
                 var pct = Math.max(2, Math.round((val / maxV) * 100));
                 return '<div class="pd-bar-row"><span class="pd-bar-label">' + esc(d.label) + '</span>' +
                   '<div class="pd-bar-track"><div class="pd-bar-fill" style="width:' + pct + '%"></div></div>' +
                   '<span class="pd-bar-val">' + fmtNum(val) + '</span></div>';
-              }).join('')
-            : '<div class="pd-empty">当前筛选条件下无数据</div>';
+              }).join('');
           parts.push('<div class="pd-card">' + ctrl + (b.title ? '<div class="pd-blk-title">' + esc(b.title) + '</div>' : '') + bars + '</div>');
         } else if (b.type === 'checklist') {
           var items = b.items || [];

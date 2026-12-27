@@ -15,6 +15,7 @@ require_once __DIR__ . '/ThemeSystem.php';
 require_once __DIR__ . '/WebsFlowStudio.php';
 require_once __DIR__ . '/OfferCampaignBackbone.php';
 require_once __DIR__ . '/Markdown.php';
+require_once __DIR__ . '/FlowPackRuntime.php';
 
 if (!defined('HL_SCHEMA_VERSION')) {
     define('HL_SCHEMA_VERSION', '1.0');
@@ -100,6 +101,7 @@ if (!function_exists('hl_schema_version')) {
                     'preview'  => $siteUrl . '/api/v1/headless/preview',
                 ],
             ],
+            'contract'        => flow_pack_public_manifest(),
         ];
     }
 

@@ -313,7 +313,7 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     <a class="st-engine" href="/insights">
       <span class="tag">I · 洞察</span>
       <span class="nm">📡 洞澜 inFlow</span>
-      <span class="ds">CDP 数据中台 · 运营分析与归因 · A/B · 埋点巡检 · 人群标签</span>
+      <span class="ds">Glance 经营总览 · 洞察（CDP/归因/人群/A/B）· 自定义报表 · 埋点</span>
     </a>
     <a class="st-engine" href="/automation">
       <span class="tag">P · 个性化</span>

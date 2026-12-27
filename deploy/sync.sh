@@ -18,7 +18,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # 本地凭据（gitignored）：R2_KEY / R2_SECRET / R2_ENDPOINT / R2_BUCKET、CF_TOKEN 等
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# 真实环境变量优先于 .env（便于通过 Tailscale 临时覆盖 OF_DEPLOY_HOST 等，不修改本地 .env）
+if [ -f .env ]; then
+  _keep_host="${OF_DEPLOY_HOST:-}"; _keep_port="${OF_DEPLOY_PORT:-}"; _keep_user="${OF_DEPLOY_USER:-}"
+  _keep_root="${OF_DEPLOY_ROOT:-}"; _keep_ops="${OF_DEPLOY_OPS_ROOT:-}"; _keep_bind="${OF_DEPLOY_BIND_ADDR:-}"
+  set -a; . ./.env; set +a
+  [ -n "$_keep_host" ] && OF_DEPLOY_HOST="$_keep_host"
+  [ -n "$_keep_port" ] && OF_DEPLOY_PORT="$_keep_port"
+  [ -n "$_keep_user" ] && OF_DEPLOY_USER="$_keep_user"
+  [ -n "$_keep_root" ] && OF_DEPLOY_ROOT="$_keep_root"
+  [ -n "$_keep_ops" ] && OF_DEPLOY_OPS_ROOT="$_keep_ops"
+  [ -n "$_keep_bind" ] && OF_DEPLOY_BIND_ADDR="$_keep_bind"
+  export OF_DEPLOY_HOST OF_DEPLOY_PORT OF_DEPLOY_USER OF_DEPLOY_ROOT OF_DEPLOY_OPS_ROOT OF_DEPLOY_BIND_ADDR
+  unset _keep_host _keep_port _keep_user _keep_root _keep_ops _keep_bind
+fi
 
 # macOS 钥匙串兜底：仓库根没有 .env 时从 Keychain 取部署凭据（真实环境变量优先）。
 # 写入：security add-generic-password -U -a CF_TOKEN -s openflow-deploy -w <值>（R2_* 同理）

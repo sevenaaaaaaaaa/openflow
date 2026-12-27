@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "id": "websflow",
+  "name": "魔块 WebsFlow",
+  "latin": "WebsFlow",
+  "version": "1.0.0",
+  "core_api": ">=1.0 <2.0",
+  "area": "touch",
+  "capability_slot": "landing",
+  "plugin_id": "websflow-builder",
+  "entry": "/landing-pages?view=studio",
+  "description": "面向投放的落地页工场：模板出页、区块编辑、故事线质检、A/B 与交付包。",
+  "ui": {
+    "shell": "lib/WebsFlowWorkspace.php",
+    "renderer": "websflow_render_workspace",
+    "host": "admin/landing-pages.php"
+  },
+  "drivers": {
+    "native": {
+      "label": "Embedded Lite · WebsFlow 原生驱动",
+      "mode": "embedded-lite",
+      "priority": 10,
+      "file": "lib/WebsFlowStudio.php",
+      "probes": [
+        { "file": "lib/WebsFlowStudio.php", "symbol": "wf_block_catalog" },
+        { "file": "lib/WebsFlowStudio.php", "symbol": "wf_create_from_template" },
+        { "file": "lib/WebsFlowStudio.php", "symbol": "wf_audit_page" },
+        { "file": "lib/WebsFlowStudio.php", "symbol": "wf_build_delivery_pack" }
+      ]
+    },
+    "remote": {
+      "label": "Standalone Pro · WebsFlow 独立服务",
+      "mode": "standalone-pro",
+      "priority": 50,
+      "plugin_id": "websflow-builder",
+      "runtime": "service",
+      "compose_profile": "websflow",
+      "default_upstream": "http://127.0.0.1:3001",
+      "health_path": "/api/health",
+      "contract_endpoint": "/api/v1/contract/{action}",
+      "auth_mode": "forward_auth",
+      "optional": false
+    }
+  },
+  "capabilities": [
+    "block_catalog",
+    "template_create",
+    "page_edit",
+    "story_audit",
+    "export_html",
+    "delivery_pack",
+    "ab_test"
+  ],
+  "events": {
+    "publishes": ["landing.page.published", "landing.form.submitted"],
+    "subscribes": ["commerce.order.paid"]
+  },
+  "mcp_tools": [
+    "websflow_list_pages",
+    "websflow_create_from_template",
+    "websflow_update_blocks",
+    "websflow_audit_page",
+    "websflow_export_html",
+    "websflow_delivery_pack"
+  ],
+  "permissions": ["hooks", "config", "log", "http", "api", "menu", "page", "data.read", "data.write", "events.pub", "events.sub", "mcp"]
+}

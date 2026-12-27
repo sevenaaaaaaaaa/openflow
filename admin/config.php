@@ -266,6 +266,7 @@ require_once __DIR__ . '/../lib/WorkspaceMode.php';
 
 // ─── 业务函数库（全局函数，必须加载以保证被各类/页面调用） ───
 require_once __DIR__ . '/../lib/SiteConfig.php';
+require_once __DIR__ . '/../lib/EditionOverlay.php';
 require_once __DIR__ . '/../lib/CdpSync.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_once __DIR__ . '/../lib/I18n.php';

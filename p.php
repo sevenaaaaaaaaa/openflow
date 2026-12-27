@@ -254,6 +254,10 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .pd-bar-track{height:10px;border-radius:999px;background:#f1f5f9;overflow:hidden}.pd-bar-fill{height:100%;background:var(--accent);border-radius:999px}
 .pd-bar-val{text-align:right;font-variant-numeric:tabular-nums}
+.pd-cols{display:flex;align-items:flex-end;gap:4px;height:140px;padding-top:10px}
+.pd-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%}
+.pd-col i{display:block;width:100%;max-width:28px;background:var(--accent);border-radius:4px 4px 2px 2px;min-height:2px}
+.pd-col span{font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;max-width:100%}
 .pd-table{width:100%;border-collapse:collapse;font-size:13.5px}
 .pd-table th,.pd-table td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left}
 .pd-table th{color:var(--muted);font-weight:600}
@@ -382,7 +386,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 </div>
 
 <div class="pd-toast" id="pdToast"></div>
-<script src="/assets/prodeck-app.js"></script>
+<script src="/assets/prodeck-app.js?v=<?= (int)@filemtime(__DIR__ . '/assets/prodeck-app.js') ?>"></script>
 <script>createProDeck(<?= $bootJson ?>);</script>
 </body>
 </html>

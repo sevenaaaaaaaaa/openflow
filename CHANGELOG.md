@@ -5,6 +5,8 @@ OpenFlow（开务）的版本变更记录，新版本在前。正式版本为 `X
 
 ## Unreleased
 
+- **Flow 家族 v4（2026-12-28）**：`contracts/` 落地 7 大 Flow（MFlow / WebsFlow / inFlow / UserLoop / PayFlow / LearnFlow / ProDeck）标准契约、18 个事件 Schema 与 Release Train 兼容矩阵；同一契约支持 Embedded Lite 原生驱动与 Standalone Pro 服务驱动热切换、远程失败自动降级；后台新增「Flow 家族与定制版」控制中心（`/flow-family`）；`bin/of dev` 一键拉起隔离沙箱 + 演示数据 + PHP Server + 可选 Docker Profile + 前端热重载；`bin/of pack install|upgrade|doctor` 与 `bin/of edition create|build|validate|activate` 管理 Flow 包与 `editions/<name>/` 零侵入定制版；站点设置与 Headless API 统一暴露 `schema_version` / `frontend_compat`，构建与 CI 自动校验前后端版本一致
+- **inFlow 与 UserLoop 升级**：洞察总览与运营分析合并为 Glance（环比 KPI + 自定义报表，可一键发布到 ProDeck 驾驶舱）；CDP 中台、人群标签与 A/B 并入洞察；SEO 环比与情报验证由 MFlow 推送同步；UserLoop 自动吸收 CDP / 洞察结论并支持「洞察 → 动作 → 新洞察」闭环 Loop
 - **林下 Understory 产品矩阵**：产品页统一到 `/product/{产品}`，鹿蕊 Litmus、松萝 Liana、林可兔 LinkTo、零真 ZeroZen、成章 ConFlow 等产品页上线；首页、产品页、能力页改版（改版记录见站点 `/changelog`）
 - **全站多语言**：营销页与前台词典覆盖繁中 / 英 / 日 / 韩等语言，后台支持多语言界面，sitemap 输出 hreflang
 - **团队协作与多维表格**：项目级成员权限、父子任务与树视图、任务评论与 @提及、到期提醒、表格 / 看板 / 日历 / 甘特四种视图、视图级公开只读分享

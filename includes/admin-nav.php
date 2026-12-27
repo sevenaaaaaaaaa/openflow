@@ -9,7 +9,7 @@ require_once dirname(__DIR__) . '/lib/AdminInventory.php';
  * 左侧导航彻底去重（不再重复置顶 增长指挥舱 / 今日主线 / 运营总览 / 内容日历 / Studio 模式）：
  *   - Studio   ：超级驾驶舱（内置合并顶栏：超级驾驶舱 · 战役与指挥 · 统一拍板台 · 今日主线 · 经营总览 · ProDeck）+ 编排/AI 底座
  *   - 触达     ：风媒 MFlow（全量内容生产/日历/结构/素材/SEO&GEO/数据进出 + ConFlow 插件） · 魔块 WebsFlow（全量落地页/站点/转化/H5）
- *   - 洞察     ：洞澜 inFlow（全量 CDP/洞察/运营分析/归因/AB 测试/埋点巡检/人群与标签）
+ *   - 洞察     ：洞澜 inFlow（内核 CDP：Glance 总览 · 洞察[CDP/分析归因/人群标签/AB] · 自定义报表→ProDeck · 埋点与接入；SEO 环比/情报验证归 MFlow）
  *   - 个性化   ：触级 UserLoop（全量自动化/AI 旅程/Loop 态机/CRO/邮件与全渠道触达 + LinkTo 插件）
  *   - 销售     ：EcoFlow 生态与商业中枢（含 PayFlow 交易 + LearnFlow 学院与活动 + CRM 客户商机 + 生态市场与 AI 自适应插件入驻）
  */
@@ -58,7 +58,7 @@ const ADMIN_NAV_ALIAS = [
     'community-mod'    => 'content-hub',
     'comments'         => 'content-hub',
     'moderation'       => 'content-hub',
-    'reports'          => 'analytics',
+    'reports'          => 'inflow-reports',
     'bookmarks'        => 'content-hub',
     'follows'          => 'content-hub',
     'approvals'        => 'content-hub',
@@ -99,13 +99,22 @@ const ADMIN_NAV_ALIAS = [
     'block-templates'    => 'pages',
     'conversion-goals'   => 'conversion',
 
-    // ── 洞察 Insight · 洞澜 inFlow（CDP/洞察/分析/归因/AB/埋点巡检/人群标签） ──
-    'event-dictionary'  => 'cdp',
-    'frequency-cap'     => 'cdp',
+    // ── 洞察 Insight · 洞澜 inFlow（Glance · 洞察[CDP/分析归因/人群标签/AB] · 自定义报表 · 埋点与接入） ──
+    'insights-glance'   => 'insights',
+    'insights-insight'  => 'analytics',
+    'insights-config'   => 'analytics',
+    'insights-console'  => 'analytics',
+    'insights-reports'  => 'inflow-reports',
+    'insights-tracking' => 'tracking',
+    'cdp'               => 'analytics',
+    'abtests'           => 'analytics',
+    'segments'          => 'analytics',
+    'event-dictionary'  => 'analytics',
+    'frequency-cap'     => 'analytics',
     'ask-data'          => 'insights',
-    'profiling'         => 'cdp',
-    'profile-detail'    => 'cdp',
-    'user-profile'      => 'cdp',
+    'profiling'         => 'analytics',
+    'profile-detail'    => 'analytics',
+    'user-profile'      => 'analytics',
     'ma-platforms'      => 'analytics',
     'realtime'          => 'analytics',
     'path-analysis'     => 'analytics',
@@ -113,7 +122,7 @@ const ADMIN_NAV_ALIAS = [
     'report-subscribe'  => 'analytics',
     'attribution'       => 'analytics',
     'attribution-model' => 'analytics',
-    'abtests-stats'     => 'abtests',
+    'abtests-stats'     => 'analytics',
     'click-tracking'    => 'tracking',
     'scripts'           => 'tracking',
     'data-connector'    => 'tracking',
@@ -123,27 +132,30 @@ const ADMIN_NAV_ALIAS = [
     'heatmap'           => 'tracking',
     'session-replay'    => 'tracking',
     'funnel-guard'      => 'tracking',
-    'audience-live'     => 'segments',
-    'destinations'      => 'segments',
-    'tag-rules'         => 'segments',
+    'audience-live'     => 'analytics',
+    'destinations'      => 'analytics',
+    'tag-rules'         => 'analytics',
 
-    // ── 个性化 Personalize · 触级 UserLoop（自动化/AI 旅程/CRO/全渠道触达） ──
+    // ── 个性化 Personalize · 触级 UserLoop（Loop 中心 / 自动化流程 / 触达渠道） ──
     'ops-stats'            => 'automation',
     'ma-sync'              => 'automation',
-    'dynamic-content'      => 'campaigns',
-    'newsletter-editor'    => 'email',
-    'email-deliverability' => 'email',
-    'mail-settings'        => 'email',
-    'sms'                  => 'email',
-    'forms'                => 'wechat-mp',
-    'submissions'          => 'wechat-mp',
-    'qr'                   => 'wechat-mp',
-    'utm-builder'          => 'wechat-mp',
-    'wechat-send'          => 'wechat-mp',
-    'wechat-tags'          => 'wechat-mp',
-    'wechat-messages'      => 'wechat-mp',
-    'wecom'                => 'wechat-mp',
-    'social'               => 'wechat-mp',
+    'campaigns'            => 'automation',
+    'dynamic-content'      => 'automation',
+    'email'                => 'automation-channels',
+    'newsletter-editor'    => 'automation-channels',
+    'email-deliverability' => 'automation-channels',
+    'mail-settings'        => 'automation-channels',
+    'sms'                  => 'automation-channels',
+    'wechat-mp'            => 'automation-channels',
+    'forms'                => 'automation-channels',
+    'submissions'          => 'automation-channels',
+    'qr'                   => 'automation-channels',
+    'utm-builder'          => 'automation-channels',
+    'wechat-send'          => 'automation-channels',
+    'wechat-tags'          => 'automation-channels',
+    'wechat-messages'      => 'automation-channels',
+    'wecom'                => 'automation-channels',
+    'social'               => 'automation-channels',
 
     // ── 销售与生态 Sales · EcoFlow（PayFlow + LearnFlow + CRM + 生态市场） ──
     'course-edit'      => 'courses',
@@ -179,7 +191,7 @@ const ADMIN_NAV_ALIAS = [
     'plugin-payflow-commerce'  => 'commerce',
     'plugin-learnflow-academy' => 'courses',
     'plugin-conflow-bridge'    => 'ingest',
-    'plugin-connector-linkto'  => 'email',
+    'plugin-connector-linkto'  => 'automation-channels',
 ];
 
 /**
@@ -191,8 +203,8 @@ function admin_nav_merged_workbenches(): array {
     return [
         'mflow-geo'         => ['url' => '/content-hub?tab=mflow',         'label' => '风媒 MFlow · 内容中心',       'area' => '触达 Touch'],
         'websflow-builder'  => ['url' => '/landing-pages',                 'label' => '魔块 WebsFlow · 落地页工场',  'area' => '触达 Touch'],
-        'insight-flow'      => ['url' => '/insights?tab=overview',         'label' => '洞澜 inFlow · 全域洞察',      'area' => '洞察 Insight'],
-        'userloop-engine'   => ['url' => '/automation?tab=journey',        'label' => '触级 UserLoop · 个性化触达',  'area' => '个性化 Personalize'],
+        'insight-flow'      => ['url' => '/insights?tab=glance',           'label' => '洞澜 inFlow · Glance',      'area' => '洞察 Insight'],
+        'userloop-engine'   => ['url' => '/automation',                    'label' => '触级 UserLoop · 增长 Loop 中心', 'area' => '个性化 Personalize'],
         'payflow-commerce'  => ['url' => '/commerce?tab=finance',          'label' => '芭乐 Pay · PayFlow 交易',     'area' => '销售 EcoFlow'],
         'learnflow-academy' => ['url' => '/manage-courses?tab=enrollments','label' => '林下学院 · LearnFlow',        'area' => '销售 EcoFlow'],
     ];
@@ -231,7 +243,11 @@ function admin_nav_allowed($perm): bool {
 function admin_nav_tree(): array {
     static $tree = null;
     if ($tree !== null) return $tree;
-    return $tree = admin_nav_build(true);
+    $tree = admin_nav_build(true);
+    if (function_exists('edition_overlay_nav')) {
+        $tree = edition_overlay_nav($tree);
+    }
+    return $tree;
 }
 
 /**
@@ -297,29 +313,24 @@ function admin_nav_build(bool $includeSystem): array {
         ]],
 
         // ════════ 2. 洞察 Insight（洞澜 inFlow 全量整合呈现） ════════
-        ['id' => 'insight', 'label' => '洞察 Insight', 'short' => '洞察', 'icon' => $I['insight'], 'desc' => '洞澜 inFlow：CDP · 洞察 · 运营分析 · 归因 · A/B · 埋点巡检 · 人群与标签', 'groups' => [
+        ['id' => 'insight', 'label' => '洞察 Insight', 'short' => '洞察', 'icon' => $I['insight'], 'desc' => '洞澜 inFlow（内核 CDP）：Glance · 洞察（CDP/分析归因/人群标签/A/B）· 自定义报表 · 埋点与接入', 'groups' => [
             ['label' => '洞察引擎 · inFlow', 'items' => [
-                ['label' => '洞澜 inFlow', 'hint' => 'CDP · 洞察 · 分析归因 · A/B · 埋点巡检 · 人群与标签', 'subs' => [
-                    ['id' => 'insights',   'label' => '洞察总览 · inFlow', 'href' => '/insights?tab=overview',    'perm' => 'insights'],
-                    ['id' => 'cdp',        'label' => 'CDP 数据中台',      'href' => '/insights?tab=cdp',         'perm' => 'cdp'],
-                    ['id' => 'analytics',  'label' => '运营分析与归因',     'href' => '/insights?tab=analytics',   'perm' => 'analytics'],
-                    ['id' => 'abtests',    'label' => 'A/B 测试',          'href' => '/insights?tab=abtests',     'perm' => 'abtests'],
-                    ['id' => 'tracking',   'label' => '埋点与行为巡检',     'href' => '/insights?tab=tracking',    'perm' => 'tracking'],
-                    ['id' => 'segments',   'label' => '人群与标签体系',     'href' => '/insights?tab=audience',    'perm' => 'segments'],
-                    ['id' => 'seo-mom',    'label' => 'SEO 环比与 14 天验证', 'href' => '/insights?tab=seo_reports', 'perm' => 'insights'],
+                ['label' => '洞澜 inFlow', 'hint' => 'Glance · 洞察（CDP/归因/人群/A/B）· 自定义报表 · 埋点', 'subs' => [
+                    ['id' => 'insights',       'label' => 'Glance',     'href' => '/insights?tab=glance',   'perm' => 'insights'],
+                    ['id' => 'analytics',      'label' => '洞察',       'href' => '/insights?tab=insight',  'perm' => ['analytics', 'cdp', 'segments', 'abtests']],
+                    ['id' => 'inflow-reports', 'label' => '自定义报表', 'href' => '/insights?tab=reports',  'perm' => 'analytics'],
+                    ['id' => 'tracking',       'label' => '埋点与接入', 'href' => '/insights?tab=tracking', 'perm' => 'tracking'],
                 ]],
             ]],
         ]],
 
-        // ════════ 3. 个性化 Personalize（触级 UserLoop 全量整合呈现） ════════
-        ['id' => 'personalize', 'label' => '个性化 Personalize', 'short' => '个性化', 'icon' => $I['person'], 'desc' => '触级 UserLoop：AI 旅程 · 自动化 · 画布 CRO · 邮件/LinkTo/微信全渠道触达', 'groups' => [
+        // ════════ 3. 个性化 Personalize（触级 UserLoop：Loop 中心 · 自动化流程 · 触达渠道） ════════
+        ['id' => 'personalize', 'label' => '个性化 Personalize', 'short' => '个性化', 'icon' => $I['person'], 'desc' => '触级 UserLoop：洞察自动汇总 → 快速建增长 Loop → 自动化流程与全渠道触达', 'groups' => [
             ['label' => '个性化引擎 · UserLoop', 'items' => [
-                ['label' => '触级 UserLoop', 'hint' => 'AI 旅程 · Loop 态机 · 自动化 · 动态 CRO · 邮件与全渠道触达', 'subs' => [
-                    ['id' => 'automation', 'label' => 'AI 旅程与自动化',     'href' => '/automation?tab=flows',       'perm' => 'automation'],
-                    ['id' => 'ul-journey', 'label' => 'Loop 态机与评分',     'href' => '/automation?tab=journey',     'perm' => 'automation'],
-                    ['id' => 'campaigns',  'label' => '活动与动态 CRO',      'href' => '/automation?tab=cro',         'perm' => 'campaigns'],
-                    ['id' => 'email',      'label' => '邮件 · LinkTo 触达',  'href' => '/automation?tab=channels',    'perm' => 'email'],
-                    ['id' => 'wechat-mp',  'label' => '微信 · 表单 · 社媒',  'href' => '/automation?tab=omnichannel', 'perm' => ['wechat-mp', 'forms', 'social']],
+                ['label' => '触级 UserLoop', 'hint' => 'Loop 中心 · 自动化流程 · 触达渠道', 'subs' => [
+                    ['id' => 'automation',          'label' => 'Loop 中心',   'href' => '/automation',              'perm' => 'automation'],
+                    ['id' => 'automation-flows',    'label' => '自动化流程',  'href' => '/automation?tab=flows',    'perm' => 'automation'],
+                    ['id' => 'automation-channels', 'label' => '触达渠道',    'href' => '/automation?tab=channels', 'perm' => ['automation', 'email', 'wechat-mp', 'forms', 'social']],
                 ]],
             ]],
         ]],
@@ -368,6 +379,7 @@ function admin_nav_build(bool $includeSystem): array {
                 ['id' => 'nav-editor',       'label' => '顶栏导航',       'perm' => 'site-builder'],
                 ['id' => 'themes',           'label' => '主题',           'perm' => 'themes'],
                 ['id' => 'plugins',          'label' => '插件中心',       'perm' => 'plugins'],
+                ['id' => 'flow-family',      'label' => 'Flow 家族与定制版', 'perm' => 'plugins'],
                 ['id' => 'users',            'label' => '后台用户',       'perm' => 'users'],
                 ['id' => 'roles',            'label' => '角色与权限',     'perm' => 'users'],
                 ['id' => 'security',         'label' => '账号安全（2FA）', 'perm' => ['themes', 'plugins', 'users', 'settings']],
@@ -559,7 +571,7 @@ function admin_nav_render(string $current, string $script = ''): void {
           ['id' => 'studio',        'href' => '/studio',        'label' => '🚀 OpenFlow Studio', 'hint' => '默认驾驶舱 · 指挥 · 拍板 · 主线'],
           ['id' => 'content-hub',   'href' => '/content-hub',   'label' => '✍️ 风媒 MFlow',       'hint' => '触达 · 全量内容/日历/SEO/ConFlow'],
           ['id' => 'landing-pages', 'href' => '/landing-pages', 'label' => '🧱 魔块 WebsFlow',    'hint' => '触达 · 落地页/转化组件/H5'],
-          ['id' => 'insights',      'href' => '/insights',      'label' => '📡 洞澜 inFlow',      'hint' => '洞察 · CDP/分析/归因/AB/人群'],
+          ['id' => 'insights',      'href' => '/insights',      'label' => '📡 洞澜 inFlow',      'hint' => '洞察 · Glance/CDP/归因/报表'],
           ['id' => 'automation',    'href' => '/automation',    'label' => '🔄 触级 UserLoop',    'hint' => '个性化 · 旅程/自动化/LinkTo 触达'],
           ['id' => 'ecoflow',       'href' => '/ecoflow',       'label' => '🌐 生态 EcoFlow',     'hint' => '销售 · PayFlow/LearnFlow/CRM/市场'],
       ] as $__mi): $mAct = ($loc['item'] === $__mi['id']); ?>

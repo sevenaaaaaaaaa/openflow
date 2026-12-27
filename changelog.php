@@ -21,6 +21,16 @@ $currentVersion = of_version();
 
 $entries = [
     [
+        'date' => '2026-12-28',
+        'title' => 'Flow 家族 v4：7 大 Flow 契约共生与零侵入定制版',
+        'kicker' => 'V4 · 契约矩阵 · 本地开发 · 定制版',
+        'body' => '7 大 Flow（MFlow / WebsFlow / inFlow / UserLoop / PayFlow / LearnFlow / ProDeck）统一由一份标准契约驱动：单机开箱即用 Embedded Lite 原生驱动，需要重度能力时启用 Standalone Pro 服务驱动无缝接管，远程不可用自动降级回原生。后台新增「Flow 家族与定制版」控制中心，可一键体检、试跑、切换驱动与构建定制版；本地一条 bin/of dev 命令拉起隔离沙箱全栈；客户定制全部收在 editions/<name>/，Core 升级无需 fork。站点设置与 Headless API 同步暴露 schema_version / frontend_compat，前后端版本不一致会让构建直接失败。',
+        'links' => [
+            ['label' => '看完整更新日志', 'href' => '/docs?doc=CHANGELOG'],
+            ['label' => '开发者文档', 'href' => '/developers'],
+        ],
+    ],
+    [
         'date' => '2026-09-19',
         'title' => '首页与产品 / 能力页改版转正',
         'kicker' => '首页 · 产品矩阵 · 能力全景',

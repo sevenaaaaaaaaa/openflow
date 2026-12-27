@@ -1,0 +1,300 @@
+<?php
+declare(strict_types=1);
+/**
+ * 契约测试：UserLoop 增长 Loop 中心（自动洞察汇总 → 快速建 Loop → 跑一圈 → 回验 → 放量自转）
+ *   php tests/userloop_loop_center_test.php
+ */
+
+$tmpData = sys_get_temp_dir() . '/of_ulo_center_' . bin2hex(random_bytes(4));
+foreach (['userloop', 'cdp', 'cache', 'members', 'shop', 'reports', 'inflow', 'submissions', 'forms', 'mail'] as $d) {
+    @mkdir($tmpData . '/' . $d, 0755, true);
+}
+define('DATA_DIR', $tmpData);
+define('SITE_ROOT', dirname(__DIR__));
+$_SERVER['HTTP_HOST'] = 'example.test';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+
+require_once dirname(__DIR__) . '/admin/config.php';
+restore_exception_handler();
+Database::reset();
+Database::migrate();
+require_once dirname(__DIR__) . '/lib/CdpProfileStore.php';
+cdp_profile_ensure();
+require_once dirname(__DIR__) . '/lib/UserLoopInsights.php';
+require_once dirname(__DIR__) . '/lib/UserLoopEngine.php';
+require_once dirname(__DIR__) . '/lib/PayFlowCommerce.php';
+require_once dirname(__DIR__) . '/lib/McpTools.php';
+require_once dirname(__DIR__) . '/lib/McpGuard.php';
+
+$pass = 0;
+$fail = 0;
+function ok(bool $cond, string $label): void {
+    global $pass, $fail;
+    if ($cond) { $pass++; echo "  [PASS] {$label}\n"; }
+    else { $fail++; echo "  [FAIL] {$label}\n"; }
+}
+
+echo "=== UserLoop 增长 Loop 中心契约测试 ===\n";
+
+$now = time();
+$fmt = static fn(int $daysAgo): string => date('Y-m-d H:i:s', $now - $daysAgo * 86400);
+
+// ── 测试数据：3 位画像 + inFlow 分群（引擎格式 & CDP 格式）──
+json_write(DATA_DIR . '/members/index.json', [
+    ['id' => 'm1', 'email' => 'a@example.test', 'name' => 'Alice', 'updated_at' => $fmt(40)],
+    ['id' => 'm2', 'email' => 'b@example.test', 'name' => 'Bob',   'updated_at' => $fmt(1)],
+    ['id' => 'm3', 'email' => 'c@example.test', 'name' => 'Carol', 'updated_at' => $fmt(20)],
+]);
+
+cdp_profile_put('v_dormant', [
+    'visitor_id' => 'v_dormant', 'member_id' => 'm1',
+    'first_seen' => $fmt(60), 'last_seen' => $fmt(40),
+    'properties' => ['email' => 'a@example.test', 'name' => 'Alice'],
+    'tags'       => ['沉睡客'],
+    'summaries'  => ['purchase_count' => 1, 'purchase_amount_total' => 199, 'page_views_30d' => 0],
+    'lifecycle'  => ['stage' => 'dormant'],
+    'segment_memberships' => [],
+]);
+cdp_profile_put('v_active', [
+    'visitor_id' => 'v_active', 'member_id' => 'm2',
+    'first_seen' => $fmt(2), 'last_seen' => $fmt(1),
+    'properties' => ['email' => 'b@example.test', 'name' => 'Bob'],
+    'tags'       => ['新线索'],
+    'summaries'  => ['purchase_count' => 0, 'purchase_amount_total' => 0, 'page_views_30d' => 3],
+    'lifecycle'  => ['stage' => 'active'],
+    'segment_memberships' => [],
+]);
+cdp_profile_put('v_vip', [
+    'visitor_id' => 'v_vip', 'member_id' => 'm3',
+    'first_seen' => $fmt(20), 'last_seen' => $fmt(1),
+    'properties' => ['email' => 'c@example.test', 'name' => 'Carol'],
+    'tags'       => ['活跃潜客'],
+    'summaries'  => ['purchase_count' => 2, 'purchase_amount_total' => 500, 'page_views_30d' => 5],
+    'lifecycle'  => ['stage' => 'active'],
+    'segment_memberships' => [],
+]);
+
+json_write(DATA_DIR . '/segments.json', [
+    ['id' => 'seg_active', 'name' => '活跃潜客', 'operator' => 'and', 'rules' => [
+        ['field' => 'is_purchased', 'operator' => 'eq', 'value' => 0],
+        ['field' => 'page_views_30d', 'operator' => 'gte', 'value' => 1],
+    ]],
+    ['id' => 'seg_empty', 'name' => '空分群', 'operator' => 'and', 'rules' => [
+        ['field' => 'total_spent', 'operator' => 'gt', 'value' => 999999],
+    ]],
+]);
+json_write(DATA_DIR . '/cdp/segments.json', [
+    ['id' => 'cdp_seg_vip', 'name' => '高价值老客', 'operator' => 'and', 'rules' => [
+        ['type' => 'summary', 'field' => 'purchase_amount_total', 'operator' => 'gte', 'value' => 100],
+    ]],
+]);
+
+// ── 1. 自动洞察汇总：CDP 结论 + inFlow 分群 + 标签 ──
+$ins = ulo_insights_refresh(true);
+$insIds = array_column($ins, 'id');
+ok(count($ins) >= 6, '自动汇总出多条洞察（实际 ' . count($ins) . ' 条）');
+ok(in_array('cdp:lifecycle_dormant', $insIds, true), 'CDP 沉睡结论自动形成洞察');
+ok(in_array('cdp:active_unpurchased', $insIds, true), 'CDP 活跃未付费结论自动形成洞察');
+
+$tagSleep = array_values(array_filter($ins, static fn(array $i): bool => ($i['kind'] ?? '') === 'tag' && ($i['audience']['tag'] ?? '') === '沉睡客'));
+ok(count($tagSleep) === 1 && ($tagSleep[0]['action']['type'] ?? '') === 'send_coupon' && (float)($tagSleep[0]['action']['value'] ?? 0) === 15.0, '标签特征结论自动进入 UserLoop 并给出动作');
+
+$segActive = array_values(array_filter($ins, static fn(array $i): bool => ($i['kind'] ?? '') === 'segment' && ($i['audience']['name'] ?? '') === '活跃潜客'));
+ok(count($segActive) === 1 && str_contains((string)$segActive[0]['conclusion'], '1 人'), 'inFlow 引擎分群结论自动汇总');
+
+$segCdp = array_values(array_filter($ins, static fn(array $i): bool => ($i['kind'] ?? '') === 'segment' && ($i['audience']['name'] ?? '') === '高价值老客'));
+ok(count($segCdp) === 1 && str_contains((string)$segCdp[0]['conclusion'], '2 人'), 'CDP 格式分群结论自动汇总');
+
+$segEmpty = array_values(array_filter($ins, static fn(array $i): bool => ($i['kind'] ?? '') === 'segment' && ($i['audience']['name'] ?? '') === '空分群'));
+ok(count($segEmpty) === 1 && ($segEmpty[0]['severity'] ?? '') === 'low' && ($segEmpty[0]['action']['type'] ?? '') === 'notify', '0 人分群给出低频通知洞察');
+
+$store1 = ulo_store_read();
+ok(!empty($store1['base']) && (int)$store1['updated_at'] > 0, '洞察缓存落盘 data/userloop/insights-store.json');
+ulo_insights_refresh(false);
+$store2 = ulo_store_read();
+ok((int)$store2['updated_at'] === (int)$store1['updated_at'], 'TTL 内复用缓存不重复计算');
+
+// ── 2. 人群解析 ──
+$u = ulo_audience_resolve(['type' => 'dormant', 'days' => 30]);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'a@example.test', '人群：沉睡 ≥30 天');
+$u = ulo_audience_resolve(['type' => 'tag', 'tag' => '新线索']);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'b@example.test' && ($u[0]['key'] ?? '') === 'v_active', '人群：标签包含');
+$u = ulo_audience_resolve(['type' => 'segment', 'id' => 'seg_active']);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'b@example.test', '人群：inFlow 引擎分群');
+$u = ulo_audience_resolve(['type' => 'segment', 'id' => 'cdp_seg_vip']);
+ok(count($u) === 2, '人群：CDP 格式分群匹配 2 人');
+$u = ulo_audience_resolve(['type' => 'active_unpurchased', 'days' => 14]);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'b@example.test', '人群：近 14 天活跃未付费');
+$u = ulo_audience_resolve(['type' => 'new', 'days' => 7]);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'b@example.test', '人群：近 7 天新用户');
+$u = ulo_audience_resolve(['type' => 'nl', 'query' => '近7天活跃且未付费']);
+ok(count($u) === 1 && ($u[0]['email'] ?? '') === 'b@example.test' && ($u[0]['key'] ?? '') === 'v_active', '人群：自然语言筛选并映射回画像结构');
+
+// ── 3. 一句话 AI 草稿（无 AI 配置走规则）──
+$d = ulo_draft_from_text('给 30 天没来的沉睡用户发 10% 优惠券，7 天内看成交', 'admin');
+$dr = (array)($d['draft'] ?? []);
+ok(!empty($d['ok']), '一句话草稿解析成功');
+ok(($dr['audience']['type'] ?? '') === 'dormant' && (int)($dr['audience']['days'] ?? 0) === 30, '草稿识别人群：沉睡 30 天');
+ok(($dr['action']['type'] ?? '') === 'send_coupon' && (float)($dr['action']['value'] ?? 0) === 10.0, '草稿识别动作：发 10% 优惠券');
+ok(($dr['goal_event'] ?? '') === 'purchase' && (int)($dr['window_days'] ?? 0) === 7, '草稿识别验证目标与窗口');
+ok(($dr['source'] ?? '') === 'rules', '无 AI 配置时标记规则来源');
+$d2 = ulo_draft_from_text('给已付费老客打上「复购重点」标签');
+ok(($d2['draft']['audience']['type'] ?? '') === 'purchased' && ($d2['draft']['action']['type'] ?? '') === 'add_tag' && ($d2['draft']['action']['tag'] ?? '') === '复购重点', '草稿识别已付费人群 + 打标签动作');
+ok(empty(ulo_draft_from_text('')['ok']), '空白输入返回失败');
+
+// ── 4. 从洞察建 Loop → 跑一轮 → 幂等去重 → 回验无效 ──
+$c1 = ulo_loop_create(['insight_id' => 'cdp:lifecycle_dormant', 'auto_scale' => 1, 'max_rounds' => 2], 'tester');
+ok(!empty($c1['ok']) && (int)($c1['audience_preview'] ?? 0) === 1, '洞察一键建 Loop 并预览人群 1 人');
+$lp1 = (array)$c1['loop'];
+ok(($lp1['source'] ?? '') === 'insight' && ($lp1['goal_event'] ?? '') === 'page_view' && (int)($lp1['window_days'] ?? 0) === 7, 'Loop 继承洞察的人群 / 动作 / 目标 / 窗口');
+ok(empty(ulo_loop_create(['insight_id' => 'not-exist'])['ok']), '不存在的洞察拒绝建 Loop');
+ok(empty(ulo_loop_create(['audience' => ['type' => 'tag', 'tag' => ''], 'action' => ['type' => 'send_email']])['ok']), '空标签人群拒绝建 Loop');
+
+$r1 = ulo_loop_run_round((string)$lp1['id'], ['now_ts' => $now, 'operator' => 'tester']);
+ok(!empty($r1['ok']) && (int)($r1['round']['touched_count'] ?? 0) === 1 && ($r1['round']['status'] ?? '') === 'verifying', '跑第一轮触达 1 人并进入验证中');
+$outbox = json_read(DATA_DIR . '/mail-outbox.json');
+ok(is_array($outbox) && count($outbox) >= 1 && ($outbox[0]['to'] ?? '') === 'a@example.test', '发邮件动作透明写入 mail-outbox');
+
+$r1b = ulo_loop_run_round((string)$lp1['id'], ['now_ts' => $now + 60, 'operator' => 'tester']);
+ok(empty($r1b['ok']) && ($r1b['error'] ?? '') === 'no_new_audience', '已触达用户不重复打扰（无新人群时不建轮次）');
+
+$v1 = ulo_loop_verify((string)$r1['round']['id'], $now + 8 * 86400, true);
+ok(!empty($v1['ok']) && ($v1['verdict'] ?? '') === 'ineffective', '回验期满无转化判为未达预期');
+$fb = ulo_insights_all(true, false);
+ok(($fb[0]['kind'] ?? '') === 'loop' && ($fb[0]['id'] ?? '') === 'loop:' . (string)$r1['round']['id'] && ($fb[0]['verdict'] ?? '') === 'ineffective', '回验结论自动写回洞察流');
+
+// ── 5. 发券 Loop → 真实订单回验有效 → 放量只触达新流入人群 ──
+$c2 = ulo_loop_create([
+    'name'        => '新线索首单券',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '新线索'],
+    'action'      => ['type' => 'send_coupon', 'kind' => 'percent', 'value' => 10, 'subject' => '首单券 {name}', 'body' => '你好 {name}，优惠已到账'],
+    'goal_event'  => 'purchase',
+    'window_days' => 7,
+    'auto_scale'  => 1,
+    'max_rounds'  => 3,
+], 'tester');
+ok(!empty($c2['ok']) && (int)($c2['audience_preview'] ?? 0) === 1, '手动筛选建 Loop（标签人群）');
+$loop2Id = (string)$c2['loop']['id'];
+$run21 = ulo_loop_run_round($loop2Id, ['now_ts' => $now, 'operator' => 'tester']);
+ok(!empty($run21['ok']) && (int)($run21['round']['touched_count'] ?? 0) === 1, '发券 Loop 第一轮触达 1 人');
+$coupons = Database::query("SELECT * FROM pf_coupons");
+ok(count($coupons) === 1 && ($coupons[0]['kind'] ?? '') === 'percent' && (float)$coupons[0]['value'] === 10.0 && (int)$coupons[0]['max_uses'] === 1, '发券动作真实写入 pf_coupons 券码');
+
+Database::execute(
+    "INSERT INTO pf_orders (order_no, email, amount, status, paid_at, created_at) VALUES (?,?,?,?,?,?)",
+    ['ULP-1', 'b@example.test', 99, 'paid', date('Y-m-d H:i:s', $now + 600), date('Y-m-d H:i:s', $now)]
+);
+$ver21 = ulo_loop_verify((string)$run21['round']['id'], $now + 1200, false);
+ok(!empty($ver21['ok']) && ($ver21['verdict'] ?? '') === 'effective' && (int)($ver21['round']['converted_count'] ?? 0) === 1 && (float)($ver21['round']['rate'] ?? 0) === 1.0, '真实付费订单命中回验，跑赢基线判为有效');
+$lp2a = ulo_loop_get($loop2Id);
+ok((int)($lp2a['effective_rounds'] ?? 0) === 1 && ($lp2a['last_verdict'] ?? '') === 'effective', 'Loop 累计有效次数与最新结论更新');
+
+cdp_profile_put('v_new2', [
+    'visitor_id' => 'v_new2', 'member_id' => 'm4',
+    'first_seen' => date('Y-m-d H:i:s', $now), 'last_seen' => date('Y-m-d H:i:s', $now),
+    'properties' => ['email' => 'd@example.test', 'name' => 'Dave'],
+    'tags'       => ['新线索'],
+    'summaries'  => ['purchase_count' => 0],
+    'lifecycle'  => ['stage' => 'new'],
+]);
+$scale1 = ulo_loop_scale($loop2Id, ['now_ts' => $now + 1800, 'operator' => 'tester']);
+ok(!empty($scale1['ok']) && (int)($scale1['round']['round_no'] ?? 0) === 2 && (int)($scale1['round']['touched_count'] ?? 0) === 1, '放量跑出第 2 轮触达 1 人');
+$touched2 = array_column((array)($scale1['round']['touched'] ?? []), 'email');
+ok($touched2 === ['d@example.test'], '放量只触达新流入人群（排除已触达）');
+ok((int)($scale1['loop']['scale_count'] ?? 0) === 1, '放量计数 +1');
+
+Database::execute(
+    "INSERT INTO pf_orders (order_no, email, amount, status, paid_at, created_at) VALUES (?,?,?,?,?,?)",
+    ['ULP-2', 'd@example.test', 120, 'paid', date('Y-m-d H:i:s', $now + 2400), date('Y-m-d H:i:s', $now + 1800)]
+);
+$ver22 = ulo_loop_verify((string)$scale1['round']['id'], $now + 3000, false);
+ok(!empty($ver22['ok']) && ($ver22['verdict'] ?? '') === 'effective', '第 2 轮回验同样有效');
+
+// ── 6. 心跳自转：刷新洞察 + 有效且开启自动放量 → 自动跑下一轮 ──
+cdp_profile_put('v_new3', [
+    'visitor_id' => 'v_new3', 'member_id' => 'm5',
+    'first_seen' => date('Y-m-d H:i:s', $now), 'last_seen' => date('Y-m-d H:i:s', $now),
+    'properties' => ['email' => 'e@example.test', 'name' => 'Eve'],
+    'tags'       => ['新线索'],
+    'summaries'  => ['purchase_count' => 0],
+    'lifecycle'  => ['stage' => 'new'],
+]);
+$hb = ulo_heartbeat($now + 3600, false);
+ok(!empty($hb['insights_refreshed']), '心跳刷新自动汇总洞察');
+ok((int)($hb['scaled'] ?? 0) >= 1, '心跳对有效且开启自动放量的 Loop 自动放量');
+$rounds2 = ulo_loop_rounds($loop2Id, 5);
+ok(count($rounds2) === 3 && (int)($rounds2[0]['round_no'] ?? 0) === 3 && ($rounds2[0]['status'] ?? '') === 'verifying', '心跳自动跑出第 3 轮并进入验证中');
+$touched3 = array_column((array)($rounds2[0]['touched'] ?? []), 'email');
+ok($touched3 === ['e@example.test'], '心跳放量只触达新流入的 e@example.test');
+ok((int)(ulo_loop_get($loop2Id)['scale_count'] ?? 0) === 2, '心跳放量计数累加');
+
+$stats = ulo_loop_stats();
+ok((int)$stats['total'] >= 2 && (int)$stats['touched'] >= 4 && (int)$stats['effective_rounds'] >= 2 && (int)$stats['ineffective_rounds'] >= 1, 'Loop 汇总指标（触达 / 有效 / 无效）正确');
+
+// ── 7. 自然语言建 Loop + 打标签写回画像 + 新标签自动汇总成洞察 ──
+$c3 = ulo_loop_create([
+    'name'        => 'NL 潜客打标',
+    'source'      => 'mcp',
+    'audience'    => ['type' => 'nl', 'query' => '近7天活跃且未付费'],
+    'action'      => ['type' => 'add_tag', 'tag' => '召回候选'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'mcp_agent');
+ok(!empty($c3['ok']) && (int)($c3['audience_preview'] ?? 0) === 1, '自然语言人群建 Loop');
+$run3 = ulo_loop_run_round((string)$c3['loop']['id'], ['now_ts' => $now + 4000, 'operator' => 'mcp_agent']);
+ok(!empty($run3['ok']) && (int)($run3['round']['touched_count'] ?? 0) === 1, '打标签 Loop 跑一轮');
+$profAfter = cdp_profile_get('v_active');
+ok(is_array($profAfter) && isset($profAfter['tags']['召回候选']) && ($profAfter['tags']['召回候选']['type'] ?? '') === 'userloop', 'add_tag 写回 CDP 画像标签');
+$insAfter = ulo_insights_all(true, true);
+$newTagIns = array_values(array_filter($insAfter, static fn(array $i): bool => ($i['kind'] ?? '') === 'tag' && ($i['audience']['tag'] ?? '') === '召回候选'));
+ok(count($newTagIns) === 1, '新标签特征自动汇总为新洞察');
+
+// ── 8. 启停 / 归档 ──
+ok(ulo_loop_set_status($loop2Id, 'paused') && (ulo_loop_get($loop2Id)['status'] ?? '') === 'paused', '暂停 Loop');
+$rp = ulo_loop_run_round($loop2Id, ['now_ts' => $now + 5000]);
+ok(empty($rp['ok']) && ($rp['error'] ?? '') === 'loop_not_active', '暂停中的 Loop 不能跑轮次');
+ok(ulo_loop_set_status($loop2Id, 'archived') && !in_array($loop2Id, array_column(ulo_loop_list(null, 50), 'id'), true), '归档后从默认列表隐藏');
+
+// ── 9. MCP 工具 / 心跳 / 导航 / 页面契约 ──
+$tools = mcp_tools();
+$toolNames = array_column($tools, 'name');
+foreach (['userloop_insights', 'userloop_loops', 'userloop_create_loop', 'userloop_loop_action'] as $tn) {
+    ok(in_array($tn, $toolNames, true), "MCP 工具已声明：{$tn}");
+}
+$meta = mcp_tool_meta();
+ok(($meta['userloop_insights'][0] ?? '') === 'read' && ($meta['userloop_create_loop'][0] ?? '') === 'write', 'MCP 工具读写权限元数据齐全');
+ok(mcp_tool_scope('userloop_loop_action') === 'write' && mcp_tool_perm('userloop_create_loop') === 'automation', 'MCP 工具作用域与权限映射正确');
+
+$mcpSrc = (string)file_get_contents(SITE_ROOT . '/mcp-server.php');
+ok(str_contains($mcpSrc, "case 'userloop_insights'") && str_contains($mcpSrc, "case 'userloop_loops'") && str_contains($mcpSrc, "case 'userloop_create_loop'") && str_contains($mcpSrc, "case 'userloop_loop_action'"), 'MCP server 已接线 4 个 UserLoop 工具');
+ok(str_contains($mcpSrc, 'userloop_turn_loop'), 'MCP prompt 新增自转流程');
+
+$cronSrc = (string)file_get_contents(SITE_ROOT . '/lib/FlowCron.php');
+ok(str_contains($cronSrc, "'userloop_growth'") && str_contains($cronSrc, 'ulo_heartbeat($now, false)'), 'FlowCron 心跳接入 UserLoop 自转任务');
+
+$navSrc = (string)file_get_contents(SITE_ROOT . '/includes/admin-nav.php');
+ok(str_contains($navSrc, "'id' => 'automation-channels'") && str_contains($navSrc, "'href' => '/automation?tab=flows'") && str_contains($navSrc, "'href' => '/automation?tab=channels'"), '个性化导航收敛为 Loop 中心 / 自动化流程 / 触达渠道');
+ok(!str_contains($navSrc, "'id' => 'automation-journey'") && !str_contains($navSrc, "'id' => 'automation-omnichannel'"), '旧的密集子入口已移除');
+
+$autoSrc = (string)file_get_contents(SITE_ROOT . '/admin/automation.php');
+foreach (['connection_action', 'update_lead:', 'step_params[]', 'render_intent_canvas_widget(', 'ulo_action', 'quick_loop', 'ai_draft', 'verify_round', 'scale_loop', 'userloop_insights', 'userloop_create_loop', '更多工具'] as $needle) {
+    ok(str_contains($autoSrc, $needle), "automation.php 保留/包含：{$needle}");
+}
+ok(str_contains($autoSrc, "\$_GET['tab'] ?? 'loop'"), 'automation.php 默认标签为 Loop 中心');
+
+// ── 清理 ──
+$rm = static function (string $d) use (&$rm): void {
+    if (!is_dir($d)) return;
+    foreach (scandir($d) ?: [] as $f) {
+        if ($f === '.' || $f === '..') continue;
+        $p = $d . '/' . $f;
+        is_dir($p) ? $rm($p) : @unlink($p);
+    }
+    @rmdir($d);
+};
+$rm($tmpData);
+
+echo "\n结果：{$pass} 通过，{$fail} 失败\n";
+exit($fail > 0 ? 1 : 0);
