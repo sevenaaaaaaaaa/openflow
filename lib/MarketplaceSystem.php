@@ -60,6 +60,43 @@ function mkt_assets(): array {
         }
     } catch (Exception $e) {}
 
+    // EcoFlow 生态市场已上架插件（V3：含社区/Agent 适配免费与付费插件 + 官方评测分）
+    try {
+        if (is_file(__DIR__ . '/EcoFlowSystem.php') && is_file(__DIR__ . '/EcoAdvisory.php')) {
+            require_once __DIR__ . '/EcoFlowSystem.php';
+            require_once __DIR__ . '/EcoAdvisory.php';
+            $seenIds = array_flip(array_map(static fn(array $x): string => (string)($x['id'] ?? ''), $items));
+            foreach (ecoflow_plugin_list(['status' => 'published'], 100) as $ep) {
+                $slug = (string)($ep['slug'] ?? '');
+                if ($slug === '' || isset($seenIds[$slug])) continue;
+                $adv = eco_advisory_evaluate($ep);
+                $items[] = [
+                    'type'             => 'plugin',
+                    'id'               => $slug,
+                    'title'            => (string)($ep['name'] ?? $slug),
+                    'description'      => (string)($ep['description'] ?? ''),
+                    'icon'             => '🧩',
+                    'author'           => (string)($ep['vendor_name'] ?? 'EcoFlow 生态伙伴'),
+                    'author_type'      => !empty($ep['is_official']) ? 'official' : 'developer',
+                    'version'          => (string)($ep['manifest']['version'] ?? '1.0.0'),
+                    'installs'         => (int)($ep['installs'] ?? 0),
+                    'rating'           => 0,
+                    'rating_count'     => 0,
+                    'price'            => (float)($ep['price'] ?? 0),
+                    'installed'        => false,
+                    'url'              => '/marketplace?view=plugin&id=' . urlencode($slug),
+                    'tags'             => array_values(array_filter(['插件', (string)($ep['tips_area'] ?? ''), (string)($ep['slot'] ?? '')])),
+                    'source'           => (string)($ep['source_url'] ?? ''),
+                    'license'          => (string)($ep['manifest']['source']['license'] ?? ''),
+                    'advisory_score'   => (int)($adv['total_score'] ?? 0),
+                    'advisory_grade'   => (string)($adv['grade'] ?? ''),
+                    'advisory_verdict' => (string)($adv['advisory']['verdict'] ?? ''),
+                    'created_at'       => (string)($ep['created_at'] ?? ''),
+                ];
+            }
+        }
+    } catch (\Throwable $e) {}
+
     // 技能（SkillSystem）：只列已发布的——待审核 / 被拒的开发者投稿不能出现在前台市场
     foreach (skills_all() as $s) {
         if (($s['status'] ?? 'published') !== 'published') continue;

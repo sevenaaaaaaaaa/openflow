@@ -11,6 +11,9 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/EcoFlowSystem.php';
+require_once __DIR__ . '/../lib/EcoAdvisory.php';
+require_once __DIR__ . '/../lib/AgentPluginBridge.php';
+require_once __DIR__ . '/../lib/HeadlessDelivery.php';
 require_login();
 if (!has_perm('commerce') && !has_perm('marketplace') && !has_perm('crm') && !has_perm('courses') && !has_perm('plugins')) {
     require_perm('settings');
@@ -26,11 +29,49 @@ $ecoMsg = '';
 $ecoMsgType = 'success';
 $lastAdapted = null;
 $lastInvite = null;
+$lastGithubBoot = null;
+$lastPreviewToken = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['ef_act'])) {
     csrf_verify();
     $act = (string)$_POST['ef_act'];
-    if ($act === 'adapt_tool') {
+    if ($act === 'github_bootstrap') {
+        $tab = 'ecosystem';
+        $ghRes = apb_github_bootstrap_prompt(trim((string)($_POST['github_url'] ?? '')), [
+            'goal'      => trim((string)($_POST['github_goal'] ?? '')),
+            'tips_area' => trim((string)($_POST['github_area'] ?? '')),
+            'license'   => trim((string)($_POST['github_license'] ?? '')),
+        ]);
+        if (!empty($ghRes['ok'])) {
+            $lastGithubBoot = $ghRes;
+            $sc = (int)($ghRes['preliminary_advisory']['total_score'] ?? 0);
+            $gr = (string)($ghRes['preliminary_advisory']['grade'] ?? 'B');
+            $ecoMsg = "已生成免官方适配的「官方引导提示词」与初步评测（{$gr} · {$sc} 分），复制后发给你本地的 Claude Code / Codex / Cursor 即可自动完成适配与安装。";
+        } else {
+            $ecoMsgType = 'error';
+            $ecoMsg = '生成 GitHub 引导词失败：' . (string)($ghRes['error'] ?? '');
+        }
+    } elseif ($act === 'publish_private') {
+        $tab = 'ecosystem';
+        $r = apb_publish_to_marketplace(['slug' => trim((string)($_POST['plugin_slug'] ?? ''))], $operator);
+        if (!empty($r['ok'])) {
+            $ecoMsg = '已通过官方评测闸门并公开上架到 EcoFlow 生态市场！';
+        } else {
+            $ecoMsgType = 'error';
+            $ecoMsg = (string)($r['error'] ?? '上架未通过官方评测闸门');
+        }
+    } elseif ($act === 'mint_preview_token') {
+        $tab = 'overview';
+        $pKind = in_array((string)($_POST['preview_kind'] ?? 'page'), ['article', 'page'], true) ? (string)$_POST['preview_kind'] : 'page';
+        $pSlug = trim((string)($_POST['preview_slug'] ?? ''));
+        if ($pSlug === '') {
+            $ecoMsgType = 'error';
+            $ecoMsg = '请填写要生成草稿预览令牌的文章或落地页 slug。';
+        } else {
+            $lastPreviewToken = hl_sign_preview_token($pKind, $pSlug, 1800);
+            $ecoMsg = "已签发 30 分钟有效的 HMAC 草稿预览令牌（{$pKind}: {$pSlug}），外部 Astro/Next.js 前端可安全预览。";
+        }
+    } elseif ($act === 'adapt_tool') {
         $tab = 'ecosystem';
         $r = ecoflow_ai_adapt_tool([
             'name'              => trim((string)($_POST['tool_name'] ?? '')),
@@ -84,6 +125,12 @@ $showcases = ecoflow_official_showcases();
 $toolKinds = ecoflow_tool_kinds();
 $ecoPlugins = ecoflow_plugin_list([], 100);
 $invites = ecoflow_list_invites(30);
+$apbIntrospect = apb_introspect();
+$hlSite = hl_site_payload();
+$ecoAdvisories = [];
+foreach ($ecoPlugins as $epItem) {
+    $ecoAdvisories[(string)$epItem['id']] = eco_advisory_evaluate($epItem);
+}
 
 $areaLabels = [
     'studio'      => 'Studio 驾驶舱',
@@ -103,6 +150,9 @@ admin_header('EcoFlow · 商业与插件生态中枢');
 .ef-slot-stage{border:1px solid var(--border);border-radius:13px;padding:14px 16px;background:var(--surface)}
 .ef-slot-row{padding:8px 0;border-top:1px dashed var(--border);font-size:12.5px}
 .ef-slot-row:first-of-type{border-top:0}
+.ef-v3-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:16px}
+.ef-prompt-box{max-height:190px;overflow:auto;font-size:11.5px;line-height:1.65;background:var(--surface-2);padding:10px 12px;border-radius:10px;border:1px solid var(--border);white-space:pre-wrap;word-break:break-word;margin:8px 0}
+@media (max-width:780px){.ef-v3-split{grid-template-columns:1fr}.ef-slot-grid{grid-template-columns:1fr}}
 </style>
 <div class="admin-layout">
   <?php admin_sidebar('ecoflow'); ?>
@@ -187,6 +237,41 @@ admin_header('EcoFlow · 商业与插件生态中枢');
         </div>
       </div>
 
+      <!-- V3 无头 CMS & 官方前端双模同步状态卡 -->
+      <div class="card" style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <h2 style="margin:0 0 4px">⚡ 无头 CMS API v1 & 官方前端双模同步</h2>
+            <p class="text-sm text-muted" style="margin:0">内置 PHP 前台与外部 Astro / Next.js 前端共享同一套内容、WebsFlow 44 区块 AST JSON、oklch 主题变量与 PayFlow 收银，杜绝前后端脱节。</p>
+          </div>
+          <span class="badge badge-green mono">Headless Schema v<?=htmlspecialchars((string)$hlSite['schema_version'])?> · 兼容 <?=htmlspecialchars((string)$hlSite['frontend_compat'])?></span>
+        </div>
+        <div class="ef-grid" style="margin-bottom:12px">
+          <a class="ef-card" href="/api/v1/headless/site" target="_blank" rel="noopener"><strong>🌐 /api/v1/headless/site</strong><span class="text-xs text-muted">站点配置 + 当前激活主题（<?=htmlspecialchars((string)$hlSite['theme']['active_id'])?>）oklch Design Tokens + 44 区块 Schema</span></a>
+          <a class="ef-card" href="/api/v1/headless/content" target="_blank" rel="noopener"><strong>📝 /api/v1/headless/content</strong><span class="text-xs text-muted">MFlow 已发布文章列表与详情（Markdown + HTML + ETag 304）</span></a>
+          <a class="ef-card" href="/api/v1/headless/pages" target="_blank" rel="noopener"><strong>🧱 /api/v1/headless/pages</strong><span class="text-xs text-muted">WebsFlow 落地页结构化 Block AST JSON，外部前端按块直渲</span></a>
+          <a class="ef-card" href="/api/v1/headless/commerce" target="_blank" rel="noopener"><strong>💳 /api/v1/headless/commerce</strong><span class="text-xs text-muted">全品类 Offer、课程目录与一行 <code>payflow-embed.js</code> 收银按钮</span></a>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--border)">
+          <div class="text-xs text-muted">官方配套：<code>packages/sdk-ts</code>（<code>@openflow/sdk</code> 零依赖 TS SDK） · <code>starters/astro-site</code>（官方 Astro 无头样板）</div>
+          <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0">
+            <?=csrf_field()?>
+            <input type="hidden" name="ef_act" value="mint_preview_token">
+            <select name="preview_kind" style="height:32px;padding:0 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface)">
+              <option value="page">落地页草稿</option>
+              <option value="article">文章草稿</option>
+            </select>
+            <input name="preview_slug" placeholder="输入 slug 签发预览令牌" style="height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);min-width:170px">
+            <button type="submit" class="btn btn-ghost btn-sm">🔐 签发草稿预览 Token</button>
+          </form>
+        </div>
+        <?php if ($lastPreviewToken !== ''): ?>
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12px;word-break:break-all">
+          预览接口：<code>/api/v1/headless/preview?token=<?=htmlspecialchars($lastPreviewToken)?></code>
+        </div>
+        <?php endif; ?>
+      </div>
+
       <!-- TIPS 全阶段 16 槽位开放生态蓝图 -->
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
@@ -216,6 +301,54 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       </div>
 
     <?php elseif ($tab === 'ecosystem'): ?>
+      <!-- V3 双通路 Agent 原生生态（免官方适配 + 官方评测打分与使用建议） -->
+      <div class="ef-v3-split">
+        <!-- 通路 A：本地 Agent 自搓插件 / Skill -->
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0;font-size:16px">🛠️ 通路 A：本地 Agent 自搓插件 / Skill</h2>
+            <span class="badge badge-green">自有后台直装 · 零改核心</span>
+          </div>
+          <p class="text-xs text-muted" style="margin:0 0 8px">不用等官方开发。把下方提示词发给已连接本站点 MCP 的 Claude Code / Codex / Cursor，它会自动调用 <code>ecosystem_introspect</code> 读懂后台 16 个槽位，现场搓出 Skill 或声明式插件并装入你的后台，满意后再一键上架市场。</p>
+          <pre id="ef-local-author-prompt" class="ef-prompt-box"><?=htmlspecialchars((string)$apbIntrospect['local_authoring_prompt'])?></pre>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn btn-primary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('ef-local-author-prompt').textContent);this.textContent='✓ 已复制自搓提示词'">📋 复制本地 Agent 自搓提示词</button>
+            <a class="btn btn-ghost btn-sm" href="/api/v1/ecosystem/catalog" target="_blank" rel="noopener">📊 官方评测目录 JSON</a>
+          </div>
+        </div>
+
+        <!-- 通路 B：GitHub 任意 Skill / 脚本免官方适配 -->
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <h2 style="margin:0;font-size:16px">🐙 通路 B：GitHub 任意 Skill / 工具免官方适配</h2>
+            <span class="badge badge-gray">官方提供评测 + 打分 + 建议</span>
+          </div>
+          <p class="text-xs text-muted" style="margin:0 0 10px">粘贴任意 GitHub 仓库/Skill/脚本链接，OpenFlow 立即产出标准「官方引导适配提示词」与初步安全/契约评分。发给你本地的 Agent 即可自动适配安装，无需官方逐个手工适配。</p>
+          <form method="post">
+            <?=csrf_field()?>
+            <input type="hidden" name="ef_act" value="github_bootstrap">
+            <div class="field" style="margin-bottom:8px"><label>GitHub 仓库 / Skill 链接 *</label><input name="github_url" required placeholder="https://github.com/owner/repo 或 owner/repo" value="<?=htmlspecialchars((string)($lastGithubBoot['source']['url'] ?? ''))?>"></div>
+            <div style="display:grid;grid-template-columns:1fr 120px;gap:8px">
+              <div class="field" style="margin-bottom:8px"><label>业务用途（可选，帮官方更准匹配 TIPS 槽位）</label><input name="github_goal" placeholder="如：把小红书热帖同步进 MFlow 选题池"></div>
+              <div class="field" style="margin-bottom:8px"><label>许可证（可选）</label><input name="github_license" placeholder="MIT"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">⚡ 生成引导提示词 + 官方初步打分</button>
+          </form>
+
+          <?php if (is_array($lastGithubBoot)): $pa = (array)($lastGithubBoot['preliminary_advisory'] ?? []); ?>
+          <div style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <strong>官方初步评测：<?=htmlspecialchars((string)($pa['grade'] ?? 'B'))?>（<?=(int)($pa['total_score'] ?? 0)?> / 100）</strong>
+              <span class="text-xs mono">推荐落位：<?=htmlspecialchars((string)($lastGithubBoot['inferred']['tips_area'] ?? ''))?> / <?=htmlspecialchars((string)($lastGithubBoot['inferred']['slot'] ?? ''))?></span>
+            </div>
+            <div class="text-xs text-muted" style="margin-top:4px"><?=htmlspecialchars((string)($pa['advisory']['verdict'] ?? ''))?></div>
+            <pre id="ef-gh-boot-prompt" class="ef-prompt-box"><?=htmlspecialchars((string)($lastGithubBoot['bootstrap_prompt'] ?? ''))?></pre>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('ef-gh-boot-prompt').textContent);this.textContent='✓ 已复制 GitHub 引导词'">📋 复制给本地 Agent 执行安装</button>
+          </div>
+          <?php endif; ?>
+        </div>
+      </div>
+
       <!-- 1. AI Agent 自适应导入与上架（支持免费 / 付费商业化） -->
       <div class="card" id="ef-adapt-form" style="margin-bottom:16px">
         <h2 style="margin:0 0 4px">✨ AI Agent 自适应工具导入与上架（免费 / 付费插件）</h2>
@@ -319,9 +452,14 @@ admin_header('EcoFlow · 商业与插件生态中枢');
         <?php else: ?>
         <div style="overflow:auto">
           <table>
-            <thead><tr><th>插件</th><th>品类 / TIPS 槽位</th><th>定价 & PayFlow Offer</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>插件</th><th>品类 / TIPS 槽位</th><th>官方评测打分与建议</th><th>定价 & PayFlow Offer</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
-              <?php foreach ($ecoPlugins as $ep): ?>
+              <?php foreach ($ecoPlugins as $ep):
+                $adv = $ecoAdvisories[(string)$ep['id']] ?? eco_advisory_evaluate($ep);
+                $advGrade = (string)($adv['grade'] ?? 'B');
+                $advScore = (int)($adv['total_score'] ?? 0);
+                $advBadge = in_array($advGrade, ['A+', 'A'], true) ? 'badge-green' : ($advGrade === 'Risk' ? 'badge-red' : 'badge-yellow');
+              ?>
               <tr>
                 <td>
                   <strong><?=htmlspecialchars((string)$ep['name'])?></strong>
@@ -332,6 +470,10 @@ admin_header('EcoFlow · 商业与插件生态中枢');
                   <span class="badge badge-gray"><?=htmlspecialchars($toolKinds[$ep['tool_kind']]['label'] ?? (string)$ep['tool_kind'])?></span>
                   <div class="text-xs text-muted" style="margin-top:3px"><?=htmlspecialchars($areaLabels[$ep['tips_area']] ?? (string)$ep['tips_area'])?> · <code><?=htmlspecialchars((string)$ep['slot'])?></code></div>
                 </td>
+                <td class="text-sm" style="max-width:260px">
+                  <span class="badge <?=$advBadge?>"><?=htmlspecialchars($advGrade)?> · <?=$advScore?>/100</span>
+                  <div class="text-xs text-muted" style="margin-top:3px"><?=htmlspecialchars(mb_substr((string)($adv['advisory']['verdict'] ?? ''), 0, 68))?></div>
+                </td>
                 <td class="text-sm">
                   <?php if (($ep['pricing_mode'] ?? 'free') === 'free'): ?>
                     <span class="badge badge-green">免费 ¥0</span>
@@ -341,8 +483,16 @@ admin_header('EcoFlow · 商业与插件生态中枢');
                     <?php if (!empty($ep['offer_slug'])): ?><div class="text-xs mono text-muted">Offer: <?=htmlspecialchars((string)$ep['offer_slug'])?></div><?php endif; ?>
                   <?php endif; ?>
                 </td>
-                <td><span class="badge <?=($ep['status'] ?? '') === 'published' ? 'badge-green' : 'badge-yellow'?>"><?=htmlspecialchars((string)$ep['status'])?></span></td>
+                <td><span class="badge <?=($ep['status'] ?? '') === 'published' ? 'badge-green' : (($ep['status'] ?? '') === 'private_installed' ? 'badge-gray' : 'badge-yellow')?>"><?=($ep['status'] ?? '') === 'private_installed' ? '自有后台已装' : htmlspecialchars((string)$ep['status'])?></span></td>
                 <td style="white-space:nowrap">
+                  <?php if (($ep['status'] ?? '') === 'private_installed'): ?>
+                  <form method="post" style="display:inline;margin:0">
+                    <?=csrf_field()?>
+                    <input type="hidden" name="ef_act" value="publish_private">
+                    <input type="hidden" name="plugin_slug" value="<?=htmlspecialchars((string)$ep['slug'])?>">
+                    <button type="submit" class="btn btn-primary btn-sm">上架市场</button>
+                  </form>
+                  <?php else: ?>
                   <form method="post" style="display:inline;margin:0">
                     <?=csrf_field()?>
                     <input type="hidden" name="ef_act" value="set_status">
@@ -350,6 +500,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
                     <input type="hidden" name="next_status" value="<?=($ep['status'] ?? '') === 'published' ? 'disabled' : 'published'?>">
                     <button type="submit" class="btn btn-ghost btn-sm"><?=($ep['status'] ?? '') === 'published' ? '下架' : '上架'?></button>
                   </form>
+                  <?php endif; ?>
                 </td>
               </tr>
               <?php endforeach; ?>

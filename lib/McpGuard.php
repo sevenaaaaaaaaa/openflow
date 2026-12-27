@@ -53,6 +53,9 @@ function mcp_tool_meta(): array {
         'offers_list'              => ['read',  'commerce',  '查询全品类 Offer', 'read'],
         'campaigns_list'           => ['read',  'flow',      '查询增长战役列表', 'read'],
         'ecoflow_blueprint'        => ['read',  'plugins',   '查询 EcoFlow 生态蓝图', 'read'],
+        'ecosystem_introspect'     => ['read',  'plugins',   '内省后台生态能力蓝图', 'read'],
+        'ecosystem_github_bootstrap'=> ['read', 'plugins',   '生成 GitHub 免适配引导词', 'read'],
+        'ecosystem_evaluate'       => ['read',  'plugins',   '官方评测打分与使用建议', 'read'],
         // ── 写操作：会改站点数据，必须有 write（或细粒度 draft/propose）权限，且逐次留痕 ──
         'article_create'           => ['write', 'articles',  '创建文章',         'draft'],
         'article_publish'          => ['write', 'articles',  '发布文章',         'write'],
@@ -69,6 +72,7 @@ function mcp_tool_meta(): array {
         'proposal_submit'          => ['write', 'flow',        '提交待拍板行动提案', 'propose'],
         'canvas_execute_node'      => ['write', 'flow',        '画布内执行基础节点', 'draft'],
         'canvas_save_flow'         => ['write', 'flow',        '保存画布为 Flow/Loop', 'draft'],
+        'ecosystem_install_local'  => ['write', 'plugins',     '本地直装 Agent 插件/Skill', 'draft'],
     ];
 }
 

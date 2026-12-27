@@ -114,6 +114,8 @@ $rules = [
     '~^/api/v1/docs\.json$~'             => 'api/v1/docs.json.php',
     '~^/api/v1/docs$~'                   => 'api/v1/docs.php',
     '~^/api/v1/platform(?:/([a-z0-9_-]+))?/?$~' => 'api/v1/platform.php?resource=$1',
+    '~^/api/v1/headless(?:/([a-z0-9_-]+))?/?$~' => 'api/v1/headless.php?resource=$1',
+    '~^/api/v1/ecosystem(?:/([a-z0-9_-]+))?/?$~' => 'api/v1/ecosystem.php?resource=$1',
     '~^/api/([a-z0-9_-]+)/?$~'           => 'api/$1.php',
 ];
 

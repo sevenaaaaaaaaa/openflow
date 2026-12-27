@@ -205,6 +205,8 @@ RewriteRule ^api/plugin/([a-z0-9-]+)(?:/(.*))?$ api/plugin.php?plugin=$1&path=$2
 RewriteRule ^api/v1/docs\.json$ api/v1/docs.json.php [L,QSA]
 RewriteRule ^api/v1/docs$ api/v1/docs.php [L,QSA]
 RewriteRule ^api/v1/platform(?:/([a-z0-9_-]+))?/?$ api/v1/platform.php?resource=$1 [L,QSA]
+RewriteRule ^api/v1/headless(?:/([a-z0-9_-]+))?/?$ api/v1/headless.php?resource=$1 [L,QSA]
+RewriteRule ^api/v1/ecosystem(?:/([a-z0-9_-]+))?/?$ api/v1/ecosystem.php?resource=$1 [L,QSA]
 # API：前台脚本用无后缀形式请求（/api/member?action=login）。以前没有这条规则，
 # 服务器不开 MultiViews 时全部 404 —— 登录 / 注册弹窗提交后直接失败。
 RewriteCond %{REQUEST_FILENAME}.php -f

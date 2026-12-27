@@ -12,6 +12,7 @@ require_once __DIR__ . '/lib/SiteConfig.php';
 // 页面缓存（300 秒）
 if (PageCache::begin('marketplace', 1800)) exit;
 require_once __DIR__ . '/lib/MarketplaceSystem.php';
+require_once __DIR__ . '/lib/EcoAdvisory.php';
 require_once __DIR__ . '/lib/SkillSystem.php';
 require_once __DIR__ . '/lib/MemberSystem.php';
 require_once __DIR__ . '/lib/CommentSystem.php';
@@ -200,6 +201,23 @@ if ($__pr['count'] > 0) $__ld['aggregateRating'] = ['@type' => 'AggregateRating'
             · 价格：<b>免费</b>
           </p>
           <?php endif; ?>
+          <?php
+          $__adv = eco_advisory_evaluate([
+              'slug' => (string)($plugin['id'] ?? ''),
+              'name' => (string)($plugin['title'] ?? ''),
+              'description' => (string)($plugin['description'] ?? ''),
+              'is_official' => !empty($plugin['official']) || ($plugin['author'] ?? '') === 'OpenFlow',
+              'license' => (string)($plugin['license'] ?? ''),
+              'source_url' => (string)($plugin['source'] ?? ''),
+          ]);
+          ?>
+          <div style="margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft);font-size:13px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="badge ok">官方评测 <?=htmlspecialchars((string)$__adv['grade'])?> · <?=(int)$__adv['total_score']?>/100</span>
+              <span class="note">推荐落位：<?=htmlspecialchars((string)($__adv['advisory']['recommended_tips_stage'] ?? ''))?></span>
+            </div>
+            <div style="margin-top:6px;color:var(--muted)"><?=htmlspecialchars((string)($__adv['advisory']['verdict'] ?? ''))?></div>
+          </div>
           <?php $pr = comment_rating_summary('plugin', $plugin['id']); if ($pr['count'] > 0): ?>
           <div class="row"><span class="dt-side stars" style="min-width:0"><?=str_repeat('★', max(0, min(5, (int)round($pr['avg']))))?><?=str_repeat('☆', max(0, 5 - (int)round($pr['avg'])))?></span><b style="color:var(--warn)"><?=number_format($pr['avg'], 1)?></b><span class="note"><?=$pr['count']?> 人评分</span></div>
           <?php endif; ?>
@@ -333,6 +351,7 @@ if ($__pr['count'] > 0) $__ld['aggregateRating'] = ['@type' => 'AggregateRating'
           <p><?=htmlspecialchars($a['description'] ?? '')?></p>
           <?php if (($a['type'] ?? '') === 'bundle'): ?><span class="note" style="color:var(--accent);margin:0">包含 <?=$a['items_count'] ?? 0?> 个产品</span><?php endif; ?>
           <div class="meta">
+            <?php if (!empty($a['advisory_grade'])): ?><span class="badge ok" style="font-size:11px;padding:2px 7px">评测 <?=htmlspecialchars((string)$a['advisory_grade'])?> · <?=(int)($a['advisory_score'] ?? 0)?></span><?php endif; ?>
             <?php if (($a['rating_count'] ?? 0) > 0): ?><span style="color:var(--warn)">★ <?=number_format((float)$a['rating'], 1)?></span><span>·</span><?php endif; ?>
             <span><?=$a['installs'] ?? 0?> 次<?=($a['type'] ?? '') === 'pet' ? '下载' : '安装'?></span>
             <?php if (in_array($a['type'] ?? '', ['bundle','membership']) && $price > 0): ?><button type="button" onclick="purchaseSkill('<?=htmlspecialchars($a['id'])?>')" class="btn primary" style="margin-left:auto;height:34px;padding:0 14px;font-size:12.5px"><?=$a['type']==='membership'?'开通会员':'购买'?> →</button>

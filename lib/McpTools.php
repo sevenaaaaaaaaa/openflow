@@ -141,6 +141,15 @@ function mcp_tools(): array
      'inputSchema'=>['type'=>'object','properties'=>['limit'=>['type'=>'integer']]]],
     ['name'=>'ecoflow_blueprint', 'description'=>'获取 EcoFlow Studio + TIPS 五阶段 16 个开放插件槽位蓝图、官方标杆插件与已上架生态插件目录',
      'inputSchema'=>['type'=>'object','properties'=>[]]],
+    // ── V3 Agent 原生生态（免官方适配自搓/GitHub 适配 + 官方评测打分与使用建议） ──
+    ['name'=>'ecosystem_introspect', 'description'=>'【V3 生态内省】读取当前 OpenFlow 后台 16 个 TIPS 槽位、9 类统一对象、44 个魔块、权限白名单与 Manifest v4 模板，供本地 Agent 现场自搓插件或 Skill',
+     'inputSchema'=>['type'=>'object','properties'=>[]]],
+    ['name'=>'ecosystem_github_bootstrap', 'description'=>'【V3 GitHub 免官方适配】输入任意 GitHub 仓库/Skill/脚本 URL，生成标准化官方引导适配提示词 + 初步官方评测打分与 TIPS 落位建议',
+     'inputSchema'=>['type'=>'object','required'=>['github_url'],'properties'=>['github_url'=>['type'=>'string'],'goal'=>['type'=>'string'],'tips_area'=>['type'=>'string'],'slot'=>['type'=>'string'],'license'=>['type'=>'string']]]],
+    ['name'=>'ecosystem_evaluate', 'description'=>'【V3 官方评测打分】对任意插件/Skill 清单执行四维自动化评估（安全35/契约30/协同20/合规15），返回 0-100 分、A+~Risk 等级与 TIPS 使用建议',
+     'inputSchema'=>['type'=>'object','required'=>['name'],'properties'=>['slug'=>['type'=>'string'],'name'=>['type'=>'string'],'description'=>['type'=>'string'],'runtime'=>['type'=>'string'],'tips_area'=>['type'=>'string'],'slot'=>['type'=>'string'],'source_url'=>['type'=>'string'],'license'=>['type'=>'string'],'permissions'=>['type'=>'array','items'=>['type'=>'string']],'surfaces'=>['type'=>'array','items'=>['type'=>'string']]]]],
+    ['name'=>'ecosystem_install_local', 'description'=>'【V3 自有后台直装】本地 Agent 将自搓或从 GitHub 适配的声明式插件/Skill 直接安装到当前用户自有 OpenFlow 后台（private_installed，零改核心 PHP，经高危权限闸门校验）',
+     'inputSchema'=>['type'=>'object','required'=>['name'],'properties'=>['slug'=>['type'=>'string'],'name'=>['type'=>'string'],'description'=>['type'=>'string'],'kind'=>['type'=>'string','description'=>'skill 或 plugin'],'runtime'=>['type'=>'string'],'source_url'=>['type'=>'string'],'tips_area'=>['type'=>'string'],'slot'=>['type'=>'string'],'license'=>['type'=>'string'],'permissions'=>['type'=>'array','items'=>['type'=>'string']],'surfaces'=>['type'=>'array','items'=>['type'=>'string']],'prompt_content'=>['type'=>'string']]]],
 ];
 }
 

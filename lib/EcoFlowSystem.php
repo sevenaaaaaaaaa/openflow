@@ -364,7 +364,7 @@ function ecoflow_ai_adapt_tool(array $in): array {
     $billingDays = max(7, (int)($in['billing_days'] ?? 30));
     $revShare = max(10.0, min(95.0, (float)($in['revenue_share_pct'] ?? 70.0)));
     $rawStatus = (string)($in['status'] ?? 'published');
-    $status = in_array($rawStatus, ['published', 'pending_review', 'draft', 'disabled'], true)
+    $status = in_array($rawStatus, ['published', 'private_installed', 'pending_review', 'draft', 'disabled'], true)
         ? $rawStatus
         : 'published';
 
@@ -522,7 +522,7 @@ function ecoflow_plugin_list(array $filters = [], int $limit = 100): array {
 
 function ecoflow_plugin_set_status(string $idOrSlug, string $status): array {
     ecoflow_ensure();
-    if (!in_array($status, ['published', 'pending_review', 'draft', 'disabled'], true)) {
+    if (!in_array($status, ['published', 'private_installed', 'pending_review', 'draft', 'disabled'], true)) {
         return ['ok' => false, 'error' => '非法状态'];
     }
     $p = ecoflow_plugin_get($idOrSlug);

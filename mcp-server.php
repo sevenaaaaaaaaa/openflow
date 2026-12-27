@@ -353,6 +353,29 @@ function mcp_call(string $name, array $args): array {
                 'showcases' => ecoflow_official_showcases(),
                 'plugins'   => ecoflow_plugin_list([], 100),
             ], JSON_UNESCAPED_UNICODE)]]];
+
+        case 'ecosystem_introspect':
+            require_once __DIR__ . '/lib/AgentPluginBridge.php';
+            return ['content'=>[['type'=>'text','text'=>json_encode(apb_introspect(), JSON_UNESCAPED_UNICODE)]]];
+
+        case 'ecosystem_github_bootstrap':
+            require_once __DIR__ . '/lib/AgentPluginBridge.php';
+            $gb = apb_github_bootstrap_prompt((string)($args['github_url'] ?? ''), [
+                'goal'      => (string)($args['goal'] ?? ''),
+                'tips_area' => (string)($args['tips_area'] ?? ''),
+                'slot'      => (string)($args['slot'] ?? ''),
+                'license'   => (string)($args['license'] ?? ''),
+            ]);
+            return ['content'=>[['type'=>'text','text'=>json_encode($gb, JSON_UNESCAPED_UNICODE)]]];
+
+        case 'ecosystem_evaluate':
+            require_once __DIR__ . '/lib/EcoAdvisory.php';
+            return ['content'=>[['type'=>'text','text'=>json_encode(eco_advisory_evaluate($args), JSON_UNESCAPED_UNICODE)]]];
+
+        case 'ecosystem_install_local':
+            require_once __DIR__ . '/lib/AgentPluginBridge.php';
+            $inst = apb_install_local($args, 'mcp_agent');
+            return ['content'=>[['type'=>'text','text'=>json_encode($inst, JSON_UNESCAPED_UNICODE)]]];
     }
     // Platform v3：分发已启用插件通过 PluginSystem::register_mcp_tool() 注册的工具
     $pTools = PluginSystem::mcp_tools();

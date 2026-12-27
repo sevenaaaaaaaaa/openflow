@@ -1,0 +1,13 @@
+{
+  "name": "@openflow/sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency TypeScript SDK for OpenFlow Headless CMS Delivery API v1 & Agent Ecosystem API v1",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "keywords": ["openflow", "headless-cms", "websflow", "payflow", "mcp", "growth-os"],
+  "license": "MIT"
+}
