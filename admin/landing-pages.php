@@ -154,6 +154,8 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
       <a class="of-flow-tab <?=$view === 'config' ? 'on' : ''?>" href="/landing-pages?view=config">密钥与配置</a>
     </nav>
 
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'expanded' => false, 'title' => '✨ 魔块 WebsFlow · Agent 能力画布：描述你要建的落地页/官网/表单，画布直执并串联后续转化']); ?>
+
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
     <?php if ($view === 'conversion'): ?>

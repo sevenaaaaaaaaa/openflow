@@ -152,7 +152,13 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
 
   <?php if ($studioMsg !== ''): ?><?=msg($studioMsgType, $studioMsg)?><?php endif; ?>
 
-  <!-- 1. 全站实时经营脉搏 KPI（融合原运营总览核心指标） -->
+  <!-- 1. Studio 核心：Agent 需求入口 → 可执行能力画布 → 备选能力池 → 一键保存为 Flow / Loop -->
+  <?php
+  require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php';
+  render_intent_canvas_widget(['scope' => 'studio', 'expanded' => true]);
+  ?>
+
+  <!-- 2. 全站实时经营脉搏 KPI（融合原运营总览核心指标） -->
   <div class="kpi-grid" style="margin-bottom:16px">
     <a class="kpi" href="/dashboard" style="text-decoration:none;color:inherit">
       <div class="k-label">近 30 天访客</div>
@@ -187,18 +193,6 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
       <div class="k-val mono"><?=$enabledCanvas?>/<?=$canvasCount?></div>
       <div class="k-sub">Flow <?=count($flowDefs)?> · Loop <?=count($loopDefs)?> · 自动化 <?=count($autoStats)?></div>
     </a>
-  </div>
-
-  <!-- 2. 一句话目标快速指挥（直通目标编排） -->
-  <div class="st-hero">
-    <form method="post" action="/command" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <?=csrf_field()?>
-      <input type="hidden" name="cmd_act" value="orchestrate">
-      <div style="font-weight:800;font-size:14px;white-space:nowrap">🎯 目标直启</div>
-      <input type="text" name="goal_text" required placeholder="输入一句业务目标，如：将近期关注 AI 出海的访客转化为下月会员与训练营成交，目标营收 10 万元" style="flex:1;min-width:260px;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--fg);font-size:13.5px">
-      <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" name="materialize_actions" value="1" checked> 落盘待审提案</label>
-      <button type="submit" class="btn btn-primary btn-sm">生成跨 TIPS 作战图 →</button>
-    </form>
   </div>
 
   <!-- 3. 今日主线 Top 3 × 统一拍板快审 -->

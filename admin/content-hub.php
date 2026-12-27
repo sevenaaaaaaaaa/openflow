@@ -97,6 +97,8 @@ admin_header('风媒 MFlow · 内容全量中心');
       <div class="hub-actions" id="hubActions"></div>
     </div>
 
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'expanded' => false, 'title' => '✨ 风媒 MFlow · Agent 能力画布：描述你的内容/分发/SEO 需求，画布直执并保存为 Flow']); ?>
+
     <?php if ($hubMsg !== ''): ?><?=msg($hubMsgType, $hubMsg)?><?php endif; ?>
 
     <?php if ($activeDomain === 'articles' && count($allowedLegacy) > 1): ?>

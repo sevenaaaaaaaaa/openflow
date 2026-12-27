@@ -174,6 +174,8 @@ admin_header('洞澜 inFlow · 全域洞察与数据中枢');
       <a class="of-flow-tab <?=in_array($insTab, ['seo_reports', 'feed', 'verify', 'console', 'config'], true) ? 'on' : ''?>" href="/insights?tab=seo_reports">SEO 环比 · 情报与验证 (<?=count($seoReportsList)?>)</a>
     </nav>
 
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'insight', 'expanded' => false, 'title' => '✨ 洞澜 inFlow · Agent 能力画布：描述你要监测的数据/分群/A/B 需求，画布一步搞定']); ?>
+
     <?php if (in_array($insTab, ['seo_reports', 'feed', 'verify', 'console', 'config'], true)): ?>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px">
       <a class="btn <?=$insTab === 'seo_reports' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=seo_reports">SEO 环比周/月报 (<?=count($seoReportsList)?>)</a>

@@ -130,6 +130,8 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       <a class="of-flow-tab <?=$tab === 'crm' ? 'on' : ''?>" href="/ecoflow?tab=crm">🤝 CRM 客户与商机</a>
     </nav>
 
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'sales', 'expanded' => false, 'title' => '✨ 生态 EcoFlow · Agent 能力画布：描述你的收款/卖课/CRM/插件需求，画布直执并保存为 Flow']); ?>
+
     <?php if ($ecoMsg !== ''): ?><?=msg($ecoMsgType, $ecoMsg)?><?php endif; ?>
 
     <!-- 四大支柱实时 KPI -->

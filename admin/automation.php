@@ -221,6 +221,8 @@ admin_header('触级 UserLoop · 营销自动化与 AI 旅程');
       <a class="of-flow-tab <?=in_array($auTab, ['identities', 'ab', 'archive', 'config'], true) ? 'on' : ''?>" href="/automation?tab=identities">实名 · A/B · 配置</a>
     </nav>
 
+    <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize', 'expanded' => false, 'title' => '✨ 触级 UserLoop · Agent 能力画布：说出你要做的邮件/私域/自动触达，画布直执并保存为 Flow']); ?>
+
     <?php if (in_array($auTab, ['identities', 'ab', 'archive', 'config'], true)): ?>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px">
       <a class="btn <?=$auTab === 'identities' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=identities">实名台账 (<?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?>)</a>

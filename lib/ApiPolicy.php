@@ -73,6 +73,7 @@ if (!function_exists('api_policy_defaults')) {
             'agent-posts'    => ['tier' => 'admin', 'perm' => 'settings',  'note' => 'AI 岗位：run 会触发 AI 写稿（花钱），调用方 admin/agent-posts.php'],
             'morning-briefing' => ['tier' => 'admin', 'perm' => 'dashboard', 'note' => '晨会简报：briefing 的 AI 增强会花钱，调用方为后台控制台'],
             'context-drawer'   => ['tier' => 'admin', 'perm' => '',          'note' => '后台全局右侧上下文抽屉：客户 360°、待拍板详情与原地拍板，调用方 admin/'],
+            'intent-canvas'    => ['tier' => 'admin', 'perm' => '',          'note' => 'V1 Agent 意图→能力画布编排、节点原地执行与保存 Flow/Loop，调用方 admin/'],
             'matrix-admin'    => ['tier' => 'admin', 'perm' => 'settings',  'note' => '矩阵互通后台操作（签发/轮换 client_secret），调用方 admin/matrix.php'],
             // matrix.php 保持 public：enter 靠会员会话、redeem 靠 client_secret 强校验、apps 只列已启用应用——各自自带鉴权
 
