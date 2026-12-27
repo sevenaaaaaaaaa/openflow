@@ -249,6 +249,16 @@ if (!function_exists('project_profile_safe_id')) {
             'created_at'  => $now,
             'updated_at'  => $now,
         ];
+        // V5：workspace 邀请开通时，项目档案同步携带租户 / 人群包 / 隔离边界元数据
+        if (trim((string)($in['workspace_id'] ?? '')) !== '') {
+            $cfg['workspace_id'] = trim((string)$in['workspace_id']);
+        }
+        if (trim((string)($in['persona_pack'] ?? '')) !== '') {
+            $cfg['persona_pack'] = trim((string)$in['persona_pack']);
+        }
+        if (is_array($in['isolation'] ?? null)) {
+            $cfg['isolation'] = $in['isolation'];
+        }
 
         $dir = project_profile_dir($id);
         @mkdir($dir . '/docs', 0750, true);
@@ -260,6 +270,8 @@ if (!function_exists('project_profile_safe_id')) {
         $idx = json_decode((string)@file_get_contents(project_profiles_index_file()), true);
         if (!is_array($idx)) $idx = [];
         $idx[$id] = ['id' => $id, 'name' => $name, 'tagline' => $cfg['tagline'], 'domain' => $cfg['domain'], 'cms_driver' => $driver, 'created_at' => $now];
+        if (!empty($cfg['workspace_id'])) $idx[$id]['workspace_id'] = (string)$cfg['workspace_id'];
+        if (!empty($cfg['persona_pack'])) $idx[$id]['persona_pack'] = (string)$cfg['persona_pack'];
         file_put_contents(project_profiles_index_file(), json_encode($idx, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
 
         return ['ok' => true, 'profile' => $cfg];
@@ -276,9 +288,10 @@ if (!function_exists('project_profile_safe_id')) {
         if ($cur === null) return ['ok' => false, 'error' => 'project_not_found'];
         $safe = (string)$cur['id'];
 
-        foreach (['name', 'tagline', 'domain', 'brand_voice'] as $k) {
+        foreach (['name', 'tagline', 'domain', 'brand_voice', 'workspace_id', 'persona_pack'] as $k) {
             if (array_key_exists($k, $patch)) $cur[$k] = trim((string)$patch[$k]);
         }
+        if (is_array($patch['isolation'] ?? null)) $cur['isolation'] = $patch['isolation'];
         if (array_key_exists('languages', $patch)) {
             $langs = is_array($patch['languages'])
                 ? $patch['languages']

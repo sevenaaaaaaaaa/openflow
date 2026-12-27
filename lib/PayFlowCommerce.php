@@ -338,7 +338,7 @@ if (!function_exists('pf_commerce_ensure')) {
         }
 
         $channel = strtolower(trim((string)($in['channel'] ?? 'manual')));
-        if (!isset(PF_PAYMENT_CHANNELS[$channel])) $channel = 'manual';
+        if (!isset(PF_PAYMENT_CHANNELS[$channel]) && $channel !== 'stripe') $channel = 'manual';
         $couponCode = strtoupper(trim((string)($in['coupon_code'] ?? '')));
         $discount = 0.0;
         $finalAmount = $origAmount;
@@ -358,14 +358,31 @@ if (!function_exists('pf_commerce_ensure')) {
         $deliveryType = trim((string)($in['delivery_type'] ?? 'license')) ?: 'license';
         $now = date('c');
 
-        Database::execute(
-            "INSERT INTO pf_orders
-             (order_no, email, product_slug, offer_id, campaign_id, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [$orderNo, $email, $product, $offerId, $campaignId, $finalAmount, $origAmount, $discount, $currency, $channel, $couponCode, $refCode, 'pending', $deliveryType, 'ord:' . $orderNo, '', '', '', $now, $now]
-        );
-        if ($couponCode !== '') {
-            Database::execute("UPDATE pf_coupons SET used_count = used_count + 1 WHERE code = ?", [$couponCode]);
+        // V5 工作空间独立配额：新建订单占用 orders 配额
+        $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+        $ofQuotaConsumed = false;
+        if ($ofWsId !== '' && function_exists('workspace_quota_consume')) {
+            $ofQ = workspace_quota_consume(null, 'orders', 1);
+            if (empty($ofQ['ok'])) {
+                return ['ok' => false, 'error' => 'quota_exceeded', 'resource' => 'orders', 'quota' => $ofQ];
+            }
+            $ofQuotaConsumed = true;
+        }
+        try {
+            Database::execute(
+                "INSERT INTO pf_orders
+                 (order_no, email, product_slug, offer_id, campaign_id, amount, original_amount, discount_amount, currency, channel, coupon_code, ref_code, status, delivery_type, idempotency_key, invoice_no, paid_at, refunded_at, created_at, updated_at)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [$orderNo, $email, $product, $offerId, $campaignId, $finalAmount, $origAmount, $discount, $currency, $channel, $couponCode, $refCode, 'pending', $deliveryType, 'ord:' . $orderNo, '', '', '', $now, $now]
+            );
+            if ($couponCode !== '') {
+                Database::execute("UPDATE pf_coupons SET used_count = used_count + 1 WHERE code = ?", [$couponCode]);
+            }
+        } catch (\Throwable $e) {
+            if ($ofQuotaConsumed && function_exists('workspace_quota_release')) {
+                workspace_quota_release(null, 'orders', 1);
+            }
+            throw $e;
         }
 
         // 0 元兑换券订单直接走自动入账与发货闭环
@@ -543,8 +560,97 @@ if (!function_exists('pf_commerce_ensure')) {
                     : ['ok' => false, 'error' => 'invalid_order_transition'];
             }
             $opts['products'] = pf_project_cart($order, $status, $now, $opts['reason'] ?? '');
-            return $status === 'paid' ? pf_fulfill_order($order, $opts) : pf_revoke_order($order, $opts['reason']);
+            $res = $status === 'paid' ? pf_fulfill_order($order, $opts) : pf_revoke_order($order, $opts['reason']);
+            // V5 公测漏斗：工作空间内首笔真实（非 demo）订单支付成功 → first_order
+            $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+            if ($status === 'paid' && !empty($res['ok']) && empty($res['deduped']) && empty($order['is_demo']) && !str_starts_with($orderNo, 'DEMO-')
+                && $ofWsId !== '') {
+                try {
+                    if (!function_exists('launch_telemetry_track')) require_once __DIR__ . '/LaunchTelemetry.php';
+                    launch_telemetry_track($ofWsId, 'first_order', [
+                        'source' => 'payflow_order',
+                        'order_no' => $orderNo,
+                        'amount' => (float)$order['amount'],
+                        'currency' => (string)$order['currency'],
+                        'channel' => (string)$order['channel'],
+                    ]);
+                } catch (\Throwable $e) {}
+            }
+            return $res;
         }, str_starts_with($orderNo, 'cart_') ? [DATA_DIR . '/shop/orders.json'] : []);
+    }
+
+    /**
+     * 支付成功欢迎邮件（权益 + 交付/下载 + 收据信息；走透明投递：有 SMTP 真发，否则入发件队列）
+     *
+     * @param array<string,mixed> $order
+     * @param array<string,mixed> $opts
+     * @param array<string,mixed>|null $delivery
+     * @return array<string,mixed>
+     */
+    function pf_send_purchase_welcome(array $order, array $opts = [], ?array $delivery = null, string $level = 'pro'): array
+    {
+        $orderNo = (string)($order['order_no'] ?? '');
+        if ($orderNo === '' || !empty($order['is_demo']) || str_starts_with($orderNo, 'DEMO-')) {
+            return ['ok' => false, 'error' => 'demo_or_missing_order'];
+        }
+        $to = strtolower(trim((string)($order['email'] ?? '')));
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'invalid_email'];
+        }
+        if (!function_exists('ae_deliver_message')) require_once __DIR__ . '/ActionExecutor.php';
+        if (!function_exists('ae_deliver_message')) return ['ok' => false, 'error' => 'delivery_unavailable'];
+
+        $siteName = 'OpenFlow';
+        $baseUrl = '';
+        try {
+            if (function_exists('site_config_get')) {
+                $siteName = trim((string)site_config_get('site_name')) ?: $siteName;
+                $baseUrl = rtrim((string)site_config_get('site_url'), '/');
+            }
+        } catch (\Throwable $e) {}
+        if ($baseUrl === '' && defined('SITE_URL')) $baseUrl = 'https:' . (string)SITE_URL;
+
+        $product = (string)($order['product_slug'] ?? '');
+        $amount = number_format((float)($order['amount'] ?? 0), 2, '.', '');
+        $currency = strtoupper((string)($order['currency'] ?? 'CNY'));
+        $subject = '【' . $siteName . '】订单 ' . $orderNo . ' 已支付，权益已开通';
+        $rows = '<tr><td style="padding:4px 10px 4px 0;color:#6b6580">订单号</td><td>' . htmlspecialchars($orderNo, ENT_QUOTES, 'UTF-8') . '</td></tr>'
+            . '<tr><td style="padding:4px 10px 4px 0;color:#6b6580">商品</td><td>' . htmlspecialchars($product, ENT_QUOTES, 'UTF-8') . '</td></tr>'
+            . '<tr><td style="padding:4px 10px 4px 0;color:#6b6580">金额</td><td>' . htmlspecialchars($currency, ENT_QUOTES, 'UTF-8') . ' ' . $amount . '</td></tr>'
+            . '<tr><td style="padding:4px 10px 4px 0;color:#6b6580">权益等级</td><td>' . htmlspecialchars($level, ENT_QUOTES, 'UTF-8') . '（已自动开通）</td></tr>';
+        $extra = '';
+        if (is_array($delivery) && !empty($delivery)) {
+            if (!empty($delivery['license_key'])) {
+                $extra .= '<p style="margin:10px 0 4px"><strong>License Key：</strong><code>' . htmlspecialchars((string)$delivery['license_key'], ENT_QUOTES, 'UTF-8') . '</code></p>';
+            }
+            if (!empty($delivery['download_url'])) {
+                $dl = (string)$delivery['download_url'];
+                if (str_starts_with($dl, '/') && $baseUrl !== '') $dl = $baseUrl . $dl;
+                $extra .= '<p style="margin:6px 0"><a href="' . htmlspecialchars($dl, ENT_QUOTES, 'UTF-8') . '">下载 / 领取交付物 →</a></p>';
+            }
+            if (!empty($delivery['invoice_no'])) {
+                $extra .= '<p style="margin:6px 0;color:#6b6580">发票号：' . htmlspecialchars((string)$delivery['invoice_no'], ENT_QUOTES, 'UTF-8') . '</p>';
+            }
+        }
+        $memberUrl = $baseUrl !== '' ? $baseUrl . '/member' : '/member';
+        $html = '<div style="font-family:-apple-system,BlinkMacSystemFont,PingFang SC,Segoe UI,sans-serif;max-width:600px;margin:0 auto;color:#1a1625;line-height:1.7">'
+            . '<h2 style="margin:0 0 8px">感谢购买，你的权益已自动开通 🎉</h2>'
+            . '<p style="color:#6b6580;margin:0 0 12px">欢迎加入 ' . htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8') . '，下面是你的订单与交付信息：</p>'
+            . '<table style="border-collapse:collapse;font-size:14px">' . $rows . '</table>'
+            . $extra
+            . '<p style="margin:16px 0"><a href="' . htmlspecialchars($memberUrl, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;background:#1e1e1e;color:#ddff0e;padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:700">进入我的会员中心 →</a></p>'
+            . '<p style="color:#8a8498;font-size:12px">如已配置收据系统，可在会员中心查看 / 打印本次订单收据。回复本邮件可直接联系客服。</p>'
+            . '</div>';
+        $res = ae_deliver_message($to, $subject, $html, [
+            'type' => 'payflow_welcome',
+            'order_no' => $orderNo,
+            'product_slug' => $product,
+            'level' => $level,
+            'amount' => (float)($order['amount'] ?? 0),
+            'currency' => $currency,
+        ]);
+        return ['ok' => true, 'to' => $to, 'delivery_mode' => (string)($res['delivery_mode'] ?? 'outbox_queued'), 'outbox_id' => (string)($res['outbox_id'] ?? '')];
     }
 
     function pf_fulfill_order(array $order, array $opts): array {
@@ -622,6 +728,48 @@ if (!function_exists('pf_commerce_ensure')) {
             ], 'plugin:payflow-commerce', 'pf_native_paid:' . $orderNo);
         }
 
+        // 支付成功欢迎邮件 / 交付通知（非演示订单；透明投递：有 SMTP 真发，否则入发件队列）
+        $welcome = ['ok' => false, 'error' => 'skipped'];
+        try {
+            $welcome = pf_send_purchase_welcome($order, $opts, is_array($deliveryRes['delivery'] ?? null) ? $deliveryRes['delivery'] : null, $level);
+        } catch (\Throwable $e) {}
+
+        // V5 工作空间成单反馈：广告转化 CAPI（PII 哈希）+ 多触点归因购买触点（跳过演示订单）
+        $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+        if ($ofWsId !== '' && empty($order['is_demo']) && !str_starts_with((string)$orderNo, 'DEMO-')) {
+            try {
+                require_once __DIR__ . '/ConversionApi.php';
+                if (function_exists('conv_track')) {
+                    conv_track([
+                        'event_name' => 'purchase',
+                        'user_id'    => (string)($opts['visitor_id'] ?? $order['email']),
+                        'order_id'   => (string)$orderNo,
+                        'email'      => (string)$order['email'],
+                        'phone'      => (string)($opts['phone'] ?? ''),
+                        'value'      => (float)$order['amount'],
+                        'currency'   => (string)($order['currency'] ?? 'CNY'),
+                        'click_id'   => (string)($opts['click_id'] ?? ''),
+                    ]);
+                }
+                require_once __DIR__ . '/AttributionModel.php';
+                if (class_exists('AttributionModel')) {
+                    $campaignId = (string)($order['campaign_id'] ?? '');
+                    $utmSource = trim((string)($opts['utm_source'] ?? ''));
+                    AttributionModel::addTouchpoint([
+                        'user_id'  => (string)$order['email'],
+                        'source'   => $utmSource !== '' ? $utmSource : ($campaignId !== '' ? $campaignId : 'payflow'),
+                        'medium'   => trim((string)($opts['utm_medium'] ?? 'payflow')) ?: 'payflow',
+                        'campaign' => $campaignId,
+                        'page'     => '/checkout',
+                        'event'    => 'purchase',
+                        'value'    => (float)$order['amount'],
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                // 旁路失败不影响订单履约
+            }
+        }
+
         $refreshed = Database::query("SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1", [$orderNo]);
         return [
             'ok'           => true,
@@ -630,6 +778,7 @@ if (!function_exists('pf_commerce_ensure')) {
             'delivery'     => $deliveryRes['delivery'] ?? null,
             'commission'   => $commission,
             'offer_grants' => $offerGrants,
+            'welcome'      => $welcome,
         ];
     }
 
@@ -696,7 +845,8 @@ if (!function_exists('pf_commerce_ensure')) {
         $now = $nowTs ?? time();
         $planDays = max(1, (int)($in['plan_days'] ?? 30));
         $amount = max(0.0, round((float)($in['amount'] ?? 0), 2));
-        $channel = isset(PF_PAYMENT_CHANNELS[(string)($in['channel'] ?? '')]) ? (string)$in['channel'] : 'manual';
+        $channelIn = (string)($in['channel'] ?? '');
+        $channel = (isset(PF_PAYMENT_CHANNELS[$channelIn]) || $channelIn === 'stripe') ? $channelIn : 'manual';
         $id = trim((string)($in['id'] ?? '')) ?: ('sub_' . substr(bin2hex(random_bytes(6)), 0, 10));
         $periodEnd = trim((string)($in['current_period_end'] ?? '')) ?: gmdate('Y-m-d\TH:i:s\Z', $now + $planDays * 86400);
         $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);

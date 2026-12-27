@@ -380,6 +380,7 @@ function admin_nav_build(bool $includeSystem): array {
                 ['id' => 'themes',           'label' => '主题',           'perm' => 'themes'],
                 ['id' => 'plugins',          'label' => '插件中心',       'perm' => 'plugins'],
                 ['id' => 'flow-family',      'label' => 'Flow 家族与定制版', 'perm' => 'plugins'],
+                ['id' => 'launch-center',    'label' => '公测与落地中心', 'perm' => 'settings', 'hint' => '5 类人群包 · 邀请开通 · 双环境体检 · 激活漏斗周报'],
                 ['id' => 'users',            'label' => '后台用户',       'perm' => 'users'],
                 ['id' => 'roles',            'label' => '角色与权限',     'perm' => 'users'],
                 ['id' => 'security',         'label' => '账号安全（2FA）', 'perm' => ['themes', 'plugins', 'users', 'settings']],

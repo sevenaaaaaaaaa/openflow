@@ -76,20 +76,26 @@ function mail_channels_save(array $channels): bool {
 
 /** 站点是否具备可用的邮件通道（默认渠道已启用且 SMTP 至少配了 host + from）。注册验证码等流程用它决定要不要向用户索要一个根本收不到的验证码。 */
 function mail_available(): bool {
-    static $ok = null;
-    if ($ok !== null) return $ok;
+    // 缓存按配置文件内容指纹失效：同一请求内保存邮件通道后再发信（或测试里先触发投递再配置 SMTP）不会读到旧结果
+    static $cache = [];
+    $stamp = '';
+    foreach ([mail_channels_file(), DATA_DIR . '/settings.json'] as $f) {
+        $stamp .= is_file($f) ? md5((string)@file_get_contents($f)) : 'none';
+        $stamp .= '|';
+    }
+    if (array_key_exists($stamp, $cache)) return (bool)$cache[$stamp];
     $channels = mail_channels();
     $key = $channels['_default'] ?? 'smtp';
     $ch = $channels[$key] ?? null;
     if (!$ch || empty($ch['enabled'])) {
         if (!empty($channels['smtp']['enabled'])) { $key = 'smtp'; $ch = $channels['smtp']; }
-        else return $ok = false;
+        else return $cache[$stamp] = false;
     }
     if ($key === 'smtp') {
         $p = $ch['params'] ?? [];
-        return $ok = !empty($p['host']) && (!empty($p['from']) || !empty($p['user']));
+        return $cache[$stamp] = !empty($p['host']) && (!empty($p['from']) || !empty($p['user']));
     }
-    return $ok = true;
+    return $cache[$stamp] = true;
 }
 
 /** 统一发送入口：用默认渠道（或指定渠道）发送邮件 */

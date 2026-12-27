@@ -79,7 +79,8 @@
 - 核心库 `lib/DemoSpace.php`：开通（同邮箱域名去重）、续期、冻结、到期判定、归档删除（tar.gz 到 `demo-archive/`）。
 - 运维 CLI `scripts/demo-space.php`：list / create / renew / freeze / delete；邀请码只在 create 时输出一次（存 sha256）。
 - 契约测试 `tests/demo_space_test.php`：12 项通过。
-- **尚未实现**：只读门禁（请求层拦截）、邀请码兑换页、后台管理界面、到期自动冻结/删除的 cron。
+- **尚未实现**：只读门禁（请求层拦截）、演示申请表单自动预审。
+- **V5 公测扩展（2026-12-28）**：`WorkspaceTenancy` + `InviteWorkspace` + `/join.php` 落地邀请码兑换页与隔离工作空间；`/xmp/launch-center.php` 提供后台管理（生成/复制/撤销邀请码、发送/重发邀请邮件、续期/永久/暂停恢复/归档 tar.gz、最近审计）；`api/cron.php` 每日执行到期巡检（到期暂停 → 宽限 7 天自动归档）并每周生成激活漏斗周报；`bin/of invite` 提供同能力 CLI；操作审计写入 `launch/workspace-audit.json`（0600）。
 
 
 ## 附录：申请表单字段映射（复用 /enterprise.php）

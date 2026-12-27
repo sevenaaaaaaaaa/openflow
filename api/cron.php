@@ -477,10 +477,29 @@ try {
     }
 } catch (Throwable $e) { $healthRun = ['status' => 'error', 'detail' => $e->getMessage()]; }
 
+// ── V5 公测运营：工作空间到期巡检（暂停/宽限归档）+ 每周激活漏斗周报自动生成（每日一次）──
+$v5Launch = ['status' => 'skipped'];
+try {
+    require_once __DIR__ . '/../lib/WorkspaceTenancy.php';
+    require_once __DIR__ . '/../lib/InviteWorkspace.php';
+    require_once __DIR__ . '/../lib/LaunchTelemetry.php';
+    $v5Marker = workspace_base_data_dir() . '/launch/cron_run.json';
+    $v5Last = json_read($v5Marker);
+    if (($v5Last['date'] ?? '') !== date('Y-m-d')) {
+        $v5Sweep = workspace_sweep_lifecycle();
+        $v5Report = launch_weekly_report_auto();
+        $v5Launch = ['status' => 'done', 'sweep' => $v5Sweep, 'weekly_report' => $v5Report];
+        $v5Dir = dirname($v5Marker);
+        if (!is_dir($v5Dir)) @mkdir($v5Dir, 0750, true);
+        json_write($v5Marker, ['date' => date('Y-m-d'), 'result' => $v5Launch, 'ts' => date('Y-m-d H:i:s')]);
+        if (is_file($v5Marker)) @chmod($v5Marker, 0600);
+    }
+} catch (\Throwable $e) { $v5Launch = ['status' => 'error', 'detail' => $e->getMessage()]; }
+
 header('Content-Type: application/json; charset=utf-8');
 echo json_encode(['ok' => true, 'published' => $published, 'retention' => $consentPurge,
                   'webhook_retry' => $webhookRetry, 'plugin_cron' => $pluginCron, 'flow_cron' => $flowCron, 'product_scout' => $scout,
                   'geo_run' => $geoRun, 'conv_run' => $convRun, 'trend_run' => $trendRun,
                   'agent_posts' => $agentPostRun, 'backup' => $backupRun, 'usage_prune' => $usagePrune, 'adapter_intake' => $adapterIntake, 'health' => $healthRun,
-                  'ops_digest' => $opsDigest, 'ai_window' => $__aiWin,
+                  'ops_digest' => $opsDigest, 'ai_window' => $__aiWin, 'v5_launch' => $v5Launch,
                   'time' => date('Y-m-d H:i:s')]);

@@ -18,6 +18,7 @@
  *   cron run                  执行定时任务（发布/队列/订阅过期）
  *   search <q>                全局搜索
  *   topic add <name>          添加舆情监控主题
+ *   invite list|create|send|preview|revoke|renew|archive|sweep|report|audit  V5 邀请与工作空间运营
  *   list                      列出全部命令
  */
 
@@ -595,6 +596,126 @@ switch ($cmd) {
         of_out('用法: php bin/of edition [list|create <id>|validate <id|--all>|build <id>|activate <id>|deactivate] [--json]');
         break;
 
+    // ─── invite（V5 邀请码 / 工作空间生命周期 / 周报 / 审计）───
+    case 'invite':
+        require_once __DIR__ . '/../lib/WorkspaceTenancy.php';
+        require_once __DIR__ . '/../lib/PersonaPacks.php';
+        require_once __DIR__ . '/../lib/InviteWorkspace.php';
+        require_once __DIR__ . '/../lib/LaunchTelemetry.php';
+        [$iflags, $ipos] = of_cli_parse_tokens($params);
+        $isub = $ipos[0] ?? 'list';
+        $iarg = $ipos[1] ?? '';
+        if ($isub === 'list') {
+            $rows = invite_list();
+            if ($OF_JSON) { of_json(['ok' => true, 'invites' => $rows, 'stats' => invite_stats()]); break; }
+            of_out('邀请码（' . count($rows) . ' 枚）');
+            foreach ($rows as $r) {
+                of_out(sprintf('  %-20s %-8s %-10s 已用 %d/%d · 空间 %s · %s',
+                    (string)($r['code'] ?? ''), (string)($r['persona_pack'] ?? ''), (string)($r['status_effective'] ?? ''),
+                    (int)($r['used_count'] ?? 0), (int)($r['max_uses'] ?? 1),
+                    (int)($r['workspace_days'] ?? 0) > 0 ? ((int)($r['workspace_days'] ?? 0) . ' 天') : '永久',
+                    (string)($r['link'] ?? '')));
+            }
+            break;
+        }
+        if ($isub === 'create') {
+            $persona = (string)($iflags['persona'] ?? $iflags['persona_pack'] ?? $iarg);
+            $res = invite_create([
+                'persona_pack' => $persona,
+                'label' => (string)($iflags['label'] ?? ''),
+                'email' => (string)($iflags['email'] ?? ''),
+                'max_uses' => (int)($iflags['max_uses'] ?? 1),
+                'expires_days' => (int)($iflags['expires_days'] ?? 14),
+                'workspace_days' => (int)($iflags['workspace_days'] ?? 30),
+                'created_by' => (string)($iflags['created_by'] ?? 'cli'),
+            ]);
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            if (!empty($res['ok'])) {
+                of_out('✓ 邀请码：' . (string)($res['invite']['code'] ?? ''));
+                of_out('  链接：' . (string)($res['link'] ?? ''));
+                of_out('  人群包：' . (string)($res['invite']['persona_name'] ?? $persona) . ' · 空间有效期：' . ((int)($iflags['workspace_days'] ?? 30) > 0 ? ((int)($iflags['workspace_days'] ?? 30) . ' 天') : '永久'));
+                exit(0);
+            }
+            of_out('✗ 生成失败：' . (string)($res['error'] ?? 'unknown'));
+            exit(1);
+        }
+        if ($isub === 'preview' || $isub === 'send') {
+            if ($iarg === '') { of_out('用法: php bin/of invite ' . $isub . ' <邀请码>'); exit(1); }
+            if ($isub === 'preview') {
+                $res = invite_email_preview($iarg);
+                if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+                if (empty($res['ok'])) { of_out('✗ ' . (string)($res['error'] ?? 'failed')); exit(1); }
+                of_out('收件人：' . ((string)($res['to'] ?? '') ?: '（未绑定）'));
+                of_out('主题：' . (string)($res['subject'] ?? ''));
+                of_out('--- 纯文本预览 ---');
+                of_out((string)($res['text'] ?? ''));
+                exit(0);
+            }
+            $res = invite_send_email($iarg, ['actor' => (string)($iflags['actor'] ?? 'cli')]);
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            if (!empty($res['ok'])) {
+                of_out('✓ 邀请邮件已' . ((string)($res['delivery_mode'] ?? '') === 'mail_sent' ? '发送' : '加入发件队列') . ' → ' . (string)($res['to'] ?? '') . '（' . (string)($res['delivery_mode'] ?? 'outbox_queued') . '）');
+                exit(0);
+            }
+            of_out('✗ 发送失败：' . (string)($res['error'] ?? 'unknown'));
+            exit(1);
+        }
+        if ($isub === 'revoke') {
+            $res = invite_revoke($iarg);
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            of_out(!empty($res['ok']) ? ('✓ 已撤销邀请码 ' . $iarg) : '✗ 撤销失败：邀请码不存在');
+            exit(!empty($res['ok']) ? 0 : 1);
+        }
+        if ($isub === 'renew') {
+            $days = isset($iflags['days']) ? (int)$iflags['days'] : (isset($ipos[2]) ? (int)$ipos[2] : 30);
+            $res = workspace_renew($iarg, $days, (string)($iflags['actor'] ?? 'cli'));
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            if (!empty($res['ok'])) {
+                of_out($days <= 0 ? ('✓ 已取消 ' . $iarg . ' 的到期时间（永久有效）') : ('✓ 已续期 ' . $iarg . ' ' . $days . ' 天，有效期至 ' . (string)($res['expires_at'] ?? '')));
+                exit(0);
+            }
+            of_out('✗ 续期失败：' . (string)($res['error'] ?? 'unknown'));
+            exit(1);
+        }
+        if ($isub === 'archive') {
+            $res = workspace_archive($iarg, (string)($iflags['actor'] ?? 'cli'));
+            if ($OF_JSON) { of_json($res); exit(!empty($res['ok']) ? 0 : 1); }
+            if (!empty($res['ok'])) {
+                of_out('✓ 已归档并移除 ' . $iarg . '，快照：' . (string)($res['archive'] ?? ''));
+                exit(0);
+            }
+            of_out('✗ 归档失败：' . (string)($res['error'] ?? 'unknown'));
+            exit(1);
+        }
+        if ($isub === 'sweep') {
+            $grace = max(0, (int)($iflags['grace_days'] ?? 7));
+            $res = workspace_sweep_lifecycle(null, $grace, empty($iflags['no_archive']));
+            if ($OF_JSON) { of_json(['ok' => true, 'result' => $res]); break; }
+            of_out('到期巡检：检查 ' . (int)($res['checked'] ?? 0) . ' 个 · 暂停 ' . count((array)($res['suspended'] ?? [])) . ' 个 · 归档 ' . count((array)($res['archived'] ?? [])) . ' 个');
+            foreach ((array)($res['suspended'] ?? []) as $sid) of_out('  暂停：' . (string)$sid);
+            foreach ((array)($res['archived'] ?? []) as $aid) of_out('  归档：' . (string)$aid);
+            foreach ((array)($res['skipped'] ?? []) as $kid => $kreason) of_out('  跳过：' . (string)$kid . ' · ' . (string)$kreason);
+            break;
+        }
+        if ($isub === 'report') {
+            $res = launch_weekly_report_auto(null, !empty($iflags['force']));
+            if ($OF_JSON) { of_json($res); break; }
+            if (!empty($res['ok'])) of_out('✓ 已生成周报 ' . (string)($res['id'] ?? '') . '（' . (string)($res['week'] ?? '') . '）');
+            else of_out('跳过周报：' . (string)($res['skipped'] ?? $res['error'] ?? 'unknown'));
+            break;
+        }
+        if ($isub === 'audit') {
+            $rows = workspace_audit_recent((int)($iflags['limit'] ?? 20));
+            if ($OF_JSON) { of_json(['ok' => true, 'entries' => $rows]); break; }
+            of_out('最近审计（' . count($rows) . ' 条）');
+            foreach ($rows as $r) {
+                of_out('  ' . (string)($r['at'] ?? '') . ' · ' . (string)($r['action'] ?? '') . ' · ' . (string)($r['actor'] ?? '') . ' · ' . (string)($r['workspace_id'] ?? '') . ' ' . json_encode($r['meta'] ?? [], JSON_UNESCAPED_UNICODE));
+            }
+            break;
+        }
+        of_out('用法: php bin/of invite [list|create --persona=<id> [--email=] [--label=] [--max-uses=] [--expires-days=] [--workspace-days=]|preview <code>|send <code>|revoke <code>|renew <wsId> [days]|archive <wsId>|sweep [--grace-days=7] [--no-archive]|report [--force]|audit [--limit=20]] [--json]');
+        break;
+
     default:
         // 插件注册的 CLI 命令（PluginSystem::register_cli）
         $pcli = PluginSystem::cli_commands();
@@ -609,4 +730,5 @@ switch ($cmd) {
         of_out("      dev [--port=8080] [--profile=<flow>] [--dry-run]   本地全栈一键启动");
         of_out("      pack [list|matrix|install <id>|upgrade <id|--all>|doctor]   Flow 包版本管理");
         of_out("      edition [list|create <id>|validate <id>|build <id>|activate <id>]  零侵入定制版");
+        of_out("      invite [list|create|send|preview|revoke|renew|archive|sweep|report|audit]  V5 邀请与工作空间运营");
 }

@@ -150,12 +150,42 @@ function ac_issue_agent_token(string $name, string $presetId = 'ops_proposer', i
     $cleanName = trim($name) !== '' ? trim($name) : ('本地 Agent · ' . $preset['badge']);
     $expiresAt = $expireDays > 0 ? date('Y-m-d H:i:s', time() + $expireDays * 86400) : '';
 
-    $key = ApiKeyAuth::create([
-        'name'        => '[MCP] ' . $cleanName,
-        'permissions' => $preset['permissions'],
-        'rate_limit'  => 120,
-        'expires_at'  => $expiresAt,
-    ]);
+    // V5 工作空间独立配额：签发 Agent / MCP 令牌占用 mcp_tokens 配额
+    $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+    $ofQuotaConsumed = false;
+    if ($ofWsId !== '' && function_exists('workspace_quota_consume')) {
+        $ofQ = workspace_quota_consume(null, 'mcp_tokens', 1);
+        if (empty($ofQ['ok'])) {
+            return ['ok' => false, 'error' => 'quota_exceeded', 'resource' => 'mcp_tokens', 'quota' => $ofQ];
+        }
+        $ofQuotaConsumed = true;
+    }
+
+    try {
+        $key = ApiKeyAuth::create([
+            'name'        => '[MCP] ' . $cleanName,
+            'permissions' => $preset['permissions'],
+            'rate_limit'  => 120,
+            'expires_at'  => $expiresAt,
+        ]);
+    } catch (\Throwable $e) {
+        if ($ofQuotaConsumed && function_exists('workspace_quota_release')) {
+            workspace_quota_release(null, 'mcp_tokens', 1);
+        }
+        throw $e;
+    }
+
+    // V5 公测漏斗：工作空间首次签发本地 Agent / MCP 令牌 → agent_connected
+    if ($ofQuotaConsumed) {
+        try {
+            if (!function_exists('launch_telemetry_track')) require_once __DIR__ . '/LaunchTelemetry.php';
+            launch_telemetry_track($ofWsId, 'agent_connected', [
+                'source' => 'mcp_token',
+                'token_id' => (string)($key['id'] ?? ''),
+                'preset' => (string)$preset['id'],
+            ]);
+        } catch (\Throwable $e) {}
+    }
 
     // 计算此令牌实际可见的工具数
     $visibleTools = mcp_filter_tools(mcp_tools(), ['permissions' => $preset['permissions']]);
@@ -207,7 +237,7 @@ function ac_list_agent_tokens(): array {
  * @return list<array<string,mixed>>
  */
 function ac_recent_mcp_audit(int $limit = 15): array {
-    $logs = class_exists('AuditLog') && method_exists('AuditLog', 'all') ? AuditLog::all() : [];
+    $logs = class_exists('AuditLog') ? AuditLog::all() : [];
     $out = [];
     foreach ($logs as $row) {
         if (!is_array($row)) continue;

@@ -90,6 +90,7 @@ if (!defined('OF_DATA_DIR')) {
     }
     $dataDir = getenv('OF_DATA_DIR') ?: __DIR__ . '/../data';
     $uploadDir = getenv('OF_UPLOAD_DIR') ?: __DIR__ . '/../uploads';
+    $ofMainDataDir = rtrim($dataDir, '/');
 
     // ─── 多租户地基───────────────────────
     //
@@ -124,9 +125,34 @@ if (!defined('OF_DATA_DIR')) {
         }
     }
 
+    // ─── V5 邀请制隔离工作空间会话（workspace tenant）───
+    // 不改变默认部署：没有 of_workspace_id 会话时，下面两行与之前逐字节一致。
+    // 当会话带有有效 workspace id + 令牌（与 0600 workspace.json 中的 sha256 哈希 hash_equals 校验）时，
+    // DATA_DIR / UPLOAD_DIR 切到 base/workspaces/{id}/tenant，全仓 800+ 处读写自动隔离。
+    // /join.php 会先定义 OF_MAIN_DATA，确保即便当前已在某个 workspace 里也能读取主目录的邀请码。
+    if (!defined('OF_BASE_DATA_DIR')) {
+        define('OF_BASE_DATA_DIR', $ofMainDataDir);
+    }
+    if (!defined('OF_MAIN_DATA') && !empty($_SESSION['of_workspace_id']) && !empty($_SESSION['of_workspace_token'])) {
+        require_once __DIR__ . '/../lib/WorkspaceTenancy.php';
+        $ofWsId = workspace_safe_id((string)$_SESSION['of_workspace_id']);
+        $ofWs = $ofWsId !== '' ? workspace_bootstrap_lookup($ofWsId, (string)$_SESSION['of_workspace_token']) : null;
+        if ($ofWs !== null) {
+            $dataDir = workspace_tenant_dir($ofWsId);
+            $uploadDir = $dataDir . '/uploads';
+            if (!is_dir($dataDir)) @mkdir($dataDir, 0750, true);
+            if (!is_dir($uploadDir)) @mkdir($uploadDir, 0750, true);
+            define('OF_WORKSPACE_ID', $ofWsId);
+        } else {
+            unset($_SESSION['of_workspace_id'], $_SESSION['of_workspace_token']);
+        }
+    }
+
     define('DATA_DIR', rtrim($dataDir, '/'));
     define('UPLOAD_DIR', rtrim($uploadDir, '/'));
 }
+if (!defined('OF_BASE_DATA_DIR')) define('OF_BASE_DATA_DIR', DATA_DIR);
+if (!defined('OF_WORKSPACE_ID')) define('OF_WORKSPACE_ID', '');
 // 当前租户标识（单站部署恒为空字符串）
 if (!defined('OF_TENANT')) define('OF_TENANT', '');
 define('PAGES_DIR', DATA_DIR . '/pages');
@@ -322,6 +348,7 @@ require_once __DIR__ . '/../lib/InboundReceiver.php';
 require_once __DIR__ . '/../lib/KnowledgeSync.php';
 require_once __DIR__ . '/../lib/MigrationSystem.php';
 require_once __DIR__ . '/../lib/DataSync.php';
+require_once __DIR__ . '/../lib/WorkspaceTenancy.php';
 require_once __DIR__ . '/../lib/comment-widget.php';
 PluginSystem::load_plugins();
 
@@ -1010,8 +1037,19 @@ function save_article(string $id, array $data): bool {
         $all[] = $data;
         $after = $data;
     }
+    // V5 工作空间独立配额：新建文章占用 articles 配额（超限直接拒绝，不落盘）
+    $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+    $ofQuotaConsumed = false;
+    if (!$found && $ofWsId !== '' && function_exists('workspace_quota_consume')) {
+        $ofQ = workspace_quota_consume(null, 'articles', 1);
+        if (empty($ofQ['ok'])) return false;
+        $ofQuotaConsumed = true;
+    }
     $ok = json_write(ARTICLES_DIR . '/index.json', $all);
-    if (!$ok) return false;
+    if (!$ok) {
+        if ($ofQuotaConsumed) workspace_quota_release(null, 'articles', 1);
+        return false;
+    }
 
     // ── 修订快照（P0-03）──
     // 挂在这里而不是各个页面：光文章就有 37 个写入点（后台 / MCP / 批量导入 / 定时任务 / API），
@@ -1035,6 +1073,17 @@ function save_article(string $id, array $data): bool {
     if ($justPublished && function_exists('flow_content_published')) {
         try { flow_content_published($after); } catch (\Throwable $e) {}
     }
+    // V5 公测漏斗：工作空间内首次发布真实（非 demo）文章 → first_output
+    if ($justPublished && $ofWsId !== '' && empty($after['is_demo'])) {
+        try {
+            require_once dirname(__DIR__) . '/lib/LaunchTelemetry.php';
+            launch_telemetry_track($ofWsId, 'first_output', [
+                'source' => 'article',
+                'article_id' => $id,
+                'title' => (string)($after['title'] ?? ''),
+            ]);
+        } catch (\Throwable $e) {}
+    }
     return true;
 }
 
@@ -1044,6 +1093,10 @@ function delete_article(string $id): bool {
     foreach ($all as $a) { if (($a['id'] ?? '') === $id) { $removed = $a; break; } }
     $all = array_values(array_filter($all, fn($a) => $a['id'] !== $id));
     $ok = json_write(ARTICLES_DIR . '/index.json', $all);
+    $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+    if ($ok && $removed && $ofWsId !== '' && function_exists('workspace_quota_release')) {
+        workspace_quota_release(null, 'articles', 1);
+    }
     if ($ok && $removed && class_exists('PluginSystem')) {
         PluginSystem::do_action('content_deleted', 'article', $id, $removed);
     }

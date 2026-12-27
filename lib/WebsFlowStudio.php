@@ -249,17 +249,48 @@ if (!function_exists('wf_studio_ensure')) {
         $blocksJson = json_encode($blocks, JSON_UNESCAPED_UNICODE) ?: '[]';
         $seoJson = json_encode($seo, JSON_UNESCAPED_UNICODE) ?: '{}';
 
-        Database::execute(
-            "INSERT OR REPLACE INTO wf_pages
-             (id, slug, title, template_id, status, hosted_url, blocks_json, seo_json, ab_experiment_id, views, conversions, version, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [$id, $slug, $title, $templateId, $status, $hostedUrl, $blocksJson, $seoJson, $abExpId, $views, $conversions, $version, $createdAt, $now]
-        );
+        // V5 工作空间独立配额：新建落地页占用 landing_pages 配额（编辑已有页面不重复扣减）
+        $ofWsId = function_exists('workspace_current_id') ? workspace_current_id() : '';
+        $ofQuotaConsumed = false;
+        if ($prev === null && $ofWsId !== '' && function_exists('workspace_quota_consume')) {
+            $ofQ = workspace_quota_consume(null, 'landing_pages', 1);
+            if (empty($ofQ['ok'])) {
+                return ['ok' => false, 'error' => 'quota_exceeded', 'resource' => 'landing_pages', 'quota' => $ofQ];
+            }
+            $ofQuotaConsumed = true;
+        }
 
-        Database::execute(
-            "INSERT INTO wf_snapshots (page_id, version, note, blocks_json, seo_json, created_at) VALUES (?,?,?,?,?,?)",
-            [$id, $version, trim((string)($in['note'] ?? ('v' . $version))), $blocksJson, $seoJson, $now]
-        );
+        try {
+            Database::execute(
+                "INSERT OR REPLACE INTO wf_pages
+                 (id, slug, title, template_id, status, hosted_url, blocks_json, seo_json, ab_experiment_id, views, conversions, version, created_at, updated_at)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [$id, $slug, $title, $templateId, $status, $hostedUrl, $blocksJson, $seoJson, $abExpId, $views, $conversions, $version, $createdAt, $now]
+            );
+
+            Database::execute(
+                "INSERT INTO wf_snapshots (page_id, version, note, blocks_json, seo_json, created_at) VALUES (?,?,?,?,?,?)",
+                [$id, $version, trim((string)($in['note'] ?? ('v' . $version))), $blocksJson, $seoJson, $now]
+            );
+        } catch (\Throwable $e) {
+            if ($ofQuotaConsumed && function_exists('workspace_quota_release')) {
+                workspace_quota_release(null, 'landing_pages', 1);
+            }
+            throw $e;
+        }
+
+        // V5 公测漏斗：工作空间首次发布真实落地页 → first_output
+        $justPublished = $status === 'published' && (!$prev || (string)($prev['status'] ?? '') !== 'published');
+        if ($justPublished && !str_starts_with($id, 'wfp_demo_') && $ofWsId !== '') {
+            try {
+                if (!function_exists('launch_telemetry_track')) require_once __DIR__ . '/LaunchTelemetry.php';
+                launch_telemetry_track($ofWsId, 'first_output', [
+                    'source' => 'landing_page',
+                    'page_id' => $id,
+                    'slug' => $slug,
+                ]);
+            } catch (\Throwable $e) {}
+        }
 
         return ['ok' => true, 'page' => wf_get_page($slug) ?? []];
     }

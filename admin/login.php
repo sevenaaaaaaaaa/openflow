@@ -176,6 +176,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $finishLogin($users, $username, $redirect);
                 }
+            } elseif (($wsUser = workspace_authenticate_owner($username, $password)) !== null) {
+                // V5：受邀者 / 工作空间主人用邮箱 + 密码登录，自动进入自己的隔离 tenant
+                $wsId = (string)$wsUser['id'];
+                $tok = workspace_issue_session_token($wsId);
+                if (empty($tok['ok'])) {
+                    $error = '工作空间暂不可用，请联系管理员。';
+                } else {
+                    unset($rateData[$ip]);
+                    json_write($rateFile, $rateData);
+                    session_regenerate_id(true);
+                    $_SESSION['admin_login'] = true;
+                    $_SESSION['admin_user'] = (string)($wsUser['owner_username'] ?? $username);
+                    $_SESSION['admin_role'] = 'admin';
+                    $_SESSION['admin_name'] = (string)($wsUser['owner_name'] ?? $username);
+                    $_SESSION['of_workspace_id'] = $wsId;
+                    $_SESSION['of_workspace_token'] = (string)$tok['token'];
+                    workspace_touch($wsId);
+                    setcookie('of_dev', '1', time() + 86400 * 30, '/', '', !empty($_SERVER['HTTPS']), false);
+                    audit('登录工作空间', 'auth', ['workspace_id' => $wsId, 'user' => (string)($_SESSION['admin_user'] ?? $username)]);
+                    session_write_close();
+                    $safe = of_safe_redirect($redirect);
+                    if ($safe !== '') {
+                        header('Location: ' . $safe);
+                        exit;
+                    }
+                    $wsOb = json_read(workspace_tenant_dir($wsId) . '/onboarding.json');
+                    header('Location: ' . (empty($wsOb['completed']) ? '/onboarding' : '/studio'));
+                    exit;
+                }
             } else {
                 $ipAttempts['count']++;
                 $ipAttempts['last'] = $now;
