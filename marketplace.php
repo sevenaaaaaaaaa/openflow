@@ -209,15 +209,34 @@ if ($__pr['count'] > 0) $__ld['aggregateRating'] = ['@type' => 'AggregateRating'
               'is_official' => !empty($plugin['official']) || ($plugin['author'] ?? '') === 'OpenFlow',
               'license' => (string)($plugin['license'] ?? ''),
               'source_url' => (string)($plugin['source'] ?? ''),
+              'tips_area' => (string)($plugin['tips_area'] ?? ''),
+              'slot' => (string)($plugin['slot'] ?? ''),
+              'runtime' => (string)($plugin['runtime'] ?? 'service'),
+              'surfaces' => (array)($plugin['surfaces'] ?? ['api_route']),
+              'permissions' => (array)($plugin['permissions'] ?? ['config', 'log']),
+              'schema_version' => !empty($plugin['bootstrap_prompt']) ? 4 : 3,
+              'has_fallback' => true,
           ]);
           ?>
-          <div style="margin-top:12px;padding:12px 14px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft);font-size:13px">
+          <div style="margin-top:12px;padding:14px 16px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border-soft);font-size:13px">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <span class="badge ok">官方评测 <?=htmlspecialchars((string)$__adv['grade'])?> · <?=(int)$__adv['total_score']?>/100</span>
               <span class="note">推荐落位：<?=htmlspecialchars((string)($__adv['advisory']['recommended_tips_stage'] ?? ''))?></span>
+              <?php if (!empty($plugin['license'])): ?><span class="note">协议：<code><?=htmlspecialchars((string)$plugin['license'])?></code></span><?php endif; ?>
+              <?php if (!empty($plugin['stars'])): ?><span class="note">GitHub ★ <?=number_format((int)$plugin['stars'])?></span><?php endif; ?>
             </div>
             <div style="margin-top:6px;color:var(--muted)"><?=htmlspecialchars((string)($__adv['advisory']['verdict'] ?? ''))?></div>
+            <?php if (!empty($plugin['source']) && str_starts_with((string)$plugin['source'], 'http')): ?>
+            <div style="margin-top:6px;font-size:12px">上游仓库：<a href="<?=htmlspecialchars((string)$plugin['source'])?>" target="_blank" rel="noopener" style="color:var(--accent)"><?=htmlspecialchars((string)$plugin['source'])?></a></div>
+            <?php endif; ?>
           </div>
+          <?php if (!empty($plugin['bootstrap_prompt'])): ?>
+          <details style="margin-top:14px">
+            <summary style="cursor:pointer;font-weight:700;color:var(--accent);font-size:13.5px">🤖 展开「本地 Agent 免官方适配安装引导词」（发给 Claude Code / Codex / Cursor 一键装入你的 OpenFlow）</summary>
+            <pre class="prompt" id="eco-boot-pre" style="margin-top:10px;font-size:12px"><?=htmlspecialchars((string)$plugin['bootstrap_prompt'])?></pre>
+            <div class="cta-row" style="margin-top:10px"><button type="button" class="btn ghost" onclick="navigator.clipboard.writeText(document.getElementById('eco-boot-pre').textContent);this.textContent='✓ 已复制引导词'">复制本地 Agent 安装引导词</button></div>
+          </details>
+          <?php endif; ?>
           <?php $pr = comment_rating_summary('plugin', $plugin['id']); if ($pr['count'] > 0): ?>
           <div class="row"><span class="dt-side stars" style="min-width:0"><?=str_repeat('★', max(0, min(5, (int)round($pr['avg']))))?><?=str_repeat('☆', max(0, 5 - (int)round($pr['avg'])))?></span><b style="color:var(--warn)"><?=number_format($pr['avg'], 1)?></b><span class="note"><?=$pr['count']?> 人评分</span></div>
           <?php endif; ?>

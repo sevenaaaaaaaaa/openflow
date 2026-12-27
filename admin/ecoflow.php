@@ -463,8 +463,18 @@ admin_header('EcoFlow · 商业与插件生态中枢');
               <tr>
                 <td>
                   <strong><?=htmlspecialchars((string)$ep['name'])?></strong>
-                  <div class="text-xs text-muted mono"><?=htmlspecialchars((string)$ep['slug'])?> · <?=htmlspecialchars((string)$ep['vendor_name'])?></div>
+                  <div class="text-xs text-muted mono">
+                    <?=htmlspecialchars((string)$ep['slug'])?> · <?=htmlspecialchars((string)$ep['vendor_name'])?>
+                    <?php if (!empty($ep['manifest']['source']['stars'])): ?> · ★<?=number_format((int)$ep['manifest']['source']['stars'])?><?php endif; ?>
+                    <?php if (!empty($ep['manifest']['source']['license'])): ?> · <?=htmlspecialchars((string)$ep['manifest']['source']['license'])?><?php endif; ?>
+                  </div>
                   <div class="text-xs text-muted"><?=htmlspecialchars(mb_substr((string)$ep['description'], 0, 72))?></div>
+                  <?php if (!empty($ep['source_url']) && str_starts_with((string)$ep['source_url'], 'http')): ?>
+                  <div class="text-xs" style="margin-top:3px">
+                    <a href="<?=htmlspecialchars((string)$ep['source_url'])?>" target="_blank" rel="noopener" style="color:var(--accent)">GitHub 仓库 ↗</a>
+                    · <a href="/marketplace?view=plugin&id=<?=urlencode((string)$ep['slug'])?>" target="_blank" rel="noopener" style="color:var(--accent)">市场详情与 Agent 引导词 ↗</a>
+                  </div>
+                  <?php endif; ?>
                 </td>
                 <td class="text-sm">
                   <span class="badge badge-gray"><?=htmlspecialchars($toolKinds[$ep['tool_kind']]['label'] ?? (string)$ep['tool_kind'])?></span>

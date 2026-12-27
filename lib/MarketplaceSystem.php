@@ -91,6 +91,13 @@ function mkt_assets(): array {
                     'advisory_score'   => (int)($adv['total_score'] ?? 0),
                     'advisory_grade'   => (string)($adv['grade'] ?? ''),
                     'advisory_verdict' => (string)($adv['advisory']['verdict'] ?? ''),
+                    'tips_area'        => (string)($ep['tips_area'] ?? ''),
+                    'slot'             => (string)($ep['slot'] ?? ''),
+                    'stars'            => (int)($ep['manifest']['source']['stars'] ?? 0),
+                    'bootstrap_prompt' => (string)($ep['manifest']['bootstrap_prompt'] ?? ''),
+                    'runtime'          => (string)($ep['manifest']['runtime'] ?? 'service'),
+                    'surfaces'         => (array)($ep['surfaces'] ?? []),
+                    'permissions'      => (array)($ep['permissions'] ?? []),
                     'created_at'       => (string)($ep['created_at'] ?? ''),
                 ];
             }
