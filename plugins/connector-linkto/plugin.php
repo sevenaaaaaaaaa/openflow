@@ -90,6 +90,51 @@ CapabilityProvider::register('notify_approval', $PID, function (string $action, 
     return ['ok' => false, 'error' => '不支持的动作: ' . $action];
 }, 50);
 
+// 注册 email_outreach 能力槽（UserLoop 邮件触达 & CRM 外联官方标杆插件示范）
+function linkto_email_outbox_file(): string {
+    return DATA_DIR . '/plugins/connector-linkto/email-outbox.json';
+}
+
+function linkto_enqueue_email_draft(array $payload): array {
+    $to = trim((string)($payload['to'] ?? ($payload['email'] ?? '')));
+    $subject = trim((string)($payload['subject'] ?? 'OpenFlow 外联邮件草稿'));
+    $body = (string)($payload['body'] ?? ($payload['content'] ?? ''));
+    if ($to === '') return ['ok' => false, 'error' => '缺少收件人邮箱 to'];
+    $id = 'ltem_' . bin2hex(random_bytes(6));
+    $rec = [
+        'id'         => $id,
+        'to'         => $to,
+        'subject'    => $subject,
+        'body'       => $body,
+        'campaign_id'=> (string)($payload['campaign_id'] ?? ''),
+        'status'     => 'queued_for_linkto',
+        'created_at' => date('c'),
+    ];
+    json_update(linkto_email_outbox_file(), static function (array $list) use ($rec): array {
+        array_unshift($list, $rec);
+        return array_slice($list, 0, 200);
+    });
+    // 同时投递一条通知卡片，让 LinkTo 桌面端可直接审阅并发送
+    linkto_enqueue_notice([
+        'kind'        => 'email_draft',
+        'title'       => '邮件外联草稿：' . $subject,
+        'summary'     => '收件人：' . $to . ' · ' . mb_substr(strip_tags($body), 0, 120),
+        'target_type' => 'email_draft',
+        'target_id'   => $id,
+    ]);
+    return ['ok' => true, 'draft' => $rec];
+}
+
+CapabilityProvider::register('email_outreach', $PID, function (string $action, array $payload): array {
+    if ($action === 'draft' || $action === 'send') {
+        return linkto_enqueue_email_draft($payload);
+    }
+    if ($action === 'list') {
+        return ['ok' => true, 'data' => json_read(linkto_email_outbox_file())];
+    }
+    return ['ok' => false, 'error' => '不支持的 email_outreach 动作: ' . $action];
+}, 50);
+
 // 监听 EventBus 自动生成 LinkTo 通知卡片
 EventBus::subscribe('content.draft.created', function (array $env): void {
     $d = (array)($env['data'] ?? []);

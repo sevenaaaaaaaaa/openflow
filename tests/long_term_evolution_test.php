@@ -252,7 +252,7 @@ if ($httpReady) {
     ok('GET /api/v1/platform/plugins 用轮换旧密钥 ForwardAuth 头返回 200', $rDualAuth['code'] === 200 && !empty($rDualAuth['json']['ok']) && ($rDualAuth['json']['data']['total'] ?? 0) >= 11);
 
     $rCaps = $httpGet('/api/v1/platform/capabilities', $hdrsNew);
-    ok('GET /api/v1/platform/capabilities 返回全部 10 个能力槽', $rCaps['code'] === 200 && count($rCaps['json']['data']['slots'] ?? []) === 10);
+    ok('GET /api/v1/platform/capabilities 返回全部标准能力槽（含 content_io 与 email_outreach）', $rCaps['code'] === 200 && count($rCaps['json']['data']['slots'] ?? []) === count(CapabilityProvider::SLOTS) && count($rCaps['json']['data']['slots'] ?? []) >= 12);
 
     $rEv = $httpGet('/api/v1/platform/events', $hdrsNew);
     ok('GET /api/v1/platform/events 返回驱动与队列状态', $rEv['code'] === 200 && ($rEv['json']['data']['driver'] ?? '') === 'file_outbox');

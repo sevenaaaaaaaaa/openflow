@@ -87,6 +87,7 @@ if (!function_exists('api_policy_defaults')) {
             'wecom'          => ['tier' => 'token', 'perm' => '', 'note' => '企业微信服务器验证（同上）'],
             'internal-auth'  => ['tier' => 'token', 'perm' => '', 'note' => '网关 ForwardAuth 内部鉴权端点（自带会话与插件启停校验）'],
             'ai-proxy'       => ['tier' => 'token', 'perm' => '', 'note' => '统一 AI Gateway（OpenAI 兼容；自带插件密钥/ForwardAuth/管理员鉴权 + AiBudget 预算计费）'],
+            'ecoflow'        => ['tier' => 'token', 'perm' => '', 'note' => 'EcoFlow 开放生态 API（blueprint/catalog 公开只读，invite_redeem 校验一次性邀请码，adapt 强制管理员登录+CSRF）'],
         ];
     }
 

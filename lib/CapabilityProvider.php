@@ -20,6 +20,8 @@ class CapabilityProvider
         'geo_content'     => ['label' => 'GEO 批量内容产线', 'area' => 'touch',       'recommended' => 'mflow-geo'],
         'courses'         => ['label' => '课程与训练营交付', 'area' => 'touch',       'recommended' => 'learnflow-academy'],
         'video_content'   => ['label' => '视频转文章/幻灯片', 'area' => 'touch',       'recommended' => 'conflow-bridge'],
+        'content_io'      => ['label' => '内容双向导入/导出（Litmus）', 'area' => 'touch', 'recommended' => 'conflow-bridge'],
+        'email_outreach'  => ['label' => '邮件外联与智能起草', 'area' => 'personalize', 'recommended' => 'connector-linkto'],
         'notify_approval' => ['label' => '通知预览与发布确认', 'area' => 'studio',    'recommended' => 'connector-linkto'],
         'knowledge_sync'  => ['label' => '知识库与输入法联动', 'area' => 'studio',    'recommended' => 'connector-liana'],
         'web_clip'        => ['label' => '网页剪藏来源入库',   'area' => 'touch',     'recommended' => 'connector-zerozen'],

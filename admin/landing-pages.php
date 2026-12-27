@@ -120,11 +120,11 @@ $wfPostRes = websflow_handle_post();
 $wfPagesCount = count(wf_list_pages(200));
 $defaultView = (isset($_GET['edit']) || isset($_POST['save'])) ? 'aggregate' : 'studio';
 $view = (string)($_GET['view'] ?? $_GET['sub'] ?? $defaultView);
-if (!in_array($view, ['studio', 'templates', 'synced', 'ab', 'aggregate', 'config'], true)) {
+if (!in_array($view, ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) {
     $view = $defaultView;
 }
 
-admin_header('魔块 WebsFlow · 页面与落地页');
+admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
 ?>
 <div class="admin-layout">
   <?php admin_sidebar('landing'); ?>
@@ -132,18 +132,23 @@ admin_header('魔块 WebsFlow · 页面与落地页');
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin-bottom:4px">魔块 WebsFlow · 页面与落地页</h1>
-          <span class="of-flow-banner-tag">WebsFlow</span>
+          <h1 style="margin-bottom:4px">魔块 WebsFlow</h1>
+          <span class="of-flow-banner-tag">触达 Touch · 落地页 / 转化组件 / H5 全量工场</span>
         </div>
-        <p class="sub" style="margin-bottom:10px">13 套场景模板 · 44 成品区块 · 实时预览 · 人群定向与单文件 HTML 导出，原生融合管理落地页与文章聚合页</p>
+        <p class="sub" style="margin-bottom:10px">13 套场景模板 · 44 成品区块 · 单文件 H5 导出 · 转化组件与转化目标 · 站点基础页与模块工厂统一在这里管理</p>
       </div>
-      <a class="btn btn-ghost btn-sm" href="/pages?page=index">站点基础页面编辑 →</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-ghost btn-sm" href="/conversion">🎯 转化组件</a>
+        <a class="btn btn-ghost btn-sm" href="/pages?page=index">站点基础页 →</a>
+      </div>
     </div>
 
     <nav class="of-flow-tabs" data-provider="websflow-builder">
-      <a class="of-flow-tab <?=$view === 'studio' ? 'on' : ''?>" href="/landing-pages?view=studio">魔块 WebsFlow 三栏工场</a>
+      <a class="of-flow-tab <?=$view === 'studio' ? 'on' : ''?>" href="/landing-pages?view=studio">魔块三栏工场</a>
       <a class="of-flow-tab <?=$view === 'templates' ? 'on' : ''?>" href="/landing-pages?view=templates">13 套模板库</a>
-      <a class="of-flow-tab <?=$view === 'synced' ? 'on' : ''?>" href="/landing-pages?view=synced">落地页与转化 (<?=$wfPagesCount?>)</a>
+      <a class="of-flow-tab <?=$view === 'synced' ? 'on' : ''?>" href="/landing-pages?view=synced">落地页与 H5 (<?=$wfPagesCount?>)</a>
+      <a class="of-flow-tab <?=$view === 'conversion' ? 'on' : ''?>" href="/landing-pages?view=conversion">转化组件与目标 (<?=count($allGoals)?>)</a>
+      <a class="of-flow-tab <?=$view === 'site' ? 'on' : ''?>" href="/landing-pages?view=site">站点与模块工厂</a>
       <a class="of-flow-tab <?=$view === 'ab' ? 'on' : ''?>" href="/landing-pages?view=ab">A/B z 检验</a>
       <a class="of-flow-tab <?=$view === 'aggregate' ? 'on' : ''?>" href="/landing-pages?view=aggregate">文章聚合页 (<?=count($pages)?>)</a>
       <a class="of-flow-tab <?=$view === 'config' ? 'on' : ''?>" href="/landing-pages?view=config">密钥与配置</a>
@@ -151,7 +156,60 @@ admin_header('魔块 WebsFlow · 页面与落地页');
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
-    <?php if ($view !== 'aggregate'): ?>
+    <?php if ($view === 'conversion'): ?>
+      <div class="card" style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+          <div>
+            <h2 style="margin:0 0 4px">🎯 魔块 WebsFlow · 转化组件与转化目标</h2>
+            <p class="text-sm text-muted" style="margin:0">统一管理弹窗、吸底条、嵌入式表单/收银台 CTA、落地页专属模块以及转化目标价值定义。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-primary btn-sm" href="/conversion">管理转化组件 →</a>
+            <a class="btn btn-ghost btn-sm" href="/conversion-goals">管理转化目标 →</a>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/conversion"><strong>🧲 转化组件库</strong><div class="text-xs text-muted" style="margin-top:4px">全站浮条、退场弹窗、内嵌领资料/预约/Offer 购买卡片</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/conversion-goals"><strong>🏆 转化目标定义（<?=count($allGoals)?>）</strong><div class="text-xs text-muted" style="margin-top:4px">绑定事件、页面作用域与单次转化价值，直接联动归因与 A/B</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/page-modules"><strong>🧩 落地页专属模块</strong><div class="text-xs text-muted" style="margin-top:4px">配置落地页可复用转化区块与数据字段</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/command?tab=campaigns"><strong>💳 全品类 Offer 收银台绑定</strong><div class="text-xs text-muted" style="margin-top:4px">把任意 Offer 商品权益包一键嵌入落地页按钮直接成交</div></a>
+        </div>
+      </div>
+
+      <?php if (!empty($allGoals)): ?>
+      <div class="card">
+        <h3 style="margin:0 0 10px">已配置的转化目标（<?=count($allGoals)?>）</h3>
+        <table>
+          <thead><tr><th>目标名称</th><th>事件</th><th>单次价值</th><th>状态</th></tr></thead>
+          <tbody>
+            <?php foreach (array_slice($allGoals, 0, 15) as $g): ?>
+            <tr>
+              <td><strong><?=htmlspecialchars((string)($g['name'] ?? $g['title'] ?? $g['id'] ?? ''))?></strong></td>
+              <td class="mono text-sm"><?=htmlspecialchars((string)($g['event'] ?? $g['type'] ?? '—'))?></td>
+              <td class="mono">¥<?=number_format((float)($g['value'] ?? 0), 2)?></td>
+              <td><span class="badge <?=!empty($g['enabled']) || ($g['status'] ?? 'active') === 'active' ? 'badge-green' : 'badge-gray'?>"><?=htmlspecialchars((string)($g['status'] ?? (!empty($g['enabled']) ? 'active' : 'paused')))?></span></td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?php endif; ?>
+
+    <?php elseif ($view === 'site'): ?>
+      <div class="card">
+        <h2 style="margin:0 0 4px">🏗️ 站点页面、Cluster、模块工厂与 H5 资产</h2>
+        <p class="text-sm text-muted" style="margin:0 0 14px">所有页面建造能力已统一归口至魔块 WebsFlow：支持可视化站点页、主题 Cluster、自定义模块定义、组合模板与单文件 H5 导出。</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/pages?page=index"><strong>🏠 站点页面编辑</strong><div class="text-xs text-muted" style="margin-top:4px">编辑首页、关于页、产品页等全站基础页面区块</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/cluster"><strong>🕸️ Cluster 支柱页管理</strong><div class="text-xs text-muted" style="margin-top:4px">SEO 支柱页 × 子话题集群拓扑构建</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/modules"><strong>🧩 模块工厂</strong><div class="text-xs text-muted" style="margin-top:4px">可视化定义新模块 Schema、样式与渲染代码</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/block-templates"><strong>📦 组合模板</strong><div class="text-xs text-muted" style="margin-top:4px">成套多区块组合保存与一键复用</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/landing-pages?view=synced"><strong>📱 H5 单文件导出与托管</strong><div class="text-xs text-muted" style="margin-top:4px">移动端适配 H5 落地页实时预览与单文件 HTML 导出</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/page-builder"><strong>🕰️ 历史页面构建器（兼容）</strong><div class="text-xs text-muted" style="margin-top:4px">维护早期旧版构建器存量页面</div></a>
+        </div>
+      </div>
+
+    <?php elseif ($view !== 'aggregate'): ?>
       <?php
       websflow_render_workspace([
           'base_url'    => '/landing-pages',

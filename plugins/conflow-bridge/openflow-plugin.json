@@ -1,18 +1,18 @@
 {
   "schema_version": 3,
   "id": "conflow-bridge",
-  "name": "成章 ConFlow · 视频转文章与幻灯片",
-  "version": "1.0.0",
+  "name": "成章 ConFlow · Litmus 双向内容导入导出插件",
+  "version": "1.1.0",
   "author": "林下 Understory",
-  "description": "将 ConFlow（V2HTML / Litmus 加工引擎）接入 OpenFlow：后台安全提交视频任务，成品文章入草稿箱并广播事件，幻灯片直通 /deck/{id} 放映。",
+  "description": "官方标杆插件（挂载风媒 MFlow）：作为 Litmus 知识 OS 的内容引擎，支持视频/Markdown 导入 MFlow 看板与幻灯片库，也支持将 MFlow 文章一键导出为 Litmus 标准 Frontmatter Markdown 包。",
   "category": "flow",
   "runtime": "service",
   "enabled_by_default": false,
   "mount": {
     "area": "touch",
-    "group": "内容生产",
-    "label": "成章视频加工",
-    "badge": "Flow",
+    "group": "风媒 MFlow 插件",
+    "label": "成章 ConFlow（Litmus 导入/导出）",
+    "badge": "MFlow",
     "sort": 40
   },
   "service": {
@@ -21,7 +21,7 @@
     "compose_profile": "conflow",
     "auth_mode": "forward_auth"
   },
-  "provides": ["video_content"],
+  "provides": ["video_content", "content_io"],
   "events": {
     "publishes": ["content.draft.created"]
   },

@@ -165,10 +165,70 @@ PluginSystem::register_admin_menu([
     'sort'  => 40,
 ]);
 
+/** 将 MFlow / OpenFlow 文章导出为 Litmus 标准 Frontmatter Markdown 包（双向同步） */
+function conflow_export_article_to_litmus(string $articleId): array {
+    $articleId = trim($articleId);
+    if ($articleId === '') return ['ok' => false, 'error' => '缺少 article_id'];
+    $articles = function_exists('get_articles') ? get_articles() : (json_read(DATA_DIR . '/articles/index.json') ?: []);
+    $found = null;
+    foreach ($articles as $a) {
+        if (is_array($a) && ((string)($a['id'] ?? '') === $articleId || (string)($a['slug'] ?? '') === $articleId)) {
+            $found = $a;
+            break;
+        }
+    }
+    if (!$found) return ['ok' => false, 'error' => '未找到指定文章：' . $articleId];
+
+    $title = (string)($found['title'] ?? $articleId);
+    $slug = preg_replace('/[^a-z0-9_-]+/i', '-', (string)($found['slug'] ?? $articleId)) ?: $articleId;
+    $tags = array_values(array_filter(array_map('strval', (array)($found['tags'] ?? []))));
+    $rawContent = (string)($found['content'] ?? '');
+    $plainBody = trim(html_entity_decode(strip_tags(str_replace(['</p>', '<br>', '<br/>', '</h1>', '</h2>', '</h3>', '</li>'], ["\n\n", "\n", "\n", "\n\n", "\n\n", "\n\n", "\n"], $rawContent)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    if ($plainBody === '' && !empty($found['summary'])) $plainBody = (string)$found['summary'];
+
+    $yamlTags = '[' . implode(', ', array_map(static fn(string $t): string => '"' . str_replace('"', '\\"', $t) . '"', $tags)) . ']';
+    $md = "---\n"
+        . 'title: "' . str_replace('"', '\\"', $title) . "\"\n"
+        . 'openflow_id: "' . str_replace('"', '\\"', (string)($found['id'] ?? $articleId)) . "\"\n"
+        . 'slug: "' . str_replace('"', '\\"', $slug) . "\"\n"
+        . 'status: "' . str_replace('"', '\\"', (string)($found['status'] ?? 'draft')) . "\"\n"
+        . "source: openflow-mflow\n"
+        . "tags: {$yamlTags}\n"
+        . 'exported_at: "' . date('c') . "\"\n"
+        . "---\n\n# {$title}\n\n{$plainBody}\n";
+
+    $exportDir = DATA_DIR . '/plugins/conflow-bridge/exports';
+    if (!is_dir($exportDir)) @mkdir($exportDir, 0755, true);
+    $filename = $slug . '.md';
+    @file_put_contents($exportDir . '/' . $filename, $md);
+
+    EventBus::publish('content.exported.litmus', [
+        'article_id' => (string)($found['id'] ?? $articleId),
+        'title'      => $title,
+        'filename'   => $filename,
+    ], 'plugin:conflow-bridge', 'cf_export:' . $articleId . ':' . date('YmdH'));
+
+    return [
+        'ok'         => true,
+        'article_id' => (string)($found['id'] ?? $articleId),
+        'title'      => $title,
+        'filename'   => $filename,
+        'path'       => $exportDir . '/' . $filename,
+        'markdown'   => $md,
+    ];
+}
+
 CapabilityProvider::register('video_content', 'conflow-bridge', function (string $action, array $payload): array {
     if ($action === 'import') return conflow_import_output($payload);
+    if ($action === 'export') return conflow_export_article_to_litmus((string)($payload['article_id'] ?? ''));
     if ($action === 'submit') return conflow_bridge_api('POST', '/api/jobs', $payload);
     return ['ok' => false, 'error' => '未知 video_content 动作: ' . $action];
+}, 50);
+
+CapabilityProvider::register('content_io', 'conflow-bridge', function (string $action, array $payload): array {
+    if ($action === 'import') return conflow_import_output($payload);
+    if ($action === 'export') return conflow_export_article_to_litmus((string)($payload['article_id'] ?? ''));
+    return ['ok' => false, 'error' => '未知 content_io 动作: ' . $action];
 }, 50);
 
 PluginSystem::register_admin_page('conflow-bridge', function (): void {
@@ -329,8 +389,25 @@ PluginSystem::register_api_route('conflow-bridge', 'GET', 'jobs', function () {
     return PluginApiResponse::json(conflow_bridge_api('GET', '/api/jobs')['data'] ?? []);
 }, ['auth' => 'admin']);
 
+PluginSystem::register_mcp_tool(
+    'conflow-bridge',
+    'conflow_export_litmus',
+    '将 OpenFlow / 风媒 MFlow 中的文章导出为 Litmus 标准 Frontmatter Markdown 包',
+    ['type' => 'object', 'required' => ['article_id'], 'properties' => [
+        'article_id' => ['type' => 'string'],
+    ]],
+    fn(array $args): array => conflow_export_article_to_litmus((string)($args['article_id'] ?? ''))
+);
+
 PluginSystem::register_api_route('conflow-bridge', 'GET', 'imports', function () {
     return PluginApiResponse::json(['items' => array_slice(json_read(conflow_imports_file()), 0, 50)]);
+}, ['auth' => 'admin']);
+
+PluginSystem::register_api_route('conflow-bridge', 'POST', 'export-litmus', function (array $req) {
+    $aid = trim((string)($req['body']['article_id'] ?? ''));
+    $r = conflow_export_article_to_litmus($aid);
+    if (empty($r['ok'])) return PluginApiResponse::error((string)($r['error'] ?? '导出失败'), 422);
+    return PluginApiResponse::json($r);
 }, ['auth' => 'admin']);
 
 PluginSystem::register_mcp_tool(

@@ -47,10 +47,10 @@ $assert = static function (bool $cond, string $msg) use (&$pass, &$fail): void {
 
 echo "=== Batch 2 UX Upgrade: Default Focus Mode + Context Drawer + WebsFlow Offer Checkout ===\n";
 
-// 1. 侧栏默认老板专注模式 + 3 模式切换器
+// 1. 侧栏精简分区视图 + 全引擎全景速览切换器
 $navSrc = (string)file_get_contents(__DIR__ . '/../includes/admin-nav.php');
-$assert(str_contains($navSrc, 'sbModeBar') && str_contains($navSrc, 'data-mode="boss"') && str_contains($navSrc, 'data-mode="ops"') && str_contains($navSrc, 'data-mode="full"'), '侧栏提供 3 档工作模式切换器（老板 / 运营 / 全量）');
-$assert(str_contains($navSrc, "return 'boss';") && str_contains($navSrc, 'sbSpecialistBar'), '默认进入老板专注模式且访问专项页时自动展开并提示一键回专注');
+$assert(str_contains($navSrc, 'sbModeBar') && str_contains($navSrc, 'data-mode="area"') && str_contains($navSrc, 'data-mode="matrix"'), '侧栏提供当前区精简视图与全引擎速览切换器');
+$assert(str_contains($navSrc, "sbFocusToggle") && str_contains($navSrc, 'sbMatrixBox'), '侧栏默认呈现精简分区导航且支持一键切换五大核心引擎全景');
 
 // 2. ApiPolicy 注册 + 抽屉 API 4 类只读查询 + 原地拍板
 $assert(isset(api_policy_defaults()['context-drawer']) && api_policy_defaults()['context-drawer']['tier'] === 'admin', 'api/context-drawer.php 已在 ApiPolicy 显式登记为 admin 权限');
@@ -130,9 +130,9 @@ $assert(!empty($bind['ok']), 'wf_bind_offer_checkout() 成功为落地页绑定 
 $html = wf_render_page_html(wf_get_page('lp-offer-test') ?? [], [], true);
 $assert(str_contains($html, 'data-payflow-buy') && str_contains($html, 'data-offer="drawer-pro"') && str_contains($html, 'data-campaign="camp_drawer_01"') && str_contains($html, '/assets/payflow-embed.js'), 'WebsFlow 落地页渲染自动输出全品类 Offer 收银台按钮与 payflow-embed.js');
 
-// 5. Studio 统一收口条
+// 5. Studio 超级驾驶舱融合验证
 $studioSrc = (string)file_get_contents(__DIR__ . '/../admin/studio.php');
-$assert(str_contains($studioSrc, 'admin_canonical_notice(') && str_contains($studioSrc, '/command'), 'admin/studio.php 已挂载统一收口提示条');
+$assert(str_contains($studioSrc, '超级驾驶舱') && str_contains($studioSrc, 'dd_decide(') && str_contains($studioSrc, 'mainline_items('), 'admin/studio.php 已升级为融合今日主线、拍板与经营脉搏的默认超级驾驶舱');
 
 // 清理临时目录
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);

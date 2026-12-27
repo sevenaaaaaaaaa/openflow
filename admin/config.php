@@ -1479,20 +1479,20 @@ $roleLabel = $roleLabels[$role] ?? $role;
       <span class="lights" aria-hidden="true"><i class="light light-r"></i><i class="light light-y"></i><i class="light light-g"></i></span>
       <button class="cbtn" onclick="fcToggleSidebar()" aria-label="切换侧栏" title="切换侧栏（full / rail / closed）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
       <span class="brand" style="align-items:center"><img src="/favicon.svg" alt="" width="24" height="24" style="border-radius:6px;margin-right:2px">OpenFlow<span class="bn-sub">运营台</span></span>
-      <nav class="main-tabs" aria-label="TIPS 主导航" style="display:flex;gap:2px;margin-left:14px">
+      <nav class="main-tabs" aria-label="Studio 与 TIPS 主导航" style="display:flex;gap:2px;margin-left:14px">
         <?php
-        // TIPS 四力 + Studio 常驻顶栏:一级导航放顶部,侧栏只展开当前区的细项——少占一列
+        // Studio 作为默认首置入口（超级驾驶舱 + 编排中枢），排在 TIPS 四力之前；每项直达真实工作台
         $__tabs = [
-            ['touch',      '触达'],
-            ['insight',    '洞察'],
-            ['personalize','个性化'],
-            ['sales',      '销售'],
-            ['studio',     'Studio'],
+            ['studio',      'Studio', '/studio'],
+            ['touch',       '触达',   '/content-hub'],
+            ['insight',     '洞察',   '/insights'],
+            ['personalize', '个性化', '/automation'],
+            ['sales',       '销售',   '/ecoflow'],
         ];
         $__curArea = (string)($_GET['area'] ?? '');
-        foreach ($__tabs as [$tid, $tlabel]): $tlabel = __a($tlabel);
+        foreach ($__tabs as [$tid, $tlabel, $thref]): $tlabel = __a($tlabel);
         ?>
-        <a href="/dashboard?area=<?=htmlspecialchars($tid)?>" class="main-tab<?=$__curArea === $tid ? ' on' : ''?>" data-area-tab="<?=htmlspecialchars($tid)?>" onclick="return fcGotoArea('<?=htmlspecialchars($tid)?>')" title="<?=htmlspecialchars($tlabel)?>"><?=htmlspecialchars($tlabel)?></a>
+        <a href="<?=htmlspecialchars($thref)?>" class="main-tab<?=$__curArea === $tid ? ' on' : ''?>" data-area-tab="<?=htmlspecialchars($tid)?>" onclick="return fcGotoArea('<?=htmlspecialchars($tid)?>', '<?=htmlspecialchars($thref)?>')" title="<?=htmlspecialchars($tlabel)?>"><?=htmlspecialchars($tlabel)?></a>
         <?php endforeach; ?>
       </nav>
     </div>
@@ -1636,17 +1636,19 @@ function admin_sidebar(string $current): void {
 <script>
 function toggleNotif(e) { e.stopPropagation(); var d = document.getElementById('notifDropdown'); if (d) d.classList.toggle('show'); }
 document.addEventListener('click', function() { var d = document.getElementById('notifDropdown'); if (d) d.classList.remove('show'); });
-/* 顶栏 TIPS 主导航:在本页直接切换侧栏面板(Shift/中键点击则按 href 整页跳转备用) */
-function fcGotoArea(areaId) {
+/* 顶栏 Studio + TIPS 主导航：点击直接进入对应主工作台（Studio → /studio，触达 → MFlow，洞察 → inFlow，个性化 → UserLoop，销售 → EcoFlow）；按 Alt 点击仅切侧栏不跳页 */
+function fcGotoArea(areaId, targetHref) {
+  var sb = document.getElementById('sidebar');
   var panels = document.querySelectorAll('.sb-panel[data-area="' + areaId + '"]');
-  if (!panels.length) return true;   // 侧栏未渲染(OF_EMBED 等)→ 走默认跳转
+  if (!sb || !panels.length) return true;
+  if (targetHref && !(window.event && window.event.altKey)) {
+    return true;   // 直接导航到该区主入口，确保点 Studio 进 /studio、点销售进 /ecoflow 等，彻底消除错位
+  }
   document.querySelectorAll('.sb-panel').forEach(function (p) { p.classList.toggle('on', p.dataset.area === areaId); });
-  document.getElementById('sidebar').dataset.area = areaId;
-  // 面板标题 = 区名(取顶栏 tab 文案)
+  sb.dataset.area = areaId;
   var tab = document.querySelector('.main-tab[data-area-tab="' + areaId + '"]');
-  var title = document.getElementById('sbAreaTitle');
+  var title = document.getElementById('sbAreaName') || document.getElementById('sbAreaTitle');
   if (title && tab) title.textContent = tab.textContent.trim();
-  // 高亮顶栏当前 tab + 保证侧栏展开(closed 状态下切区后看不到内容)
   document.querySelectorAll('.main-tab').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-area-tab') === areaId); });
   if (document.body.getAttribute('data-sb') === 'closed') { document.body.setAttribute('data-sb', 'full'); try { localStorage.setItem('of_sb', 'full'); } catch (e) {} }
   var p = document.querySelector('.sb-panel[data-area="' + areaId + '"] a.sb-link');

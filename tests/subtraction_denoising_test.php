@@ -20,6 +20,7 @@ $_SERVER['HTTP_HOST'] = 'localhost';
 $_SERVER['REQUEST_URI'] = '/command';
 
 require_once __DIR__ . '/../admin/config.php';
+require_once __DIR__ . '/../includes/admin-nav.php';
 require_once __DIR__ . '/../lib/Database.php';
 require_once __DIR__ . '/../lib/MFlowFactory.php';
 require_once __DIR__ . '/../lib/TrendRadar.php';
@@ -40,19 +41,19 @@ $assert = static function (bool $cond, string $msg) use (&$pass, &$fail): void {
 
 echo "=== Step 3 Subtraction & Denoising Contract Test ===\n";
 
-// 1. 7 个总控入口收敛至 /command
+// 1. 7 个总控入口收敛至 Studio 超级驾驶舱 (/studio)
 $loginSrc = (string)file_get_contents(__DIR__ . '/../admin/login.php');
-$assert(str_contains($loginSrc, "empty(\$ob['completed']) ? '/onboarding' : '/command'"), 'admin/login.php 默认登录后首页已定死为 /command');
+$assert(str_contains($loginSrc, "empty(\$ob['completed']) ? '/onboarding' : '/studio'"), 'admin/login.php 默认登录后首页已定死为 Studio 超级驾驶舱 (/studio)');
 
 $cmdSrc = (string)file_get_contents(__DIR__ . '/../admin/command.php');
 $assert(str_contains($cmdSrc, 'Mainline.php') && str_contains($cmdSrc, '今日主线 Top 3'), 'admin/command.php 已内嵌今日主线 Top 3 优先行动条');
 
 $cockpits = [
-    'admin/index.php'            => '/command',
-    'admin/workspace.php'        => '/command',
-    'admin/dashboard.php'        => '/command',
-    'admin/brain.php'            => '/command',
-    'admin/driver.php'           => '/command',
+    'admin/index.php'            => '/studio',
+    'admin/workspace.php'        => '/studio',
+    'admin/dashboard.php'        => '/studio',
+    'admin/brain.php'            => '/studio',
+    'admin/driver.php'           => '/studio',
     'admin/action-approvals.php' => '/command?tab=decisions',
 ];
 foreach ($cockpits as $file => $expectedTarget) {
@@ -65,7 +66,7 @@ foreach ($cockpits as $file => $expectedTarget) {
 
 $navSrc = (string)file_get_contents(__DIR__ . '/../includes/admin-nav.php');
 $assert(str_contains($navSrc, 'function admin_canonical_notice('), 'includes/admin-nav.php 提供统一 admin_canonical_notice() 辅助函数');
-$assert(str_contains($navSrc, "'id' => 'command', 'label' => '增长指挥舱', 'tag' => '主入口'"), '侧栏置顶第 1 位已标定为增长指挥舱主入口');
+$assert(str_contains($navSrc, "'id' => 'studio', 'label' => 'Studio 驾驶舱'") && admin_nav_pinned() === [], 'Studio 驾驶舱首置且左侧不再重复堆叠置顶项');
 
 // 2. 5 路选题统一进 MFlow 选题池（隔离 SQLite）
 $dbPath = $tmpDir . '/openflow.db';

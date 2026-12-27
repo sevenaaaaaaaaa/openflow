@@ -1,15 +1,21 @@
 <?php
 /**
- * OpenFlow Studio —— 增长操作系统统一工作台（web 形态）
+ * OpenFlow Studio —— 默认超级驾驶舱 & 增长操作系统中枢（/studio）
  *
- * Studio 是 TIPS 视角的聚合编排台：把画布流程 / Flow 工作台 / Loop 工作台 /
- * 自动化流程漏斗 / 模块工厂 / 流程洞察 聚合成一个入口。做投影与编排，不新增存储、
- * 不复制执行器（遵循 ADR-001：Flow/Loop 用同一套领域身份与执行入口）。
- *
- * 后续：web（本页）为 Studio 唯一实现，mac/windows/linux 由 Tauri 载入本页，
- * CLI 用 bin/of。所有平台共享同一 PHP 后端与鉴权。
+ * 将原分散的「今日主线 + 增长指挥舱 + 运营总览 + OpenFlow Studio 编排台」
+ * 融合为一屏超级驾驶舱：
+ *   1. 全站实时经营脉搏 KPI（访客环比 / 线索 / 营收 / 订阅 / 待拍板 / 活跃战役与 Offer）
+ *   2. 今日主线 Top 3 优先行动（支持一键直达或进入 Teams+ 协作）
+ *   3. 老板统一拍板快审（原地批准 → ActionExecutor 真实执行 + 验证倒计时）
+ *   4. 一句话目标快速编排直通车 + 五大核心产品矩阵（MFlow / WebsFlow / inFlow / UserLoop / EcoFlow）
+ *   5. OpenFlow Studio 编排与 AI 运行时底座（画布 / Flow / Loop / 增长大脑 / Agent / 模型 / 知识库）
  */
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/../lib/Database.php';
+require_once __DIR__ . '/../lib/DashboardSystem.php';
+require_once __DIR__ . '/../lib/Mainline.php';
+require_once __DIR__ . '/../lib/DecisionDesk.php';
+require_once __DIR__ . '/../lib/OfferCampaignBackbone.php';
 require_once __DIR__ . '/../lib/AutomationSystem.php';
 require_once __DIR__ . '/../lib/CanvasSystem.php';
 require_once __DIR__ . '/../lib/FlowWorkspace.php';
@@ -18,7 +24,81 @@ require_once __DIR__ . '/../lib/BlockSchema.php';
 require_login();
 require_perm('settings');
 
-// 聚合数据
+$operator = (string)($_SESSION['admin_user'] ?? 'admin');
+$studioMsg = '';
+$studioMsgType = 'success';
+
+// 支持在超级驾驶舱原地拍板审批
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['studio_act'])) {
+    csrf_verify();
+    $sAct = (string)$_POST['studio_act'];
+    if ($sAct === 'quick_decide') {
+        $r = dd_decide(
+            (string)($_POST['dd_kind'] ?? ''),
+            (string)($_POST['dd_id'] ?? ''),
+            (string)($_POST['dd_decision'] ?? ''),
+            $operator,
+            trim((string)($_POST['dd_note'] ?? ''))
+        );
+        $studioMsgType = !empty($r['ok']) ? 'success' : 'error';
+        if (!empty($r['ok'])) {
+            $exe = is_array($r['execution'] ?? null) ? $r['execution'] : null;
+            $studioMsg = $exe
+                ? ('已拍板并真实执行：[' . (string)$exe['action_label'] . ']（' . (string)$exe['id'] . '），自动进入 ' . (int)$exe['verify_window_days'] . ' 天验证倒计时。')
+                : ('已处理决策：状态更新为 ' . (string)($r['status'] ?? 'done') . '（已落审计日志）。');
+        } else {
+            $studioMsg = '处理失败：' . (string)($r['error'] ?? '未知错误');
+        }
+    } elseif ($sAct === 'ml_quick') {
+        $mlId = preg_replace('/[^a-z0-9:._-]/i', '', (string)($_POST['ml_id'] ?? ''));
+        $mlOp = ((string)($_POST['ml_op'] ?? 'done')) === 'done' ? 'done' : 'snoozed';
+        if ($mlId !== '') {
+            mainline_log($mlId, $mlOp, ['title' => mb_substr((string)($_POST['ml_title'] ?? ''), 0, 120), 'source' => (string)($_POST['ml_source'] ?? '')]);
+            $studioMsg = $mlOp === 'done' ? '已标记该主线行动为完成。' : '已将该主线行动推迟至稍后处理。';
+        }
+    }
+}
+
+// 1. 经营脉搏 KPI
+$kpis = [];
+try { $kpis = dash_kpis(); } catch (\Throwable $e) {
+    $kpis = ['uv' => 0, 'prev_uv' => 0, 'pv' => 0, 'today_uv' => 0, 'leads' => 0, 'prev_leads' => 0, 'orders' => 0, 'paid_orders' => 0, 'revenue' => 0, 'revenue_30d' => 0, 'prev_revenue_30d' => 0, 'members' => 0, 'active_subscribers' => 0];
+}
+$kpiDelta = static function (float $cur, float $prev): array {
+    if ($prev <= 0) return ['cls' => $cur > 0 ? 'up' : 'flat', 'label' => $cur > 0 ? '▲ 新增' : '—'];
+    $pct = (int)round(($cur - $prev) / $prev * 100);
+    $cls = $pct > 0 ? 'up' : ($pct < 0 ? 'down' : 'flat');
+    return ['cls' => $cls, 'label' => ($pct > 0 ? '▲ +' : ($pct < 0 ? '▼ ' : '＝ ')) . $pct . '%'];
+};
+$dUv = $kpiDelta((float)($kpis['uv'] ?? 0), (float)($kpis['prev_uv'] ?? 0));
+$dRev = $kpiDelta((float)($kpis['revenue_30d'] ?? 0), (float)($kpis['prev_revenue_30d'] ?? 0));
+$dLead = $kpiDelta((float)($kpis['leads'] ?? 0), (float)($kpis['prev_leads'] ?? 0));
+$settings = json_read(DATA_DIR . '/settings.json');
+$revTarget = (float)($settings['monthly_revenue_target'] ?? 0);
+$revProgress = $revTarget > 0 ? min(100, (int)round(((float)($kpis['revenue_30d'] ?? 0)) / $revTarget * 100)) : 0;
+
+// 2. 今日主线 Top 3
+$mainlineAll = [];
+$mainlineSum = ['total' => 0, 'now' => 0, 'today' => 0, 'week' => 0, 'est_min' => 0];
+try {
+    $mainlineAll = mainline_items();
+    $mainlineSum = mainline_summary($mainlineAll);
+} catch (\Throwable $e) {}
+$mainlineTop3 = array_slice($mainlineAll, 0, 3);
+
+// 3. 统一拍板台快审
+$inbox = ['total' => 0, 'items' => [], 'counts' => []];
+try { $inbox = dd_inbox(['kind' => 'all', 'limit' => 20]); } catch (\Throwable $e) {}
+$topDecisions = array_slice((array)($inbox['items'] ?? []), 0, 4);
+
+// 4. 战役 & Offer 计数
+$offersCount = 0; $campaignsCount = 0;
+try {
+    $offersCount = count(of_offer_list([], 100));
+    $campaignsCount = count(of_campaign_list([], 100));
+} catch (\Throwable $e) {}
+
+// 5. Studio 编排与运行时数据
 $canvasFlows = canvas_get();
 $autoStats = function_exists('automation_flows_stats') ? automation_flows_stats() : [];
 $flowWs = function_exists('flow_workspace_current') ? flow_workspace_current() : [];
@@ -28,112 +108,254 @@ $modules = function_exists('blockschema_all') ? blockschema_all() : [];
 $canvasCount = is_array($canvasFlows) ? count($canvasFlows) : 0;
 $enabledCanvas = is_array($canvasFlows) ? count(array_filter($canvasFlows, fn($f) => !empty($f['enabled']))) : 0;
 
-admin_header('OpenFlow Studio');
+// 6. 五大引擎计数速览
+$articleCount = count(get_articles());
+$wfPagesCount = is_file(dirname(__DIR__) . '/lib/WebsFlowStudio.php')
+    ? (require_once dirname(__DIR__) . '/lib/WebsFlowStudio.php') && function_exists('wf_list_pages') ? count(wf_list_pages(200)) : 0
+    : 0;
+$courseCount = count(json_read(DATA_DIR . '/courses/index.json') ?? []);
+$pluginList = class_exists('PluginSystem') ? PluginSystem::get_plugins() : [];
+$enabledPlugins = count(array_filter($pluginList, static fn(array $p): bool => !empty($p['enabled'])));
+
+admin_header('OpenFlow Studio · 超级驾驶舱');
 ?>
+<style>
+.st-hero{background:linear-gradient(135deg,color-mix(in oklch,var(--accent) 13%,var(--surface)),var(--surface));border:1px solid color-mix(in oklch,var(--accent) 28%,var(--border));border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.st-split{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-bottom:16px}
+@media(max-width:980px){.st-split{grid-template-columns:1fr}}
+.st-engine-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;margin-bottom:16px}
+.st-engine{display:flex;flex-direction:column;gap:5px;padding:14px 16px;border:1px solid var(--border);border-radius:13px;background:var(--surface);text-decoration:none;color:inherit;transition:.15s}
+.st-engine:hover{border-color:var(--accent);transform:translateY(-1px)}
+.st-engine .tag{font-size:10.5px;font-weight:700;color:var(--accent);letter-spacing:.03em;text-transform:uppercase}
+.st-engine .nm{font-weight:800;font-size:14.5px}
+.st-engine .ds{font-size:12px;color:var(--muted);line-height:1.45}
+.st-studio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0 18px}
+.st-studio-card{padding:15px 16px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--surface);transition:.15s;display:flex;flex-direction:column;gap:4px}
+.st-studio-card:hover{border-color:var(--accent)}
+.st-delta{font-size:11px;font-weight:700;font-family:var(--font-mono);margin-top:4px}
+.st-delta.up{color:var(--ok)}
+.st-delta.down{color:var(--danger)}
+.st-delta.flat{color:var(--faint)}
+</style>
 <div class="admin-layout"><?php admin_sidebar('studio'); ?><div class="main">
-  <?=admin_canonical_notice('技术编排与桌面连接器底座', '日常经营指挥、战役战报与拍板已收口至「增长指挥舱」；本页专注画布编排、Agent 运行时与桌面连接器（Litmus / LinkTo / ZeroZen）。', '/command', '前往增长指挥舱', '/canvas', '打开增长画布')?>
-  <div class="v-head">
-    <div><h1>OpenFlow Studio <span class="st st-ok">增长操作系统</span></h1>
-      <p class="v-sub">TIPS 视角的编排与洞察聚合台 · 画布/Flow/Loop/自动化/模块工厂 单一入口 · 全端复用（web / mac / win / linux / CLI）</p></div>
-    <div class="v-actions"><button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button><a class="btn btn-primary btn-sm" href="/canvas">打开画布</a></div>
-  </div>
-
-  <!-- KPI 概览 -->
-  <div class="kpi-grid">
-    <div class="kpi"><div class="k-label">画布流程</div><div class="k-val mono"><?=$canvasCount?></div><div class="k-sub"><?=$enabledCanvas?> 条运行中</div></div>
-    <div class="kpi"><div class="k-label">Flow 定义</div><div class="k-val mono"><?=count($flowDefs)?></div><div class="k-sub">可被 Loop 调用</div></div>
-    <div class="kpi"><div class="k-label">自动化流程</div><div class="k-val mono"><?=count($autoStats)?></div><div class="k-sub">含漏斗洞察</div></div>
-    <div class="kpi"><div class="k-label">自定义模块</div><div class="k-val mono"><?=count($modules)?></div><div class="k-sub">模块工厂产物</div></div>
-  </div>
-
-  <!-- Studio 能力入口 -->
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0">
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/canvas">
-      <div style="font-size:22px">🔄</div><div style="font-weight:800;margin-top:8px">画布编排</div>
-      <div class="text-sm text-muted" style="margin-top:4px">真流程图 · A/B 分流 · 灰度 · 条件分支 · 延时续流</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/flow-workspace">
-      <div style="font-size:22px">🌊</div><div style="font-weight:800;margin-top:8px">Flow 工作台</div>
-      <div class="text-sm text-muted" style="margin-top:4px">确定性流程 · 定义/运行/结果 · 版本对比</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/loop-workspace">
-      <div style="font-size:22px">🔁</div><div style="font-weight:800;margin-top:8px">Loop 工作台</div>
-      <div class="text-sm text-muted" style="margin-top:4px">TIPS Agent · 沙盘 · 受控运行时 · 固化 Flow</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/modules">
-      <div style="font-size:22px">🧩</div><div style="font-weight:800;margin-top:8px">模块工厂</div>
-      <div class="text-sm text-muted" style="margin-top:4px">可视化定义新模块 · 字段/样式/代码模式</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/automation">
-      <div style="font-size:22px">⚙️</div><div style="font-weight:800;margin-top:8px">营销自动化</div>
-      <div class="text-sm text-muted" style="margin-top:4px">触发器 → 多渠道动作（邮件/企微/公众号/券）</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ma-platforms">
-      <div style="font-size:22px">📤</div><div style="font-weight:800;margin-top:8px">广告平台对接</div>
-      <div class="text-sm text-muted" style="margin-top:4px">Meta CAPI · Google Ads · 巨量 转化回传</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/action-approvals">
-      <div style="font-size:22px">✅</div><div style="font-weight:800;margin-top:8px">行动审批中心</div>
-      <div class="text-sm text-muted" style="margin-top:4px">ActionProposal→Approval→Execution→Evaluation</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/decision-trace">
-      <div style="font-size:22px">🧠</div><div style="font-weight:800;margin-top:8px">决策轨道</div>
-      <div class="text-sm text-muted" style="margin-top:4px">Agent 决策可解释 · 理由/证据/结果</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/brain">
-      <div style="font-size:22px">🧬</div><div style="font-weight:800;margin-top:8px">增长大脑</div>
-      <div class="text-sm text-muted" style="margin-top:4px">NBA 提议器 · 目标加权 · 一键采纳</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ai-config">
-      <div style="font-size:22px">🤖</div><div style="font-weight:800;margin-top:8px">AI 配置</div>
-      <div class="text-sm text-muted" style="margin-top:4px">模型供应商 · 额度闸门 · 分档超时</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/ai-usage">
-      <div style="font-size:22px">📊</div><div style="font-weight:800;margin-top:8px">AI 用量</div>
-      <div class="text-sm text-muted" style="margin-top:4px">用量记账 · 成本电表 · 调用明细</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-    <a class="card" style="padding:18px;text-decoration:none;color:inherit" href="/knowledge">
-      <div style="font-size:22px">📚</div><div style="font-weight:800;margin-top:8px">知识库</div>
-      <div class="text-sm text-muted" style="margin-top:4px">内部知识回流 · 文章→站内知识</div>
-      <div class="text-sm" style="color:var(--accent);margin-top:8px">打开 →</div></a>
-  </div>
-
-  <!-- 画布流程列表 -->
-  <div class="panel" style="margin-bottom:16px">
-    <div class="p-head"><h3>画布流程</h3><span class="p-sub mono">NODES + EDGES · A/B · 条件</span></div>
-    <div class="p-body">
-      <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/canvas">新建第一条</a></div>
-      <?php else: foreach (array_slice($canvasFlows,0,8) as $f): $eds = is_array($f['nodes'] ?? null) ? count($f['nodes']) : 0; ?>
-      <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线 · 更新于 <?=htmlspecialchars($f['updated_at'] ?? '')?></span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
-      <?php endforeach; endif; ?>
+  <div class="v-head" style="margin-bottom:12px">
+    <div>
+      <h1>OpenFlow Studio <span class="st st-ok">超级驾驶舱</span></h1>
+      <p class="v-sub">默认经营总控与编排中枢 · 今日主线 × 目标指挥 × 经营脉搏 × 五大引擎（MFlow / WebsFlow / inFlow / UserLoop / EcoFlow）</p>
+    </div>
+    <div class="v-actions" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn btn-s btn-sm" id="installBtn" onclick="ofInstall()" style="display:none">📲 安装到桌面</button>
+      <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">🧩 EcoFlow 插件生态 (<?=$enabledPlugins?>)</a>
+      <a class="btn btn-primary btn-sm" href="/command">🎯 发起新战役</a>
     </div>
   </div>
 
-  <!-- 自动化流程漏斗洞察 -->
-  <div class="panel" style="margin-bottom:16px">
-    <div class="p-head"><h3>自动化流程漏斗</h3><span class="p-sub mono">进入 · 触达 · 转化</span></div>
-    <div class="p-body">
-      <?php if (!$autoStats): ?><div class="of-empty" style="border:0">暂无自动化流程洞察。运行流程后这里显示漏斗。</div>
-      <?php else: foreach (array_slice($autoStats,0,8) as $s): ?>
-      <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($s['name'])?></span><span class="t-d">进入 <?=$s['entered']?> · 触达 <?=$s['sent']?> · 邮<?=$s['channels']['email']?> 企微<?=$s['channels']['wecom']?> 公<?=$s['channels']['wechat']?></span></span><span class="st st-ok"><?=$s['conversion']?>% 转化</span></div>
-      <?php endforeach; endif; ?>
+  <?php if ($studioMsg !== ''): ?><?=msg($studioMsgType, $studioMsg)?><?php endif; ?>
+
+  <!-- 1. 全站实时经营脉搏 KPI（融合原运营总览核心指标） -->
+  <div class="kpi-grid" style="margin-bottom:16px">
+    <a class="kpi" href="/dashboard" style="text-decoration:none;color:inherit">
+      <div class="k-label">近 30 天访客</div>
+      <div class="k-val mono"><?=number_format((int)($kpis['uv'] ?? 0))?></div>
+      <div class="k-sub">今日 <?=(int)($kpis['today_uv'] ?? 0)?> · PV <?=number_format((int)($kpis['pv'] ?? 0))?></div>
+      <div class="st-delta <?=$dUv['cls']?>"><?=$dUv['label']?> vs 上期</div>
+    </a>
+    <a class="kpi" href="/crm" style="text-decoration:none;color:inherit">
+      <div class="k-label">累计线索 / 会员</div>
+      <div class="k-val mono"><?=number_format((int)($kpis['leads'] ?? 0))?></div>
+      <div class="k-sub">注册会员 <?=(int)($kpis['members'] ?? 0)?> · 订阅 <?=(int)($kpis['active_subscribers'] ?? 0)?></div>
+      <div class="st-delta <?=$dLead['cls']?>"><?=$dLead['label']?> vs 上期</div>
+    </a>
+    <a class="kpi" href="/commerce?tab=finance" style="text-decoration:none;color:inherit">
+      <div class="k-label">累计营收 / 30 天</div>
+      <div class="k-val mono" style="color:var(--ok)">¥<?=number_format((float)($kpis['revenue'] ?? 0), 0)?></div>
+      <div class="k-sub">近 30 天 ¥<?=number_format((float)($kpis['revenue_30d'] ?? 0), 0)?><?=$revTarget > 0 ? " · 目标 {$revProgress}%" : ''?></div>
+      <div class="st-delta <?=$dRev['cls']?>"><?=$dRev['label']?> vs 上期</div>
+    </a>
+    <a class="kpi" href="/command?tab=decisions" style="text-decoration:none;color:inherit">
+      <div class="k-label">待拍板决策</div>
+      <div class="k-val mono" style="color:<?=(int)$inbox['total'] > 0 ? 'var(--accent)' : 'var(--ok)'?>"><?=(int)$inbox['total']?></div>
+      <div class="k-sub">统一拍板台 · 批完即真实执行</div>
+    </a>
+    <a class="kpi" href="/command?tab=campaigns" style="text-decoration:none;color:inherit">
+      <div class="k-label">战役 / 全品类 Offer</div>
+      <div class="k-val mono"><?=$campaignsCount?> / <?=$offersCount?></div>
+      <div class="k-sub">目标编排 · 跨 TIPS 归因闭环</div>
+    </a>
+    <a class="kpi" href="/canvas" style="text-decoration:none;color:inherit">
+      <div class="k-label">画布 / Flow / Loop</div>
+      <div class="k-val mono"><?=$enabledCanvas?>/<?=$canvasCount?></div>
+      <div class="k-sub">Flow <?=count($flowDefs)?> · Loop <?=count($loopDefs)?> · 自动化 <?=count($autoStats)?></div>
+    </a>
+  </div>
+
+  <!-- 2. 一句话目标快速指挥（直通目标编排） -->
+  <div class="st-hero">
+    <form method="post" action="/command" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <?=csrf_field()?>
+      <input type="hidden" name="cmd_act" value="orchestrate">
+      <div style="font-weight:800;font-size:14px;white-space:nowrap">🎯 目标直启</div>
+      <input type="text" name="goal_text" required placeholder="输入一句业务目标，如：将近期关注 AI 出海的访客转化为下月会员与训练营成交，目标营收 10 万元" style="flex:1;min-width:260px;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--fg);font-size:13.5px">
+      <label style="font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><input type="checkbox" name="materialize_actions" value="1" checked> 落盘待审提案</label>
+      <button type="submit" class="btn btn-primary btn-sm">生成跨 TIPS 作战图 →</button>
+    </form>
+  </div>
+
+  <!-- 3. 今日主线 Top 3 × 统一拍板快审 -->
+  <div class="st-split">
+    <div class="panel">
+      <div class="p-head">
+        <h3>📋 今日主线 Top 3</h3>
+        <span class="p-sub mono">立即 <?=(int)$mainlineSum['now']?> · 今日 <?=(int)$mainlineSum['today']?> · 约 <?=(int)$mainlineSum['est_min']?>m</span>
+        <a class="btn btn-ghost btn-sm" href="/today" style="margin-left:auto">全部主线 & Teams+ →</a>
+      </div>
+      <div class="p-body">
+        <?php if (empty($mainlineTop3)): ?>
+          <div class="of-empty" style="border:0;padding:18px 0">🎉 今日主线已清零，无紧急阻塞项。</div>
+        <?php else: foreach ($mainlineTop3 as $ml): ?>
+          <div class="todo-row" style="align-items:flex-start;gap:10px">
+            <span class="t-b">
+              <span class="t-t">
+                <span class="badge badge-gray" style="margin-right:4px"><?=htmlspecialchars((string)($ml['icon'] ?? '•') . ' ' . (string)($ml['source'] ?? '主线'))?></span>
+                <?=htmlspecialchars((string)($ml['title'] ?? ''))?>
+              </span>
+              <?php if (!empty($ml['why'])): ?><span class="t-d"><?=htmlspecialchars((string)$ml['why'])?></span><?php endif; ?>
+            </span>
+            <span style="display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0">
+              <?php if (!empty($ml['action_url'])): ?>
+                <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$ml['action_url'])?>"><?=htmlspecialchars((string)($ml['action_label'] ?? '去处理'))?></a>
+              <?php endif; ?>
+              <?php if (!empty($ml['id'])): ?>
+              <form method="post" style="display:inline;margin:0">
+                <?=csrf_field()?>
+                <input type="hidden" name="studio_act" value="ml_quick">
+                <input type="hidden" name="ml_id" value="<?=htmlspecialchars((string)$ml['id'])?>">
+                <input type="hidden" name="ml_title" value="<?=htmlspecialchars((string)($ml['title'] ?? ''))?>">
+                <input type="hidden" name="ml_source" value="<?=htmlspecialchars((string)($ml['source'] ?? ''))?>">
+                <input type="hidden" name="ml_op" value="done">
+                <button type="submit" class="btn btn-primary btn-sm" title="标记完成">✓</button>
+              </form>
+              <?php endif; ?>
+            </span>
+          </div>
+        <?php endforeach; endif; ?>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="p-head">
+        <h3>⚡ 统一拍板快审</h3>
+        <span class="p-sub mono">待处理 <?=(int)$inbox['total']?></span>
+        <a class="btn btn-ghost btn-sm" href="/command?tab=decisions" style="margin-left:auto">进入完整拍板台 →</a>
+      </div>
+      <div class="p-body">
+        <?php if (empty($topDecisions)): ?>
+          <div class="of-empty" style="border:0;padding:18px 0">✅ 当前无待拍板决策，所有提案已清零。</div>
+        <?php else: foreach ($topDecisions as $dd): ?>
+          <div class="todo-row" style="align-items:flex-start;gap:10px">
+            <span class="t-b">
+              <span class="t-t">
+                <span class="badge badge-gray" style="margin-right:4px"><?=htmlspecialchars((string)($dd['kind_label'] ?? $dd['kind'] ?? ''))?></span>
+                <?=htmlspecialchars((string)($dd['title'] ?? ''))?>
+              </span>
+              <?php if (!empty($dd['summary'])): ?><span class="t-d"><?=htmlspecialchars(mb_substr((string)$dd['summary'], 0, 90))?></span><?php endif; ?>
+            </span>
+            <span style="display:flex;gap:5px;flex-shrink:0">
+              <form method="post" style="display:inline;margin:0">
+                <?=csrf_field()?>
+                <input type="hidden" name="studio_act" value="quick_decide">
+                <input type="hidden" name="dd_kind" value="<?=htmlspecialchars((string)($dd['kind'] ?? ''))?>">
+                <input type="hidden" name="dd_id" value="<?=htmlspecialchars((string)($dd['id'] ?? ''))?>">
+                <input type="hidden" name="dd_decision" value="approve">
+                <button type="submit" class="btn btn-primary btn-sm">✓ 批准</button>
+              </form>
+              <form method="post" style="display:inline;margin:0">
+                <?=csrf_field()?>
+                <input type="hidden" name="studio_act" value="quick_decide">
+                <input type="hidden" name="dd_kind" value="<?=htmlspecialchars((string)($dd['kind'] ?? ''))?>">
+                <input type="hidden" name="dd_id" value="<?=htmlspecialchars((string)($dd['id'] ?? ''))?>">
+                <input type="hidden" name="dd_decision" value="reject">
+                <button type="submit" class="btn btn-ghost btn-sm">✕</button>
+              </form>
+            </span>
+          </div>
+        <?php endforeach; endif; ?>
+      </div>
     </div>
   </div>
 
-  <!-- Loop 定义 -->
-  <div class="panel">
-    <div class="p-head"><h3>Loop 定义</h3><span class="p-sub mono">TIPS AGENT · 受控循环</span></div>
-    <div class="p-body">
-      <?php if (!$loopDefs): ?><div class="of-empty" style="border:0">暂无 Loop 定义。到 Loop 工作台启动沙盘。</div>
-      <?php else: foreach (array_slice($loopDefs,0,6) as $d): ?>
-      <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($d['id'] ?? '')?></span><span class="t-d">目标 <?=htmlspecialchars($d['goal_id'] ?? '')?> · 状态 <?=htmlspecialchars($d['status'] ?? '')?></span></span><span class="st st-faint">Loop</span></div>
-      <?php endforeach; endif; ?>
+  <!-- 4. TIPS × EcoFlow 五大核心引擎直达 -->
+  <div style="font-size:12px;font-weight:700;color:var(--faint);letter-spacing:.05em;text-transform:uppercase;margin:6px 0 8px">TIPS × EcoFlow 五大核心引擎</div>
+  <div class="st-engine-grid">
+    <a class="st-engine" href="/content-hub">
+      <span class="tag">T · 触达</span>
+      <span class="nm">✍️ 风媒 MFlow</span>
+      <span class="ds">内容生产看板 · 日历 · 素材 · SEO/GEO · ConFlow 插件（<?=$articleCount?> 篇文章）</span>
+    </a>
+    <a class="st-engine" href="/landing-pages">
+      <span class="tag">T · 触达</span>
+      <span class="nm">🧱 魔块 WebsFlow</span>
+      <span class="ds">44 区块工场 · 13 套模板 · 转化组件 · H5 管理（<?=$wfPagesCount?> 个落地页）</span>
+    </a>
+    <a class="st-engine" href="/insights">
+      <span class="tag">I · 洞察</span>
+      <span class="nm">📡 洞澜 inFlow</span>
+      <span class="ds">CDP 数据中台 · 运营分析与归因 · A/B · 埋点巡检 · 人群标签</span>
+    </a>
+    <a class="st-engine" href="/automation">
+      <span class="tag">P · 个性化</span>
+      <span class="nm">🔄 触级 UserLoop</span>
+      <span class="ds">8 阶段旅程 · Loop 验证态机 · 动态 CRO · 全渠道触达与 LinkTo</span>
+    </a>
+    <a class="st-engine" href="/ecoflow">
+      <span class="tag">S · 销售与生态</span>
+      <span class="nm">🌐 生态 EcoFlow</span>
+      <span class="ds">PayFlow 交易 · LearnFlow 学院（<?=$courseCount?> 门课）· CRM · AI 自适应插件市场</span>
+    </a>
+  </div>
+
+  <!-- 5. OpenFlow Studio 编排与 AI 底座入口（集中收纳于此，不再挤占顶部导航栏） -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;flex-wrap:wrap;gap:8px">
+    <div style="font-size:12px;font-weight:700;color:var(--faint);letter-spacing:.05em;text-transform:uppercase">OpenFlow Studio 编排与 AI 运行时底座</div>
+    <span class="text-xs text-muted">Flow / Loop / 增长大脑 / Agent / 模型与知识库统一收纳于驾驶舱，保持顶部导航极简</span>
+  </div>
+  <div class="st-studio-grid">
+    <a class="st-studio-card" href="/canvas"><div style="font-size:20px">🔄</div><div style="font-weight:800">画布编排</div><div class="text-xs text-muted">真流程图 · A/B 分流 · 灰度 · 审批闸门</div></a>
+    <a class="st-studio-card" href="/flow-workspace"><div style="font-size:20px">🌊</div><div style="font-weight:800">Flow 工作台</div><div class="text-xs text-muted">确定性流程 · 定义/运行/结果（<?=count($flowDefs)?> 条）</div></a>
+    <a class="st-studio-card" href="/loop-workspace"><div style="font-size:20px">🔁</div><div style="font-weight:800">Loop 工作台</div><div class="text-xs text-muted">TIPS Agent 沙盘 · 受控运行时（<?=count($loopDefs)?> 条）</div></a>
+    <a class="st-studio-card" href="/brain"><div style="font-size:20px">🧬</div><div style="font-weight:800">增长大脑</div><div class="text-xs text-muted">NBA 提议器 · 目标加权 · 自治策略</div></a>
+    <a class="st-studio-card" href="/agent"><div style="font-size:20px">🤖</div><div style="font-weight:800">Agent 运行时</div><div class="text-xs text-muted">受控执行 · MCP 工具编排 · 权限护栏</div></a>
+    <a class="st-studio-card" href="/agent-posts"><div style="font-size:20px">🧑‍💻</div><div style="font-weight:800">AI 岗位</div><div class="text-xs text-muted">常驻数字员工 · 每日自动交班</div></a>
+    <a class="st-studio-card" href="/modules"><div style="font-size:20px">🧩</div><div style="font-weight:800">模块工厂</div><div class="text-xs text-muted">自定义区块与可视化组件（<?=count($modules)?> 个）</div></a>
+    <a class="st-studio-card" href="/ai-config"><div style="font-size:20px">⚙️</div><div style="font-weight:800">模型与 AI 成本</div><div class="text-xs text-muted">多模型供应商 · 额度闸门 · <span style="color:var(--accent)">AI 用量</span></div></a>
+    <a class="st-studio-card" href="/knowledge"><div style="font-size:20px">📚</div><div style="font-weight:800">知识库 & 决策轨道</div><div class="text-xs text-muted">站内知识沉淀 · Agent 决策可解释证据链</div></a>
+    <a class="st-studio-card" href="/evolution"><div style="font-size:20px">🩺</div><div style="font-weight:800">系统体检 & 审计</div><div class="text-xs text-muted">上线体检 · 规则飞轮 · 行动审批审计</div></a>
+  </div>
+
+  <!-- 6. 运行态速览 -->
+  <div class="st-split">
+    <div class="panel">
+      <div class="p-head"><h3>画布流程</h3><span class="p-sub mono"><?=$enabledCanvas?> 运行中 / 共 <?=$canvasCount?></span></div>
+      <div class="p-body">
+        <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/canvas">新建第一条</a></div>
+        <?php else: foreach (array_slice($canvasFlows, 0, 5) as $f): $eds = is_array($f['nodes'] ?? null) ? count($f['nodes']) : 0; ?>
+        <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线</span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
+        <?php endforeach; endif; ?>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="p-head"><h3>自动化流程漏斗</h3><span class="p-sub mono">进入 · 触达 · 转化</span></div>
+      <div class="p-body">
+        <?php if (!$autoStats): ?><div class="of-empty" style="border:0">暂无自动化流程洞察。<a href="/automation">进入 UserLoop</a></div>
+        <?php else: foreach (array_slice($autoStats, 0, 5) as $s): ?>
+        <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($s['name'])?></span><span class="t-d">进入 <?=$s['entered']?> · 触达 <?=$s['sent']?></span></span><span class="st st-ok"><?=$s['conversion']?>% 转化</span></div>
+        <?php endforeach; endif; ?>
+      </div>
     </div>
   </div>
 </div></div>
 <?php admin_footer(); ?>
 <script>
-// PWA 安装到桌面（mac/win/linux/iPad/安卓pad/鸿蒙：浏览器「添加到主屏幕/程序坞」）
 var ofDeferred = null;
 window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault(); ofDeferred = e; document.getElementById('installBtn').style.display = 'inline-block'; });
 function ofInstall() {

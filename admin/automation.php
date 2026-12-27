@@ -9,7 +9,7 @@ require_login();
 require_perm('settings');
 
 $auTab = isset($_GET['edit']) ? 'flows' : (string)($_GET['tab'] ?? 'flows');
-if (!in_array($auTab, ['flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'config'], true)) {
+if (!in_array($auTab, ['flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'cro', 'channels', 'omnichannel', 'config'], true)) {
     $auTab = 'flows';
 }
 $ulPostRes = userloop_handle_post();
@@ -211,17 +211,84 @@ admin_header('触级 UserLoop · 营销自动化与 AI 旅程');
 
     <nav class="of-flow-tabs" data-provider="userloop-engine">
       <a class="of-flow-tab <?=$auTab === 'flows' ? 'on' : ''?>" href="/automation?tab=flows">自动化流程 (<?=count($flows)?>)</a>
-      <a class="of-flow-tab <?=$auTab === 'journey' ? 'on' : ''?>" href="/automation?tab=journey">UserLoop 8 阶段旅程</a>
+      <a class="of-flow-tab <?=$auTab === 'journey' ? 'on' : ''?>" href="/automation?tab=journey">8 阶段旅程</a>
       <a class="of-flow-tab <?=$auTab === 'loops' ? 'on' : ''?>" href="/automation?tab=loops">Loop 验证态机 (<?=(int)$ulKpi['loop_stats']['total']?>)</a>
-      <a class="of-flow-tab <?=$auTab === 'scoring' ? 'on' : ''?>" href="/automation?tab=scoring">Churn / LTV / STO</a>
+      <a class="of-flow-tab <?=$auTab === 'scoring' ? 'on' : ''?>" href="/automation?tab=scoring">Churn/LTV/STO</a>
       <a class="of-flow-tab <?=$auTab === 'approvals' ? 'on' : ''?>" href="/automation?tab=approvals">AI 风险审批 (<?=$ulKpi['pending_decisions']?>)</a>
-      <a class="of-flow-tab <?=$auTab === 'identities' ? 'on' : ''?>" href="/automation?tab=identities">实名台账 (<?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?>)</a>
-      <a class="of-flow-tab <?=$auTab === 'ab' ? 'on' : ''?>" href="/automation?tab=ab">A/B z 检验</a>
-      <a class="of-flow-tab <?=$auTab === 'archive' ? 'on' : ''?>" href="/automation?tab=archive">原报文归档</a>
-      <a class="of-flow-tab <?=$auTab === 'config' ? 'on' : ''?>" href="/automation?tab=config">桥接配置</a>
+      <a class="of-flow-tab <?=$auTab === 'cro' ? 'on' : ''?>" href="/automation?tab=cro">活动与动态 CRO</a>
+      <a class="of-flow-tab <?=$auTab === 'channels' ? 'on' : ''?>" href="/automation?tab=channels">邮件 · LinkTo 插件</a>
+      <a class="of-flow-tab <?=$auTab === 'omnichannel' ? 'on' : ''?>" href="/automation?tab=omnichannel">微信 · 表单 · 社媒</a>
+      <a class="of-flow-tab <?=in_array($auTab, ['identities', 'ab', 'archive', 'config'], true) ? 'on' : ''?>" href="/automation?tab=identities">实名 · A/B · 配置</a>
     </nav>
 
-    <?php if ($auTab !== 'flows'): ?>
+    <?php if (in_array($auTab, ['identities', 'ab', 'archive', 'config'], true)): ?>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px">
+      <a class="btn <?=$auTab === 'identities' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=identities">实名台账 (<?=number_format((int)($ulKpi['id_stats']['identified_users'] ?? 0))?>)</a>
+      <a class="btn <?=$auTab === 'ab' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=ab">A/B z 检验</a>
+      <a class="btn <?=$auTab === 'archive' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=archive">原报文归档</a>
+      <a class="btn <?=$auTab === 'config' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/automation?tab=config">桥接配置</a>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($auTab === 'cro'): ?>
+      <div class="card">
+        <h2 style="margin:0 0 4px">🎯 活动、动态个性化引擎与画布编排</h2>
+        <p class="text-sm text-muted" style="margin:0 0 14px">将个性化活动、Dynamic Engine 实时千人千面内容、可视化画布流程与 MA 融合同步全部收口在触级 UserLoop。</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/campaigns"><strong>🎪 活动 / CRO</strong><div class="text-xs text-muted" style="margin-top:4px">限时活动编排、人群定向弹窗与转化率优化</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/dynamic-content"><strong>✨ Dynamic Engine</strong><div class="text-xs text-muted" style="margin-top:4px">根据用户标签、生命周期与 UTM 实时替换页面内容块</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/canvas"><strong>🔄 画布流程编排</strong><div class="text-xs text-muted" style="margin-top:4px">可视化多分支、A/B 分流、延时与人工审批闸门</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/ma-sync"><strong>🔗 MA 融合同步</strong><div class="text-xs text-muted" style="margin-top:4px">与外部营销自动化平台双向同步分群与触发状态</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/ops-stats"><strong>⚡ 运行与 Token 统计</strong><div class="text-xs text-muted" style="margin-top:4px">实时队列任务、AI 消耗与每日运行健康简报</div></a>
+        </div>
+      </div>
+
+    <?php elseif ($auTab === 'channels'): ?>
+      <?php $linktoOn = class_exists('PluginSystem') && PluginSystem::is_enabled('connector-linkto'); ?>
+      <!-- 官方标杆插件示范：林可兔 LinkTo（邮件与通知审批插件） -->
+      <div class="card" style="margin-bottom:16px;border-left:4px solid var(--accent)">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 style="margin:0">🧩 官方示范插件 · 林可兔 LinkTo（邮件外联与审批工作台）</h2>
+              <span class="badge <?=$linktoOn ? 'badge-green' : 'badge-gray'?>"><?=$linktoOn ? '已启用 · email_outreach & notify_approval' : '未启用（可在插件中心开启）'?></span>
+            </div>
+            <p class="text-sm text-muted" style="margin:6px 0 0">LinkTo 以官方生态插件形态接入 UserLoop 个性化触达与 Studio 审批流：承接 AI 邮件起草/外联入队、CRM 邮件互动回流、内容带签名预览与移动端一键批准发布。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-primary btn-sm" href="/plugin-admin/connector-linkto">打开 LinkTo 插件台</a>
+            <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">EcoFlow 插件生态 →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 12px">✉️ 邮件与短信触达矩阵</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/email"><strong>✉️ 邮件群发与 SMTP</strong><div class="text-xs text-muted" style="margin-top:4px">邮件活动发送、模板管理与发信通道配置</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/newsletter-editor"><strong>📰 Newsletter 编辑器</strong><div class="text-xs text-muted" style="margin-top:4px">Revue 式长文排版、预览与定时投递</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/email-deliverability"><strong>🛡️ 送达率中心</strong><div class="text-xs text-muted" style="margin-top:4px">SPF/DKIM/DMARC 体检、抑制名单、退信监控与收入归因</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/sms"><strong>📱 短信触达</strong><div class="text-xs text-muted" style="margin-top:4px">验证码与关键节点短信通知通道</div></a>
+        </div>
+      </div>
+
+    <?php elseif ($auTab === 'omnichannel'): ?>
+      <div class="card">
+        <h2 style="margin:0 0 4px">🌐 微信生态 · 表单线索 · 二维码与社媒全渠道</h2>
+        <p class="text-sm text-muted" style="margin:0 0 14px">UserLoop 统一编排微信生态、留资表单、扫码获客与社媒私域触点。</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-mp"><strong>💬 微信公众号</strong><div class="text-xs text-muted" style="margin-top:4px">公众号绑定、菜单、自动回复与粉丝同步</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-send"><strong>📢 群发 & 私信</strong><div class="text-xs text-muted" style="margin-top:4px">按分群定向群发图文与私信触达</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-tags"><strong>🏷️ 服务号标签</strong><div class="text-xs text-muted" style="margin-top:4px">微信粉丝标签与 CDP 分群双向同步</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wechat-messages"><strong>🔔 客服 / 模板消息</strong><div class="text-xs text-muted" style="margin-top:4px">交易/开课/审核实时微信模板消息</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/wecom"><strong>🏢 企业微信</strong><div class="text-xs text-muted" style="margin-top:4px">企微活码、客户群与销售自动跟进</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/forms"><strong>📝 表单与提交记录</strong><div class="text-xs text-muted" style="margin-top:4px">留资预约表单构建与提交明细（/submissions）</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/manage-qr"><strong>📱 二维码 & UTM 生成器</strong><div class="text-xs text-muted" style="margin-top:4px">带参渠道码与标准化 UTM 链接（/utm-builder）</div></a>
+          <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/social"><strong>🌐 社交媒体账号</strong><div class="text-xs text-muted" style="margin-top:4px">多平台社媒授权与互动管理</div></a>
+        </div>
+      </div>
+
+    <?php elseif ($auTab !== 'flows'): ?>
       <?php
       userloop_render_workspace([
           'base_url'    => '/automation',

@@ -11,7 +11,7 @@ require_login();
 require_perm('settings');
 
 $insTab = (string)($_GET['tab'] ?? 'overview');
-if (!in_array($insTab, ['overview', 'seo_reports', 'feed', 'verify', 'console', 'config'], true)) {
+if (!in_array($insTab, ['overview', 'cdp', 'analytics', 'abtests', 'tracking', 'audience', 'seo_reports', 'feed', 'verify', 'console', 'config'], true)) {
     $insTab = 'overview';
 }
 $ifMetrics = inflow_cdp_metrics();
@@ -130,7 +130,7 @@ foreach ($surveys as $s) {
 $totalSubs = count($submissions);
 $todaySubs = count(array_filter($submissions, fn($s) => substr($s['created_at'] ?? '',0,10) === date('Y-m-d')));
 
-admin_header('洞察中心 · CDP 与 inFlow');
+admin_header('洞澜 inFlow · 全域洞察与数据中枢');
 ?>
 <style>
 .metric-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px}
@@ -140,33 +140,151 @@ admin_header('洞察中心 · CDP 与 inFlow');
 .bar-row .lab{width:90px;font-size:13px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bar-row .bar{flex:1;height:20px;background:var(--surface-2);border-radius:6px;overflow:hidden}
 .bar-row .bar i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.if-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px}
+.if-hub-card{display:flex;flex-direction:column;gap:4px;padding:14px 15px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);text-decoration:none;color:inherit;transition:.15s}
+.if-hub-card:hover{border-color:var(--accent);background:var(--surface)}
+.if-hub-card strong{font-size:13.5px}
+.if-hub-card span{font-size:12px;color:var(--muted);line-height:1.45}
 </style>
 <div class="admin-layout">
   <?php admin_sidebar('insights'); ?>
   <div class="main">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
-        <h1 style="margin-bottom:4px">洞察中心 · CDP × inFlow</h1>
-        <p class="sub" style="margin-bottom:10px">以 CDP 画像、行为事件与成交真相为底座，统一整合 AI 洞察、inFlow 外部情报、14 天效果验证与反馈数据</p>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="margin-bottom:4px">洞澜 inFlow</h1>
+          <span class="of-flow-banner-tag">洞察 Insight · 全量数据与情报中枢</span>
+        </div>
+        <p class="sub" style="margin-bottom:10px">全量整合 CDP 数据中台、运营分析、增长归因、A/B 测试、埋点与行为巡检、人群分群与标签体系，以及外部情报与 14 天效果验证</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/cdp">CDP 数据中台 →</a>
-        <a class="btn btn-ghost btn-sm" href="/ask-data">问数据</a>
+        <a class="btn btn-ghost btn-sm" href="/ask-data">🤖 问数据</a>
+        <a class="btn btn-ghost btn-sm" href="/insights?tab=feed">📡 外部情报 (<?=$ifMetrics['insights']?>)</a>
+        <a class="btn btn-ghost btn-sm" href="/insights?tab=verify">⏱️ 14 天验证 (<?=$ifMetrics['pending_verifs']?>)</a>
       </div>
     </div>
 
     <nav class="of-flow-tabs" data-provider="insight-flow">
-      <a class="of-flow-tab <?=$insTab === 'overview' ? 'on' : ''?>" href="/insights?tab=overview">CDP × 洞察总览</a>
-      <a class="of-flow-tab <?=$insTab === 'seo_reports' ? 'on' : ''?>" href="/insights?tab=seo_reports">SEO 环比周/月报 (<?=count($seoReportsList)?>)</a>
-      <a class="of-flow-tab <?=$insTab === 'feed' ? 'on' : ''?>" href="/insights?tab=feed">inFlow 外部情报 (<?=$ifMetrics['insights']?>)</a>
-      <a class="of-flow-tab <?=$insTab === 'verify' ? 'on' : ''?>" href="/insights?tab=verify">14 天验证队列 (<?=$ifMetrics['pending_verifs']?>)</a>
-      <a class="of-flow-tab <?=$insTab === 'console' ? 'on' : ''?>" href="/insights?tab=console">inFlow 控制台</a>
-      <a class="of-flow-tab <?=$insTab === 'config' ? 'on' : ''?>" href="/insights?tab=config">CDP × inFlow 通道</a>
+      <a class="of-flow-tab <?=$insTab === 'overview' ? 'on' : ''?>" href="/insights?tab=overview">洞察总览 · inFlow</a>
+      <a class="of-flow-tab <?=$insTab === 'cdp' ? 'on' : ''?>" href="/insights?tab=cdp">CDP 数据中台</a>
+      <a class="of-flow-tab <?=$insTab === 'analytics' ? 'on' : ''?>" href="/insights?tab=analytics">运营分析与归因</a>
+      <a class="of-flow-tab <?=$insTab === 'abtests' ? 'on' : ''?>" href="/insights?tab=abtests">A/B 测试</a>
+      <a class="of-flow-tab <?=$insTab === 'tracking' ? 'on' : ''?>" href="/insights?tab=tracking">埋点与行为巡检</a>
+      <a class="of-flow-tab <?=$insTab === 'audience' ? 'on' : ''?>" href="/insights?tab=audience">人群与标签体系</a>
+      <a class="of-flow-tab <?=in_array($insTab, ['seo_reports', 'feed', 'verify', 'console', 'config'], true) ? 'on' : ''?>" href="/insights?tab=seo_reports">SEO 环比 · 情报与验证 (<?=count($seoReportsList)?>)</a>
     </nav>
+
+    <?php if (in_array($insTab, ['seo_reports', 'feed', 'verify', 'console', 'config'], true)): ?>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px">
+      <a class="btn <?=$insTab === 'seo_reports' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=seo_reports">SEO 环比周/月报 (<?=count($seoReportsList)?>)</a>
+      <a class="btn <?=$insTab === 'feed' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=feed">外部情报流 (<?=$ifMetrics['insights']?>)</a>
+      <a class="btn <?=$insTab === 'verify' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=verify">14 天验证队列 (<?=$ifMetrics['pending_verifs']?>)</a>
+      <a class="btn <?=$insTab === 'console' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=console">inFlow 控制台</a>
+      <a class="btn <?=$insTab === 'config' ? 'btn-primary' : 'btn-ghost'?> btn-sm" href="/insights?tab=config">通道配置</a>
+    </div>
+    <?php endif; ?>
 
     <?php if ($ifPostMsg): ?><?=msg($ifPostType, $ifPostMsg)?><?php endif; ?>
 
-    <?php if ($insTab === 'seo_reports'): ?>
+    <?php if ($insTab === 'cdp'): ?>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">🗄️ CDP 数据中台（inFlow 数据底座）</h2>
+            <p class="text-sm text-muted" style="margin:0">统一客户画像、跨端身份图谱、标准事件字典与全局触达频控。</p>
+          </div>
+          <a class="btn btn-primary btn-sm" href="/cdp">进入完整 CDP 中台 →</a>
+        </div>
+        <div class="if-hub-grid">
+          <a class="if-hub-card" href="/cdp"><strong>🗄️ CDP 数据中台</strong><span>全域事件流、客户档案（<?=number_format((int)($ifMetrics['profiles'] ?? 0))?>）与身份合并</span></a>
+          <a class="if-hub-card" href="/event-dictionary"><strong>📖 事件字典</strong><span>标准事件 Schema、属性类型校验与命名规范</span></a>
+          <a class="if-hub-card" href="/frequency-cap"><strong>🚦 触达频控</strong><span>防止过度营销，按渠道设置日/周触达上限</span></a>
+          <a class="if-hub-card" href="/profiling"><strong>👤 用户画像</strong><span>群体属性分布、活跃度与生命周期分层</span></a>
+          <a class="if-hub-card" href="/ask-data"><strong>🤖 问数据（自然语言分析）</strong><span>用一句话向 CDP 与订单库提问并输出图表结论</span></a>
+        </div>
+      </div>
+
+    <?php elseif ($insTab === 'analytics'): ?>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">📊 运营分析与多触点增长归因</h2>
+            <p class="text-sm text-muted" style="margin:0">覆盖实时访客、路径分析、自定义报表、分享裂变追踪、多触点归因与广告平台 CAPI 回传。</p>
+          </div>
+          <a class="btn btn-primary btn-sm" href="/analytics">打开运营分析看板 →</a>
+        </div>
+        <div class="if-hub-grid">
+          <a class="if-hub-card" href="/analytics"><strong>📈 运营分析</strong><span>全站流量、留存、内容表现与转化总览</span></a>
+          <a class="if-hub-card" href="/reports"><strong>📋 自定义报表</strong><span>维度 × 指标 × 筛选自由组合与下钻</span></a>
+          <a class="if-hub-card" href="/realtime"><strong>⚡ 实时数据</strong><span>在线访客、实时来源与当前活跃页面</span></a>
+          <a class="if-hub-card" href="/path-analysis"><strong>🔀 路径分析</strong><span>访客站内流转桑基图与流失节点定位</span></a>
+          <a class="if-hub-card" href="/attribution"><strong>🎯 增长归因（单触点）</strong><span>UTM、渠道与内容首次/末次成交归因</span></a>
+          <a class="if-hub-card" href="/attribution-model"><strong>🧮 多触点归因模型</strong><span>线性、时间衰减、U 型与数据驱动归因对比</span></a>
+          <a class="if-hub-card" href="/share-kols"><strong>📣 分享传播与 KOL</strong><span>社媒分享链路追踪与核心传播节点</span></a>
+          <a class="if-hub-card" href="/ma-platforms"><strong>📤 广告平台 CAPI 回传</strong><span>Meta CAPI / Google Ads / 巨量转化服务端回传</span></a>
+          <a class="if-hub-card" href="/report-subscribe"><strong>📬 报表订阅</strong><span>定时向管理层推送经营与归因周报</span></a>
+        </div>
+      </div>
+
+    <?php elseif ($insTab === 'abtests'): ?>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">🧪 A/B 测试实验平台</h2>
+            <p class="text-sm text-muted" style="margin:0">受控分流实验、两比例 z 检验显著性计算与胜出版本自动放量。</p>
+          </div>
+          <a class="btn btn-primary btn-sm" href="/abtests">进入 A/B 实验管理 →</a>
+        </div>
+        <div class="if-hub-grid">
+          <a class="if-hub-card" href="/abtests"><strong>🧪 实验列表与分流配置</strong><span>创建页面、文案、定价与转化实验</span></a>
+          <a class="if-hub-card" href="/landing-pages?view=ab"><strong>🧱 落地页 A/B z 检验</strong><span>直接检验魔块 WebsFlow 落地页变体胜率</span></a>
+          <a class="if-hub-card" href="/automation?tab=ab"><strong>🔄 触达文案 A/B 检验</strong><span>检验 UserLoop 邮件与自动化分流转化提升</span></a>
+        </div>
+      </div>
+
+    <?php elseif ($insTab === 'tracking'): ?>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">📡 埋点接入与行为巡检</h2>
+            <p class="text-sm text-muted" style="margin:0">全站无埋点/圈选埋点、第三方数据连接器、热力图、会话回放与转化漏斗自动巡检。</p>
+          </div>
+          <a class="btn btn-primary btn-sm" href="/tracking">进入埋点配置 →</a>
+        </div>
+        <div class="if-hub-grid">
+          <a class="if-hub-card" href="/tracking"><strong>📍 埋点与 SDK 接入</strong><span>一行脚本安装、事件调试与健康状态</span></a>
+          <a class="if-hub-card" href="/click-tracking"><strong>👆 可视化圈选埋点</strong><span>免写代码圈选按钮与关键转化元素</span></a>
+          <a class="if-hub-card" href="/manage-scripts"><strong>📜 第三方脚本管理</strong><span>统一注入分析/像素脚本并支持隐私同意门控</span></a>
+          <a class="if-hub-card" href="/data-connector"><strong>🔌 数据连接器</strong><span>拉取与同步外部 SaaS/数据库事件</span></a>
+          <a class="if-hub-card" href="/inbound"><strong>📥 入站 Webhook 接收</strong><span>接收任意外部系统实时业务事件</span></a>
+          <a class="if-hub-card" href="/data-sync"><strong>🔄 外部连接与同步</strong><span>Notion 等外部知识/数据源同步</span></a>
+          <a class="if-hub-card" href="/heatmap"><strong>🔥 点击热力图</strong><span>页面点击热区与滚动深度分布可视化</span></a>
+          <a class="if-hub-card" href="/session-replay"><strong>🎬 会话回放</strong><span>真实访客操作录屏回放，精准定位卡点</span></a>
+          <a class="if-hub-card" href="/funnel-guard"><strong>🛡️ 漏斗巡检</strong><span>关键注册/下单漏斗跌落自动预警</span></a>
+        </div>
+      </div>
+
+    <?php elseif ($insTab === 'audience'): ?>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <h2 style="margin:0 0 4px">👥 用户分群、实时人群与标签体系</h2>
+            <p class="text-sm text-muted" style="margin:0">统一规则分群、一句话自然语言圈人、实时人群计数、自动打标规则与下游人群激活。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-primary btn-sm" href="/segments">管理用户分群 →</a>
+            <a class="btn btn-ghost btn-sm" href="/command?tab=audience">🔍 一句话自然语言圈人</a>
+          </div>
+        </div>
+        <div class="if-hub-grid">
+          <a class="if-hub-card" href="/segments"><strong>🎯 用户分群</strong><span>按行为、属性、订单与学习进度动态圈定人群</span></a>
+          <a class="if-hub-card" href="/audience-live"><strong>⚡ 实时人群</strong><span>在线人数、今日新增与各分群实时变化监控</span></a>
+          <a class="if-hub-card" href="/destinations"><strong>🚀 人群激活</strong><span>将分群推送至 UserLoop 自动化、广告平台与企微</span></a>
+          <a class="if-hub-card" href="/tag-rules"><strong>🏷️ 标签体系</strong><span>自动化规则打标与生命周期标签治理</span></a>
+        </div>
+      </div>
+
+    <?php elseif ($insTab === 'seo_reports'): ?>
       <div class="card" style="margin-bottom:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div>

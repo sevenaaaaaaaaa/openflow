@@ -68,7 +68,7 @@ $revProgress = $revTarget > 0 ? min(100, round($kpis['revenue_30d'] / $revTarget
 <div class="admin-layout">
   <?php admin_sidebar('dashboard'); ?>
   <div class="main">
-    <?=admin_canonical_notice('经营指标大屏', '日常指挥与审批已统一收口至「增长指挥舱」；本页保留全站 KPI、收入与归因趋势大屏。', '/command', '前往增长指挥舱', '/commerce?tab=finance', '财务看板')?>
+    <?=admin_canonical_notice('Studio · 经营指标大屏', '日常主线、目标编排与快审拍板已融合进「OpenFlow Studio 超级驾驶舱」；本页保留全站 KPI、收入与归因趋势完整大屏。', '/studio', '返回 Studio 超级驾驶舱', '/commerce?tab=finance', '财务看板')?>
     <div class="v-head">
       <div><h1>经营驾驶舱</h1><p class="v-sub">全站访问 · 线索 · 订单 · 订阅 · 收入 · NPS 一览</p></div>
       <div class="v-actions"><span class="st st-ok">实时</span></div>

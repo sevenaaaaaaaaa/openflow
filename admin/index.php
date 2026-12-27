@@ -125,7 +125,7 @@ admin_header('工作台');
 <div class="admin-layout">
   <?php admin_sidebar('dashboard'); ?>
   <div class="main">
-    <?=admin_canonical_notice('快捷目录', '日常总控已统一收口至「增长指挥舱」；本页保留个人常用入口与站点快捷检索。', '/command', '打开增长指挥舱', '/today', '今日主线')?>
+    <?=admin_canonical_notice('快捷目录', '默认超级驾驶舱已收口至「OpenFlow Studio」；本页保留个人常用入口与站点快捷检索。', '/studio', '返回 Studio 超级驾驶舱', '/command', '战役与指挥')?>
     <!-- 问候横幅 -->
     <div class="wb-hero">
       <h1><?=htmlspecialchars($greet)?>，<?=htmlspecialchars($name ?: '管理员')?> 👋</h1>
