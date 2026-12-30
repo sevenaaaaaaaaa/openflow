@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/SeoConsole.php';
 require_login();
-require_perm('settings');
+require_any_perm(['seo-console', 'content-hub', 'settings'], 'seo-console');
 
 $settings = seo_console_settings();
 $cache = seo_cache();

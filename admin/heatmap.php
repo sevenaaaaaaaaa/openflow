@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('analytics');
+require_any_perm(['analytics', 'insights', 'settings'], 'analytics');
 
 $days = max(1, (int)($_GET['days'] ?? 30));
 $cutoff = date('Y-m-d', strtotime("-{$days} days"));

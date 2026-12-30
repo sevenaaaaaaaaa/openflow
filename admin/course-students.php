@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CourseSystem.php';
 require_once __DIR__ . '/../lib/ProgressSystem.php';
 require_login();
-require_perm('courses');
+require_any_perm(['courses', 'ecoflow', 'settings'], 'courses');
 
 $courses = json_read(DATA_DIR . '/courses/index.json');
 $courseId = (string)($_GET['course'] ?? ($courses[0]['id'] ?? ''));

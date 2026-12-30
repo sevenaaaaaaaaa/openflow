@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/review-lib.php';
 require_login();
-require_perm('settings');
+require_any_perm(['reviews', 'content-hub', 'settings'], 'reviews');
 
 $rulesFile = DATA_DIR . '/review-rules.json';
 $rules = review_rules();

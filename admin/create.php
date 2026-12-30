@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 // 删除历史
 if (isset($_GET['del_script'])) { csrf_verify(); $s = json_read(DATA_DIR . '/scripts.json'); unset($s[$_GET['del_script']]); json_write(DATA_DIR . '/scripts.json', $s); header('Location: /create?tab=script'); exit; }

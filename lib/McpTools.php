@@ -133,7 +133,7 @@ function mcp_tools(): array
      'inputSchema'=>['type'=>'object','required'=>['intent'],'properties'=>['intent'=>['type'=>'string'],'scope'=>['type'=>'string','description'=>'studio|touch|insight|personalize|sales']]]],
     ['name'=>'canvas_execute_node', 'description'=>'在 V1 能力画布中执行单个后台真实能力节点（如创建落地页模板、生成埋点代码、写入 MFlow 选题、建 Offer 等）',
      'inputSchema'=>['type'=>'object','required'=>['node_id'],'properties'=>['node_id'=>['type'=>'string'],'params'=>['type'=>'object']]]],
-    ['name'=>'canvas_save_flow', 'description'=>'将画布节点链保存为持久化 Flow（进入 CanvasSystem/FlowWorkspace），可选 mode=loop 升级为持续 Loop',
+    ['name'=>'canvas_save_flow', 'description'=>'将画布节点链保存为编排记录（进入 CanvasSystem/FlowWorkspace；只是能力链记录，不会自动运行），可选 mode=loop 另存 Loop 定义',
      'inputSchema'=>['type'=>'object','required'=>['node_ids'],'properties'=>['name'=>['type'=>'string'],'intent'=>['type'=>'string'],'node_ids'=>['type'=>'array','items'=>['type'=>'string']],'mode'=>['type'=>'string','description'=>'flow 或 loop']]]],
     ['name'=>'offers_list', 'description'=>'列出 OpenFlow 全品类 Offer 商品权益包（含售价、品类、分佣比例与嵌入购买代码）',
      'inputSchema'=>['type'=>'object','properties'=>['limit'=>['type'=>'integer']]]],

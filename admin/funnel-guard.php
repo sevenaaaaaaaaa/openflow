@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/FunnelGuard.php';
 require_login();
-require_perm('analytics');
+require_any_perm(['analytics', 'insights', 'settings'], 'analytics');
 
 $message = '';
 if (isset($_GET['scan'])) {

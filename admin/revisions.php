@@ -11,7 +11,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/RevisionSystem.php';
 require_once __DIR__ . '/../lib/VersionDiff.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $type = preg_replace('/[^a-z]/', '', $_GET['type'] ?? 'article');
 $id   = (string)($_GET['id'] ?? '');

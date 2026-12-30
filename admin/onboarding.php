@@ -39,7 +39,7 @@ if (isset($_GET['done'])) {
             launch_telemetry_track($wsId, 'first_output', ['source' => 'onboarding', 'first_win' => true]);
         } catch (\Throwable $e) {}
     }
-    header('Location: /studio');
+    header('Location: ' . (function_exists('admin_default_home_path') ? admin_default_home_path() : '/studio'));
     exit;
 }
 

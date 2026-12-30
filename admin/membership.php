@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MembershipSystem.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['membership', 'shop-settings', 'commerce', 'ecoflow', 'settings'], 'membership');
 
 if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
     $inner = (string)($_GET['tab'] ?? 'members');

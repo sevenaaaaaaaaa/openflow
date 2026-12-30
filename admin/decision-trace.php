@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/DecisionTrace.php';
 require_login();
-require_perm('brain');
+require_any_perm(['brain', 'settings'], 'brain');
 
 $subject = trim((string)($_GET['subject'] ?? ''));
 $traces = dtrace_list($subject, 60);

@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CptSystem.php';
 require_login();
-require_perm('cpt');
+require_any_perm(['cpt', 'content-hub', 'settings'], 'cpt');
 
 $msg = ''; $err = '';
 $curType = preg_replace('/[^a-z0-9-]/', '', $_GET['type'] ?? '');

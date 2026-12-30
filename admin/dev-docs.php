@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ArtifactSandbox.php';
 require_once __DIR__ . '/../lib/PackageRegistry.php';
 require_login();
-require_perm('plugins');
+require_any_perm(['plugins', 'ecoflow', 'settings'], 'plugins');
 
 // 钩子清单：从 HOOKS.md 提取（已实现的部分）
 $hooks = [];

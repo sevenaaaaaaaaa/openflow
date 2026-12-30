@@ -15,9 +15,8 @@ require_once __DIR__ . '/../lib/EcoAdvisory.php';
 require_once __DIR__ . '/../lib/AgentPluginBridge.php';
 require_once __DIR__ . '/../lib/HeadlessDelivery.php';
 require_login();
-if (!has_perm('commerce') && !has_perm('marketplace') && !has_perm('crm') && !has_perm('courses') && !has_perm('plugins')) {
-    require_perm('settings');
-}
+require_workspace('ecoflow');
+$efEco = has_any_perm(['ecoflow', 'plugins', 'settings']);
 
 $tab = (string)($_GET['tab'] ?? 'overview');
 // 旧 PayFlow / LearnFlow / CRM 目录页签已收口到各自 canonical 工作台；GET 旧链接 302 过去，POST 不重定向。
@@ -35,6 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
 if (!in_array($tab, ['overview', 'ecosystem'], true)) {
     $tab = 'overview';
 }
+if ($tab === 'ecosystem' && !$efEco) $tab = 'overview';
 
 $operator = (string)($_SESSION['admin_user'] ?? 'admin');
 $ecoMsg = '';
@@ -47,6 +47,9 @@ $lastPreviewToken = '';
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['ef_act'])) {
     csrf_verify();
     $act = (string)$_POST['ef_act'];
+    if (!$efEco && $act !== 'mint_preview_token') {
+        require_any_perm(['ecoflow', 'plugins', 'settings'], 'ecoflow');
+    }
     if ($act === 'github_bootstrap') {
         $tab = 'ecosystem';
         $ghRes = apb_github_bootstrap_prompt(trim((string)($_POST['github_url'] ?? '')), [
@@ -169,54 +172,66 @@ admin_header('EcoFlow · 商业与插件生态中枢');
 <div class="admin-layout">
   <?php admin_sidebar('ecoflow'); ?>
   <div class="main">
+    <?php
+    $efMore = [];
+    if (has_any_perm(['marketplace', 'ecoflow', 'settings'])) $efMore[] = ['label' => '🏪 生态市场管理', 'href' => '/manage-marketplace'];
+    if ($efEco) $efMore[] = ['label' => '🤖 开源适配审核', 'href' => '/ecosystem'];
+    ?>
     <?=admin_page_head([
         'title' => 'EcoFlow 商业与生态中枢',
         'tag' => '销售 Sales · PayFlow × LearnFlow × CRM × 开放生态',
         'tagline' => '交易、学院、CRM 与插件生态。',
         'help' => ['title' => 'EcoFlow 生态中枢', 'text' => '统一整合 PayFlow 交易、LearnFlow 林下学院与活动、CRM 客户商机，以及 TIPS 全阶段 AI 自适应插件市场。'],
-        'actions' => [
-            ['label' => '✨ AI 自适应上架插件', 'href' => '/ecoflow?tab=ecosystem', 'class' => 'btn btn-primary btn-sm'],
-        ],
-        'more' => [
-            ['label' => '🏪 生态市场管理', 'href' => '/manage-marketplace'],
-            ['label' => '🤖 开源适配审核', 'href' => '/ecosystem'],
-        ],
+        'actions' => array_values(array_filter([
+            $efEco ? ['label' => '✨ AI 自适应上架插件', 'href' => '/ecoflow?tab=ecosystem', 'class' => 'btn btn-primary btn-sm'] : null,
+        ])),
+        'more' => $efMore,
     ]) ?>
 
     <?= admin_tab_nav([
       ['label' => '🌐 商业与生态总览', 'href' => '/ecoflow?tab=overview', 'on' => $tab === 'overview'],
-      ['label' => '🧩 插件生态 & AI 入驻 (' . count($ecoPlugins) . ')', 'href' => '/ecoflow?tab=ecosystem', 'on' => $tab === 'ecosystem'],
-    ], ['aria' => 'EcoFlow 功能']) ?>
+    ] + ($efEco ? [
+      1 => ['label' => '🧩 插件生态 & AI 入驻 (' . count($ecoPlugins) . ')', 'href' => '/ecoflow?tab=ecosystem', 'on' => $tab === 'ecosystem'],
+    ] : []), ['aria' => 'EcoFlow 功能']) ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'sales']); ?>
 
     <?php if ($ecoMsg !== ''): ?><?=msg($ecoMsgType, $ecoMsg)?><?php endif; ?>
 
     <!-- 四大支柱实时 KPI -->
+    <?php
+    $__efKpi = [
+      'pay' => has_any_perm(['commerce', 'ecoflow', 'settings']),
+      'learn' => has_any_perm(['courses', 'ecoflow', 'settings']),
+      'crm' => has_any_perm(['crm', 'leads', 'ecoflow', 'settings']),
+      'eco' => has_any_perm(['ecoflow', 'plugins', 'settings']),
+    ];
+    ?>
     <div class="kpi-grid" style="margin-bottom:16px">
-      <a class="kpi" href="/commerce?tab=finance" style="text-decoration:none;color:inherit">
+      <?php if ($__efKpi['pay']): ?><a class="kpi" href="/commerce?tab=finance" style="text-decoration:none;color:inherit"><?php else: ?><div class="kpi" style="text-decoration:none;color:inherit"><?php endif; ?>
         <div class="k-label">PayFlow 交易 / Offer</div>
         <div class="k-val mono" style="color:var(--ok)">¥<?=number_format((float)$metrics['payflow']['revenue'], 0)?></div>
         <div class="k-sub">已付订单 <?=(int)$metrics['payflow']['paid_orders']?> · 全品类 Offer <?=(int)$metrics['payflow']['offers']?></div>
-      </a>
-      <a class="kpi" href="/manage-courses" style="text-decoration:none;color:inherit">
+      <?=$__efKpi['pay'] ? '</a>' : '</div>'?>
+      <?php if ($__efKpi['learn']): ?><a class="kpi" href="/manage-courses" style="text-decoration:none;color:inherit"><?php else: ?><div class="kpi" style="text-decoration:none;color:inherit"><?php endif; ?>
         <div class="k-label">LearnFlow 学院与活动</div>
         <div class="k-val mono"><?=(int)$metrics['learnflow']['courses']?> 门课</div>
         <div class="k-sub">活动 <?=(int)$metrics['learnflow']['events']?> · 含直播与 1v1 咨询</div>
-      </a>
-      <a class="kpi" href="/crm" style="text-decoration:none;color:inherit">
+      <?=$__efKpi['learn'] ? '</a>' : '</div>'?>
+      <?php if ($__efKpi['crm']): ?><a class="kpi" href="/crm" style="text-decoration:none;color:inherit"><?php else: ?><div class="kpi" style="text-decoration:none;color:inherit"><?php endif; ?>
         <div class="k-label">CRM 客户与线索</div>
         <div class="k-val mono"><?=(int)$metrics['crm']['leads']?></div>
         <div class="k-sub">线索公海 · 企业客户 · 客户 360°</div>
-      </a>
-      <a class="kpi" href="/ecoflow?tab=ecosystem" style="text-decoration:none;color:inherit">
+      <?=$__efKpi['crm'] ? '</a>' : '</div>'?>
+      <?php if ($__efKpi['eco']): ?><a class="kpi" href="/ecoflow?tab=ecosystem" style="text-decoration:none;color:inherit"><?php else: ?><div class="kpi" style="text-decoration:none;color:inherit"><?php endif; ?>
         <div class="k-label">EcoFlow 插件生态</div>
         <div class="k-val mono"><?=(int)$metrics['ecosystem']['bundled_plugins'] + (int)$metrics['ecosystem']['adapted_plugins']?></div>
         <div class="k-sub">免费 <?=(int)$metrics['ecosystem']['free_plugins']?> · 付费 <?=(int)$metrics['ecosystem']['paid_plugins']?> · 待入驻邀请 <?=(int)$metrics['ecosystem']['open_invites']?></div>
-      </a>
+      <?=$__efKpi['eco'] ? '</a>' : '</div>'?>
     </div>
 
     <?php if ($tab === 'overview'): ?>
+      <?php if ($efEco): ?>
       <!-- 两大官方标杆示范插件 -->
       <div class="card" style="margin-bottom:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
@@ -227,7 +242,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
             </div>
             <p class="text-sm text-muted" style="margin:0">ConFlow 与 LinkTo 官方范本，定义第三方入驻标准。</p>
           </div>
-          <a class="btn btn-ghost btn-sm" href="/manage-plugins">管理全部内置模块 →</a>
+          <?php if (has_any_perm(['plugins', 'ecoflow', 'settings'])): ?><a class="btn btn-ghost btn-sm" href="/manage-plugins">管理全部内置模块 →</a><?php endif; ?>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">
           <?php foreach ($showcases as $sc): ?>
@@ -240,13 +255,21 @@ admin_header('EcoFlow · 商业与插件生态中枢');
             <div class="text-xs text-muted">落位：<b><?=htmlspecialchars((string)$sc['area_label'])?></b> · 槽位：<code><?=htmlspecialchars((string)$sc['slot'])?></code> · <?=htmlspecialchars((string)$sc['pricing'])?></div>
             <div class="text-sm text-muted" style="flex:1"><?=htmlspecialchars((string)$sc['description'])?></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a class="btn btn-primary btn-sm" href="<?=htmlspecialchars((string)$sc['workbench_url'])?>">进入工作台 →</a>
+              <?php
+              $__scPath = (string)(parse_url((string)$sc['workbench_url'], PHP_URL_PATH) ?? '');
+              $__scCan = $__scPath === '/content-hub' ? admin_workspace_can('content-hub')
+                  : ($__scPath === '/automation' ? admin_workspace_can('automation')
+                  : ($__scPath === '/landing-pages' ? has_any_perm(['landing', 'conversion', 'pages']) : true));
+              ?>
+              <?php if ($__scCan): ?><a class="btn btn-primary btn-sm" href="<?=htmlspecialchars((string)$sc['workbench_url'])?>">进入工作台 →</a><?php endif; ?>
               <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$sc['config_url'])?>">插件配置</a>
             </div>
           </div>
           <?php endforeach; ?>
         </div>
       </div>
+
+      <?php endif; ?>
 
       <!-- V3 无头 CMS & 官方前端双模同步状态卡 -->
       <div class="card" style="margin-bottom:16px">
@@ -287,6 +310,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
       </div>
 
       <!-- TIPS 全阶段 16 槽位开放生态蓝图 -->
+      <?php if ($efEco): ?>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
           <div>
@@ -313,6 +337,7 @@ admin_header('EcoFlow · 商业与插件生态中枢');
           <?php endforeach; ?>
         </div>
       </div>
+      <?php endif; ?>
 
     <?php elseif ($tab === 'ecosystem'): ?>
       <!-- V3 双通路 Agent 原生生态（免官方适配 + 官方评测打分与使用建议） -->

@@ -3,7 +3,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/WechatMp.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_login();
-require_perm('wechat-mp');
+require_any_perm(['wechat-mp', 'automation', 'settings'], 'wechat-mp');
 
 $cfg = WechatMp::config();
 $appid = $cfg['appid'] ?? '';

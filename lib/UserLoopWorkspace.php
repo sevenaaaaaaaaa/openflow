@@ -108,6 +108,10 @@ function userloop_handle_post(): array {
         }
     }
 
+    if ($abCalcResult === null && function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($msgType, $msg);
+    }
+
     return ['msg' => $msg, 'type' => $msgType, 'ab_calc' => $abCalcResult];
 }
 
@@ -194,8 +198,8 @@ function userloop_render_workspace(array $opts = []): void {
         <p class="sub">8 阶段旅程断点、Loop 验证态机（5 模板）、可解释 Churn/LTV/STO、AI 风险分级护栏、A/B 双比例 z 检验与原报文归档均在 OpenFlow SQLite 原生运行。</p>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <a class="btn btn-ghost btn-sm" href="/automation">营销自动化 →</a>
-        <a class="btn btn-ghost btn-sm" href="/cdp">CDP 数据中台</a>
+        <?php if (function_exists('admin_workspace_can') && admin_workspace_can('automation')): ?><a class="btn btn-ghost btn-sm" href="/automation">营销自动化 →</a><?php endif; ?>
+        <?php if (function_exists('admin_workspace_can') && admin_workspace_can('insights')): ?><a class="btn btn-ghost btn-sm" href="/cdp">CDP 数据中台</a><?php endif; ?>
       </div>
     </div>
     <?php endif; ?>
@@ -434,7 +438,8 @@ function userloop_render_workspace(array $opts = []): void {
           <p class="sub">来源分布：<?php foreach ($rawStats['by_source'] as $src => $cnt): ?><code><?=htmlspecialchars($src)?>: <?=number_format($cnt)?></code> <?php endforeach; ?></p>
         <?php endif; ?>
         <?php if (!$rawRows): ?>
-          <?=empty_state('暂无原报文归档', '通过 /api/webhook 或 scripts/import-userloop.php 接入多源事件后，原始 JSON 会自动只读归档于此。', '查看 CDP 数据中台', '/cdp')?>
+          <?php $__ulCanCdp = function_exists('admin_workspace_can') && admin_workspace_can('insights'); ?>
+          <?=empty_state('暂无原报文归档', '通过 /api/webhook 或 scripts/import-userloop.php 接入多源事件后，原始 JSON 会自动只读归档于此。', $__ulCanCdp ? '查看 CDP 数据中台' : '', $__ulCanCdp ? '/cdp' : '')?>
         <?php else: ?>
           <table>
             <thead><tr><th>归档键</th><th>来源</th><th>事件</th><th>Distinct ID</th><th>原始时间</th></tr></thead>

@@ -1,10 +1,11 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $message = '';
 $showTrash = isset($_GET['trash']);
+$isAdminRole = (($_SESSION['admin_role'] ?? '') === 'admin');
 
 $page = max(1, (int)($_GET['page'] ?? 1));
 
@@ -183,7 +184,7 @@ if (!defined('OF_EMBED')) admin_header('文章管理');
       <div class="flex gap-2 ml-auto lst-actions">
         <?php if ($showTrash): ?><a href="<?=of_hub_url()?>" class="btn btn-ghost">← 返回文章列表</a><?php endif; ?>
         <a href="/api-batch" class="btn btn-ghost">批量导入</a>
-        <a href="<?=of_hub_url(['trash'=>1])?>" class="btn btn-ghost <?=$showTrash?'on':''?>">回收站</a>
+        <?php if ($isAdminRole): ?><a href="<?=of_hub_url(['trash'=>1])?>" class="btn btn-ghost <?=$showTrash?'on':''?>">回收站</a><?php endif; ?>
         <a href="/article-edit" class="btn btn-primary">写新文章</a>
       </div>
     </div>

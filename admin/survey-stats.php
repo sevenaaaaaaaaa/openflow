@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/survey-lib.php';
 require_login();
-require_perm('settings');
+require_any_perm(['survey', 'content-hub', 'settings'], 'survey');
 
 $surveys = survey_get_surveys();
 $me = survey_current_user();

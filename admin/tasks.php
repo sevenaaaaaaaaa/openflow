@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ProjectSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['tasks', 'content-hub', 'settings'], 'tasks');
 
 $tasksFile = DATA_DIR . '/tasks.json';
 $tasks = json_read($tasksFile);

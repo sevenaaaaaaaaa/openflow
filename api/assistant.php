@@ -112,6 +112,14 @@ if ($kbCited['context']) {
     $systemPrompt .= "\n\n【公司知识库参考】\n" . $kbCited['context'];
 }
 
+// ─── Copilot 数据问答：结果必须在调用模型之前注入 systemPrompt ───
+// （此前拼在 AiCenter::chat() 之后，算了也用不上，等于数据问答是死的）
+require_once __DIR__ . '/../lib/CopilotActions.php';
+$quickData = copilot_quick_data($message);
+if ($quickData) {
+    $systemPrompt .= "\n\n【数据查询结果】\n" . ($quickData['data'] ?? '');
+}
+
 // 统一走 AiCenter：记账 + 额度闸门 + 分档超时（后台交互档）。
 // 多轮上文用 history 传，最后一条 user 消息单独给。
 $hist = array_slice($conv, 0, -1);
@@ -139,8 +147,7 @@ if ($reply !== '') {
 $actions = [];
 $m = mb_strtolower($message);
 
-// ─── Copilot 动作：自然语言 → 创建自动化流程 / 快速数据问答 ───
-require_once __DIR__ . '/../lib/CopilotActions.php';
+// ─── Copilot 动作：自然语言 → 创建自动化流程（数据问答已在调用模型前注入）───
 // 建自动化流程
 $parsedFlow = copilot_parse_flow($message);
 if ($parsedFlow) {
@@ -149,37 +156,32 @@ if ($parsedFlow) {
         $actions[] = ['label' => '⚡ 已创建流程：「' . $parsedFlow['name'] . '」', 'url' => '/automation', 'icon' => '🤖'];
     }
 }
-// 快速数据问答
-$quickData = copilot_quick_data($message);
-if ($quickData) {
-    $systemPrompt .= "\n\n【数据查询结果】\n" . ($quickData['data'] ?? '');
-}
+// 快捷入口一律给规范地址：不再输出 admin/*.php 原始路径（绕过统一入口，且 admin/wechat.php 根本不存在＝死链）
 $want = [
-    '发文章' => [['发文章', '文章'], '文章管理', 'articles.php', '📝'],
-    '写文章' => [['写文章', '写一篇', '怎么写'], '写新文章', 'article-edit.php', '✍️'],
-    '导入' => [['导入', '搬运', '迁移'], '批量导入', 'api-batch.php', '📦'],
-    '课程' => [['课程', '课'], '课程管理', 'courses.php', '🎓'],
-    '线索' => [['线索', 'leads'], '线索管理', 'leads.php', '👥'],
-    '知识库' => [['知识库', '知识'], '知识库', 'knowledge.php', '📚'],
-    '专题' => [['专题'], '专题管理', 'topics.php', '📚'],
-    '表单' => [['表单'], '表单管理', 'forms.php', '🧾'],
-    '问卷' => [['问卷', '调研'], '问卷管理', 'survey.php', '📋'],
-    '微信' => [['微信', '公众号'], '公众号设置', 'wechat.php', '💬'],
-    'seo' => [['seo', 'seo 标题', '搜索'], 'SEO 设置', 'seo.php', '🔍'],
-    '健康' => [['健康', '检测', '体检'], '健康检测', 'health-check.php', '🩺'],
-    '图库' => [['图库', '素材搜索'], '免费图库', 'stock-photos.php', '🌄'],
-    '素材' => [['素材', '图片', '上传'], '媒体库', 'media.php', '🖼️'],
-    '通知' => [['通知', '推送', '企微', '飞书'], '通知渠道', 'notify-channels.php', '📡'],
-    '邮箱' => [['邮箱', '邮件'], '邮件营销', 'email.php', '📧'],
-    '短信' => [['短信'], '短信营销', 'sms.php', '💬'],
+    // [关键词, 按钮文案, 规范地址, 图标, 允许的权限键（与目标页守卫保持一致）]
+    [['发文章', '文章'], '文章管理', '/content-hub?tab=articles', '📝', ['articles', 'content-hub']],
+    [['写文章', '写一篇', '怎么写'], '写新文章', '/article-edit', '✍️', ['articles', 'content-hub']],
+    [['导入', '搬运', '迁移'], '批量导入', '/api-batch', '📦', ['articles', 'content-hub']],
+    [['课程', '课'], '课程管理', '/manage-courses', '🎓', ['courses']],
+    [['线索', 'leads'], '线索管理', '/crm?tab=raw', '👥', ['crm', 'leads']],
+    [['知识库', '知识'], '知识库', '/knowledge', '📚', ['knowledge', 'settings']],
+    [['专题'], '专题管理', '/manage-topics', '📚', ['articles', 'content-hub']],
+    [['表单'], '表单管理', '/forms', '📋', ['forms']],
+    [['问卷', '调研'], '问卷管理', '/manage-survey', '📋', ['survey']],
+    [['微信', '公众号'], '公众号设置', '/wechat-mp', '💬', ['wechat-mp', 'automation', 'settings']],
+    [['seo', 'seo 标题', '搜索'], 'SEO 设置', '/content-hub?tab=seo', '🔍', ['seo', 'seo-tools', 'content-hub']],
+    [['健康', '检测', '体检'], '健康检测', '/health-check', '🩺', ['settings']],
+    [['图库', '素材搜索'], '免费图库', '/stock-photos', '🌄', ['media', 'content-hub']],
+    [['素材', '图片', '上传'], '素材库', '/content-hub?tab=assets', '🖼️', ['media', 'dam', 'content-hub']],
+    [['通知', '推送', '企微', '飞书'], '通知渠道', '/notify-channels', '📡', ['settings']],
+    [['邮箱', '邮件'], '邮件营销', '/email', '📧', ['settings', 'email']],
+    [['短信'], '短信营销', '/sms', '💬', ['sms']],
 ];
-foreach ($want as $kw => $act) {
-    [$kws, $label, $file, $icon] = $act;
+foreach ($want as [$kws, $label, $url, $icon, $perms]) {
     foreach ($kws as $k) {
         if (mb_strpos($m, $k) !== false) {
-            $permMap = ['articles.php'=>'articles','api-batch.php'=>'articles','article-edit.php'=>'articles','courses.php'=>'courses','leads.php'=>'leads','knowledge.php'=>'knowledge','topics.php'=>'articles','forms.php'=>'forms','survey.php'=>'survey','wechat.php'=>'wechat','seo.php'=>'settings','health-check.php'=>'settings','stock-photos.php'=>'media','media.php'=>'media','notify-channels.php'=>'settings','email.php'=>'settings','sms.php'=>'sms'];
-            if (has_perm($permMap[$file] ?? '')) {
-                $actions[] = ['label' => $label, 'url' => 'admin/' . $file, 'icon' => $icon];
+            if (has_any_perm($perms)) {
+                $actions[] = ['label' => $label, 'url' => $url, 'icon' => $icon];
             }
             break;
         }

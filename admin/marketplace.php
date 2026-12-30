@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/SkillSystem.php';
 require_once __DIR__ . '/../lib/MarketplaceSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['marketplace', 'ecoflow', 'settings'], 'marketplace');
 
 $skills = skills_all();
 $message = '';

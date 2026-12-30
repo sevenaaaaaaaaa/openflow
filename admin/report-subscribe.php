@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/DashboardSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['analytics', 'settings'], 'analytics');
 
 $file = DATA_DIR . '/report-subscribers.json';
 $subs = json_read($file);

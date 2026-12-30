@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/NotionSync.php';
 require_login();
-require_perm('settings');
+require_any_perm(['tracking', 'cdp', 'analytics', 'settings'], 'tracking');
 
 $cfg = NotionSync::config();
 $message = '';

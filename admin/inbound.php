@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/InboundReceiver.php';
 require_login();
-require_perm('settings');
+require_any_perm(['tracking', 'cdp', 'analytics', 'settings'], 'tracking');
 
 $conns = inbound_connectors();
 $message = '';

@@ -8,7 +8,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/Database.php';
 require_login();
-require_perm('settings');
+require_any_perm(['content-hub', 'settings'], 'content-hub');
 
 $channels = [
     'bot_ai'     => [' AI 爬虫', 'var(--accent,#2563eb)'],

@@ -19,6 +19,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/ProDeckSecurity.php';
 
 if (!defined('RH_ALLOWED_KINDS')) {
     define('RH_ALLOWED_KINDS', ['static', 'archive', 'dynamic']);
@@ -29,13 +30,14 @@ if (!defined('RH_ALLOWED_KINDS')) {
         'docx', 'xlsx', 'pptx',
     ]);
     define('RH_BLOCK_TYPES', ['kpi', 'text', 'table', 'chart', 'filter', 'checklist', 'form', 'board']);
-    define('PD_ROLES', ['viewer', 'commenter', 'editor', 'owner']);
+    define('PD_ROLES', ['observer', 'viewer', 'commenter', 'editor', 'owner']);
 
     define('RH_MAX_ZIP_BYTES', 50 * 1024 * 1024);          // 50 MB
     define('RH_MAX_UNZIP_BYTES', 200 * 1024 * 1024);       // 200 MB
     define('RH_MAX_SINGLE_FILE_BYTES', 50 * 1024 * 1024);  // 50 MB
     define('RH_MAX_FILE_COUNT', 2000);
-    define('RH_QUOTA_BYTES', 1024 * 1024 * 1024);          // 1 GB
+    $quotaEnv = (int)(getenv('PRODECK_QUOTA_BYTES') ?: 0);
+    define('RH_QUOTA_BYTES', $quotaEnv > 0 ? $quotaEnv : (10 * 1024 * 1024 * 1024)); // 10 GB（支撑每日更新多版本历史）
 }
 
 function rh_root(): string { return DATA_DIR . '/reports'; }
@@ -64,6 +66,7 @@ function rh_ensure(): void {
     if (!isset($cols['kind'])) Database::execute("ALTER TABLE rh_projects ADD COLUMN kind TEXT DEFAULT 'static'");
     if (!isset($cols['tags'])) Database::execute("ALTER TABLE rh_projects ADD COLUMN tags TEXT DEFAULT ''");
     if (!isset($cols['deleted_at'])) Database::execute("ALTER TABLE rh_projects ADD COLUMN deleted_at TEXT DEFAULT ''");
+    if (!isset($cols['protection_json'])) Database::execute("ALTER TABLE rh_projects ADD COLUMN protection_json TEXT DEFAULT ''");
 
     Database::execute("CREATE TABLE IF NOT EXISTS rh_versions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,6 +89,37 @@ function rh_ensure(): void {
         expires_at TEXT DEFAULT '',
         created_at TEXT DEFAULT ''
     )");
+    $shareCols = [];
+    foreach (Database::query("PRAGMA table_info(rh_shares)") as $sc) {
+        $shareCols[(string)($sc['name'] ?? '')] = true;
+    }
+    $shareAdds = [
+        'version_mode' => "TEXT DEFAULT 'latest'",
+        'pinned_version' => 'INTEGER DEFAULT 0',
+        'max_views' => 'INTEGER DEFAULT 0',
+        'view_count' => 'INTEGER DEFAULT 0',
+        'max_devices' => 'INTEGER DEFAULT 0',
+        'revoke_on_device_mismatch' => 'INTEGER DEFAULT 0',
+        'require_login' => 'INTEGER DEFAULT 0',
+        'passcode_hash' => "TEXT DEFAULT ''",
+        'allowed_role' => "TEXT DEFAULT 'viewer'",
+        'allow_export' => 'INTEGER DEFAULT 0',
+        'allow_print' => 'INTEGER DEFAULT 0',
+        'allow_copy' => 'INTEGER DEFAULT 0',
+        'watermark_enabled' => 'INTEGER DEFAULT 0',
+        'watermark_text' => "TEXT DEFAULT ''",
+        'status' => "TEXT DEFAULT 'active'",
+        'created_by' => "TEXT DEFAULT ''",
+        'last_accessed_at' => "TEXT DEFAULT ''",
+        'revoked_at' => "TEXT DEFAULT ''",
+        'revoked_reason' => "TEXT DEFAULT ''",
+    ];
+    foreach ($shareAdds as $colName => $colDef) {
+        if (!isset($shareCols[$colName])) {
+            Database::execute("ALTER TABLE rh_shares ADD COLUMN {$colName} {$colDef}");
+        }
+    }
+
     Database::execute("CREATE TABLE IF NOT EXISTS rh_views (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         project_id INTEGER NOT NULL,
@@ -128,9 +162,77 @@ function rh_ensure(): void {
         created_at TEXT DEFAULT ''
     )");
 
+    // ── ProDeck 安全治理表（设备绑定 / 分享设备记录 / 页面随机参数令牌 / 安全审计）──
+    Database::execute("CREATE TABLE IF NOT EXISTS pd_device_bindings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        device_lock_enabled INTEGER DEFAULT 1,
+        status TEXT DEFAULT 'pending',
+        device_token_hash TEXT DEFAULT '',
+        client_fp_hash TEXT DEFAULT '',
+        device_name TEXT DEFAULT '',
+        browser_name TEXT DEFAULT '',
+        os_family TEXT DEFAULT '',
+        browser_family TEXT DEFAULT '',
+        ua_raw TEXT DEFAULT '',
+        first_ip TEXT DEFAULT '',
+        first_login_at TEXT DEFAULT '',
+        last_ip TEXT DEFAULT '',
+        last_seen_at TEXT DEFAULT '',
+        active_session_nonce TEXT DEFAULT '',
+        revoked_at TEXT DEFAULT '',
+        revoked_reason TEXT DEFAULT '',
+        revoked_attempt_device TEXT DEFAULT '',
+        revoked_attempt_browser TEXT DEFAULT '',
+        revoked_attempt_ip TEXT DEFAULT '',
+        updated_at TEXT DEFAULT ''
+    )");
+    Database::execute("CREATE TABLE IF NOT EXISTS pd_share_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        share_id INTEGER NOT NULL,
+        device_token_hash TEXT NOT NULL,
+        device_name TEXT DEFAULT '',
+        browser_name TEXT DEFAULT '',
+        os_family TEXT DEFAULT '',
+        browser_family TEXT DEFAULT '',
+        ip TEXT DEFAULT '',
+        first_seen_at TEXT DEFAULT '',
+        last_seen_at TEXT DEFAULT '',
+        UNIQUE(share_id, device_token_hash)
+    )");
+    Database::execute("CREATE TABLE IF NOT EXISTS pd_page_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT UNIQUE NOT NULL,
+        project_id INTEGER NOT NULL,
+        username TEXT DEFAULT '',
+        session_nonce TEXT DEFAULT '',
+        device_token_hash TEXT DEFAULT '',
+        ua_hash TEXT DEFAULT '',
+        share_id INTEGER DEFAULT 0,
+        version INTEGER DEFAULT 0,
+        expires_at TEXT NOT NULL,
+        created_at TEXT DEFAULT ''
+    )");
+    Database::execute("CREATE TABLE IF NOT EXISTS pd_security_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_type TEXT NOT NULL,
+        severity TEXT DEFAULT 'info',
+        username TEXT DEFAULT '',
+        project_slug TEXT DEFAULT '',
+        share_id INTEGER DEFAULT 0,
+        device_name TEXT DEFAULT '',
+        browser_name TEXT DEFAULT '',
+        ip TEXT DEFAULT '',
+        detail TEXT DEFAULT '',
+        created_at TEXT DEFAULT ''
+    )");
+
     Database::execute("CREATE INDEX IF NOT EXISTS idx_rh_versions ON rh_versions(project_id, version)");
     Database::execute("CREATE INDEX IF NOT EXISTS idx_pd_comments ON pd_comments(project_id, status, id)");
     Database::execute("CREATE INDEX IF NOT EXISTS idx_pd_records ON pd_records(project_id, block_id, id)");
+    Database::execute("CREATE INDEX IF NOT EXISTS idx_pd_share_devices ON pd_share_devices(share_id)");
+    Database::execute("CREATE INDEX IF NOT EXISTS idx_pd_page_tokens_exp ON pd_page_tokens(expires_at)");
+    Database::execute("CREATE INDEX IF NOT EXISTS idx_pd_security_events ON pd_security_events(id)");
     $done = true;
 }
 
@@ -586,6 +688,11 @@ function rh_commit_staged(array $project, string $stagedDir, string $note, strin
         'created_by' => $by, 'created_at' => date('Y-m-d H:i:s'),
     ]);
     Database::execute("UPDATE rh_projects SET updated_at = ? WHERE id = ?", [date('Y-m-d H:i:s'), $pid]);
+    // 若项目配置了最大保留版本数（如每日更新日报），自动清理超出上限的旧归档版本（永不删 active 与被分享锁定的版本）
+    $prot = pd_project_protection($project);
+    if (!empty($prot['max_keep_versions']) && (int)$prot['max_keep_versions'] > 0) {
+        rh_prune_versions($pid, (int)$prot['max_keep_versions']);
+    }
     return ['ok' => true, 'version' => $next, 'files' => $count, 'bytes' => $bytes, 'entry' => $entry];
 }
 
@@ -843,10 +950,11 @@ function rh_save_state(string $slug, mixed $state, string $note = '更新状态'
 
 function pd_role_rank(string $role): int {
     return match ($role) {
+        'super_admin' => 5,
         'owner' => 4,
         'editor' => 3,
         'commenter' => 2,
-        'viewer' => 1,
+        'viewer', 'observer' => 1,
         default => 0,
     };
 }
@@ -890,22 +998,23 @@ function pd_can_manage(): bool {
 }
 
 /**
- * 当前账号是否为纯 ProDeck 协作成员（无其他后台模块权限，默认入口应直达 /p 前台目录）
+ * 当前账号是否为纯 ProDeck 前台用户（编辑者或观察员，无其他后台模块权限，默认入口直达 /p）
  */
 function pd_is_portal_only_user(): bool {
     if (empty($_SESSION['admin_login'])) return false;
     $role = (string)($_SESSION['admin_role'] ?? '');
     if ($role === 'admin' || $role === '') return false;
+    if ($role === 'prodeck_observer') return true;
     if (!function_exists('role_perms')) return false;
     $perms = role_perms()[$role] ?? [];
-    if (!in_array('prodeck', $perms, true)) return false;
-    $extra = array_diff($perms, ['prodeck', 'security']);
+    if (!in_array('prodeck', $perms, true) && !in_array('prodeck_observe', $perms, true)) return false;
+    $extra = array_diff($perms, ['prodeck', 'prodeck_observe', 'security']);
     return $extra === [];
 }
 
 /**
  * 解析当前会话在指定项目中的协作角色与身份
- * @return array{allowed:bool,role:string,actor:string}
+ * @return array{allowed:bool,role:string,prodeck_role:string,is_super_admin:bool,is_observer:bool,actor:string}
  */
 function pd_resolve_actor(array $project, ?array $share = null): array {
     $isAdmin = !empty($_SESSION['admin_login']);
@@ -913,12 +1022,22 @@ function pd_resolve_actor(array $project, ?array $share = null): array {
     $slug = (string)$project['slug'];
     $vis = (string)$project['visibility'];
     $unlocked = !empty($_SESSION['rh_unlock'][$slug]);
+    $validShare = ($share !== null && (int)$share['project_id'] === (int)$project['id']);
+    $shareRole = $validShare ? (string)($share['allowed_role'] ?? 'viewer') : 'viewer';
+    if (!in_array($shareRole, ['observer', 'viewer', 'commenter'], true)) $shareRole = 'viewer';
 
     if ($isAdmin) {
         $actor = (string)($_SESSION['admin_user'] ?? 'admin');
         $adminRole = (string)($_SESSION['admin_role'] ?? '');
         if ($adminRole === 'admin') {
-            return ['allowed' => true, 'role' => 'owner', 'actor' => $actor];
+            return [
+                'allowed' => true,
+                'role' => 'owner',
+                'prodeck_role' => 'super_admin',
+                'is_super_admin' => true,
+                'is_observer' => false,
+                'actor' => $actor,
+            ];
         }
         // 检查项目级显式协作者角色
         $explicitRole = '';
@@ -928,19 +1047,89 @@ function pd_resolve_actor(array $project, ?array $share = null): array {
                 break;
             }
         }
+        // 严格受限的观察员账号（如 Mo1Z~Mo4Y）：不可编辑，仅允许访问显式授权的项目或有效分享链接
+        if (pd_is_observer_account($adminRole)) {
+            if ($explicitRole !== '') {
+                return [
+                    'allowed' => true,
+                    'role' => 'observer',
+                    'prodeck_role' => 'observer',
+                    'is_super_admin' => false,
+                    'is_observer' => true,
+                    'actor' => $actor,
+                ];
+            }
+            if ($validShare) {
+                return [
+                    'allowed' => true,
+                    'role' => 'observer',
+                    'prodeck_role' => 'observer',
+                    'is_super_admin' => false,
+                    'is_observer' => true,
+                    'actor' => $actor,
+                ];
+            }
+            return [
+                'allowed' => false,
+                'role' => 'none',
+                'prodeck_role' => 'none',
+                'is_super_admin' => false,
+                'is_observer' => true,
+                'actor' => '',
+            ];
+        }
         // 具备 prodeck 独立权限：全项目至少具备 editor 编辑权（若显式授予 owner 则升级为 owner）
         if (function_exists('has_perm') && has_perm('prodeck')) {
             $role = $explicitRole === 'owner' ? 'owner' : 'editor';
-            return ['allowed' => true, 'role' => $role, 'actor' => $actor];
+            return [
+                'allowed' => true,
+                'role' => $role,
+                'prodeck_role' => $role,
+                'is_super_admin' => false,
+                'is_observer' => false,
+                'actor' => $actor,
+            ];
         }
         if ($explicitRole !== '') {
-            return ['allowed' => true, 'role' => $explicitRole, 'actor' => $actor];
+            return [
+                'allowed' => true,
+                'role' => $explicitRole,
+                'prodeck_role' => $explicitRole,
+                'is_super_admin' => false,
+                'is_observer' => ($explicitRole === 'observer'),
+                'actor' => $actor,
+            ];
         }
-        $validShare = ($share !== null && (int)$share['project_id'] === (int)$project['id']);
+        $projProt = pd_project_protection($project);
+        if (!empty($projProt['restrict_observers']) && $vis === 'members' && !$validShare) {
+            return [
+                'allowed' => false,
+                'role' => 'none',
+                'prodeck_role' => 'none',
+                'is_super_admin' => false,
+                'is_observer' => false,
+                'actor' => '',
+            ];
+        }
         if ($vis === 'public' || $vis === 'members' || $validShare || ($vis === 'password' && $unlocked)) {
-            return ['allowed' => true, 'role' => 'commenter', 'actor' => $actor];
+            $r = $validShare && $shareRole === 'observer' ? 'observer' : 'commenter';
+            return [
+                'allowed' => true,
+                'role' => $r,
+                'prodeck_role' => $r,
+                'is_super_admin' => false,
+                'is_observer' => ($r === 'observer'),
+                'actor' => $actor,
+            ];
         }
-        return ['allowed' => false, 'role' => 'none', 'actor' => ''];
+        return [
+            'allowed' => false,
+            'role' => 'none',
+            'prodeck_role' => 'none',
+            'is_super_admin' => false,
+            'is_observer' => false,
+            'actor' => '',
+        ];
     }
 
     // 查显式协作者表（支持 member_email / member_name / member_id）
@@ -952,22 +1141,55 @@ function pd_resolve_actor(array $project, ?array $share = null): array {
     if ($isMember && $memberIdentities) {
         foreach (pd_collaborators((int)$project['id']) as $c) {
             if (in_array((string)$c['identity'], $memberIdentities, true)) {
-                return ['allowed' => true, 'role' => (string)$c['role'], 'actor' => (string)($c['display_name'] ?: $c['identity'])];
+                $r = (string)$c['role'];
+                return [
+                    'allowed' => true,
+                    'role' => $r,
+                    'prodeck_role' => $r,
+                    'is_super_admin' => false,
+                    'is_observer' => ($r === 'observer'),
+                    'actor' => (string)($c['display_name'] ?: $c['identity']),
+                ];
             }
         }
     }
 
-    $validShare = ($share !== null && (int)$share['project_id'] === (int)$project['id']);
-    $allowed = ($vis === 'public') || ($vis === 'members' && $isMember) || $validShare || ($vis === 'password' && $unlocked);
+    $projProt = pd_project_protection($project);
+    $membersOk = ($vis === 'members' && $isMember && empty($projProt['restrict_observers']));
+    $allowed = ($vis === 'public') || $membersOk || $validShare || ($vis === 'password' && $unlocked);
     if (!$allowed) {
-        return ['allowed' => false, 'role' => 'none', 'actor' => ''];
+        return [
+            'allowed' => false,
+            'role' => 'none',
+            'prodeck_role' => 'none',
+            'is_super_admin' => false,
+            'is_observer' => false,
+            'actor' => '',
+        ];
     }
 
     if ($isMember) {
         $actor = (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])));
-        return ['allowed' => true, 'role' => 'commenter', 'actor' => $actor];
+        $r = ($validShare && $shareRole === 'observer') ? 'observer' : 'commenter';
+        return [
+            'allowed' => true,
+            'role' => $r,
+            'prodeck_role' => $r,
+            'is_super_admin' => false,
+            'is_observer' => ($r === 'observer'),
+            'actor' => $actor,
+        ];
     }
-    return ['allowed' => true, 'role' => 'viewer', 'actor' => '访客'];
+    $guestRole = $validShare ? $shareRole : 'viewer';
+    $guestActor = $validShare && !empty($share['note']) ? ('访客(' . mb_substr((string)$share['note'], 0, 16) . ')') : '访客';
+    return [
+        'allowed' => true,
+        'role' => $guestRole,
+        'prodeck_role' => $guestRole,
+        'is_super_admin' => false,
+        'is_observer' => ($guestRole === 'observer'),
+        'actor' => $guestActor,
+    ];
 }
 
 /**
@@ -983,7 +1205,7 @@ function pd_accessible_projects(): array {
         if (!$ctx['allowed']) continue;
         $pid = (int)$p['id'];
         $act = rh_active_version($pid);
-        $openCmts = count(pd_comments($pid, 'open'));
+        $openCmts = $ctx['is_observer'] ? 0 : count(pd_comments($pid, 'open'));
         $rank = pd_role_rank($ctx['role']);
         $out[] = [
             'id' => $pid,
@@ -999,8 +1221,11 @@ function pd_accessible_projects(): array {
             'bytes' => (int)($act['bytes'] ?? 0),
             'open_comments' => $openCmts,
             'role' => $ctx['role'],
-            'can_edit' => $rank >= 3 || $canManage,
-            'can_manage' => $canManage,
+            'prodeck_role' => $ctx['prodeck_role'],
+            'is_observer' => $ctx['is_observer'],
+            'protection' => pd_project_protection($p),
+            'can_edit' => !$ctx['is_observer'] && ($rank >= 3 || $canManage),
+            'can_manage' => !$ctx['is_observer'] && $canManage,
         ];
     }
     return $out;
@@ -1113,21 +1338,238 @@ function rh_set_visibility(int $projectId, string $visibility, string $password 
     return true;
 }
 
-function rh_make_share(string $slug, string $note = '', string $expires = ''): string {
+/**
+ * 更新项目级内容防护与保留策略（protection_json）。
+ */
+function rh_set_protection(int $projectId, array $policy): bool {
+    rh_ensure();
+    $clean = [
+        'no_export' => !empty($policy['no_export']),
+        'no_print' => !empty($policy['no_print']),
+        'no_copy' => !empty($policy['no_copy']),
+        'anti_scrape' => !empty($policy['anti_scrape']),
+        'bind_page_device' => !empty($policy['bind_page_device']),
+        'watermark' => !empty($policy['watermark']),
+        'watermark_text' => mb_substr(trim((string)($policy['watermark_text'] ?? '')), 0, 120),
+        'restrict_observers' => !empty($policy['restrict_observers']),
+        'max_keep_versions' => max(0, min(365, (int)($policy['max_keep_versions'] ?? 0))),
+    ];
+    Database::execute(
+        "UPDATE rh_projects SET protection_json = ?, updated_at = ? WHERE id = ?",
+        [json_encode($clean, JSON_UNESCAPED_UNICODE), date('Y-m-d H:i:s'), $projectId]
+    );
+    return true;
+}
+
+/**
+ * 清理超出保留上限的旧归档版本（永不删除 active 版本与被有效分享链接锁定的版本）。
+ */
+function rh_prune_versions(int $projectId, int $keep = 30): int {
+    rh_ensure();
+    if ($keep < 1) return 0;
+    $proj = Database::query("SELECT slug FROM rh_projects WHERE id = ?", [$projectId]);
+    if (!$proj) return 0;
+    $slug = (string)$proj[0]['slug'];
+    $versions = rh_versions($projectId);
+    if (count($versions) <= $keep) return 0;
+
+    $pinned = [];
+    foreach (rh_shares($projectId) as $s) {
+        if (($s['status'] ?? 'active') === 'active' && ($s['version_mode'] ?? 'latest') === 'pinned' && (int)($s['pinned_version'] ?? 0) > 0) {
+            $pinned[(int)$s['pinned_version']] = true;
+        }
+    }
+
+    $deleted = 0;
+    foreach (array_slice($versions, $keep) as $v) {
+        $vNum = (int)$v['version'];
+        if (($v['status'] ?? '') === 'active' || isset($pinned[$vNum])) continue;
+        Database::execute("DELETE FROM rh_versions WHERE id = ?", [(int)$v['id']]);
+        $dir = rh_root() . '/' . $slug . '/' . $vNum;
+        if (is_dir($dir)) rh_rmtree($dir);
+        $deleted++;
+    }
+    return $deleted;
+}
+
+/**
+ * 返回每个版本号当前被生效分享链接锁定的次数。
+ * @return array<int,int>
+ */
+function rh_version_pinned_share_counts(int $projectId): array {
+    rh_ensure();
+    $counts = [];
+    foreach (rh_shares($projectId) as $s) {
+        if (($s['status'] ?? 'active') !== 'active') continue;
+        if (($s['version_mode'] ?? 'latest') === 'pinned' && (int)($s['pinned_version'] ?? 0) > 0) {
+            $v = (int)$s['pinned_version'];
+            $counts[$v] = ($counts[$v] ?? 0) + 1;
+        }
+    }
+    return $counts;
+}
+
+/**
+ * 创建增强版分享链接（支持版本锁定/最新、过期时间、浏览次数上限、设备绑定限制、登录/口令与内容防护）。
+ * @return array{ok:bool,id?:int,token?:string,error?:string}
+ */
+function rh_make_share_ex(string $slug, array $opts = []): array {
     rh_ensure();
     $p = rh_project($slug);
-    if (!$p) return '';
+    if (!$p) return ['ok' => false, 'error' => '项目不存在'];
+    $pid = (int)$p['id'];
+
+    $versionMode = (($opts['version_mode'] ?? 'latest') === 'pinned') ? 'pinned' : 'latest';
+    $pinnedVersion = (int)($opts['pinned_version'] ?? 0);
+    if ($versionMode === 'pinned') {
+        $vr = Database::query("SELECT version FROM rh_versions WHERE project_id = ? AND version = ?", [$pid, $pinnedVersion]);
+        if (!$vr) return ['ok' => false, 'error' => '指定的锁定版本不存在：v' . $pinnedVersion];
+    } else {
+        $pinnedVersion = 0;
+    }
+
+    $expiresAt = trim((string)($opts['expires_at'] ?? ''));
+    if ($expiresAt !== '') {
+        $ts = strtotime($expiresAt);
+        if ($ts === false) return ['ok' => false, 'error' => '过期时间格式无效'];
+        $expiresAt = date('Y-m-d H:i:s', $ts);
+    }
+
+    $allowedRole = (string)($opts['allowed_role'] ?? 'viewer');
+    if (!in_array($allowedRole, ['observer', 'viewer', 'commenter'], true)) $allowedRole = 'viewer';
+
+    $passcode = trim((string)($opts['passcode'] ?? ''));
+    $passHash = $passcode !== '' ? password_hash($passcode, PASSWORD_DEFAULT) : '';
+
+    // allow_export / allow_print / allow_copy: -1 = 显式禁止, 0 = 跟随项目/角色默认, 1 = 允许（但观察员/受保护项目仍受限）
+    $toTri = static function (mixed $v): int {
+        if ($v === false || $v === '0' || $v === 0 || $v === -1 || $v === '-1') return -1;
+        if ($v === true || $v === '1' || $v === 1) return 1;
+        return 0;
+    };
+
     $token = bin2hex(random_bytes(16));
-    Database::insert('rh_shares', [
-        'project_id' => (int)$p['id'], 'token' => $token, 'note' => $note,
-        'expires_at' => $expires, 'created_at' => date('Y-m-d H:i:s'),
+    $id = Database::insert('rh_shares', [
+        'project_id' => $pid,
+        'token' => $token,
+        'note' => mb_substr(trim((string)($opts['note'] ?? '')), 0, 120),
+        'expires_at' => $expiresAt,
+        'version_mode' => $versionMode,
+        'pinned_version' => $pinnedVersion,
+        'max_views' => max(0, (int)($opts['max_views'] ?? 0)),
+        'view_count' => 0,
+        'max_devices' => max(0, (int)($opts['max_devices'] ?? 0)),
+        'revoke_on_device_mismatch' => !empty($opts['revoke_on_device_mismatch']) ? 1 : 0,
+        'require_login' => !empty($opts['require_login']) ? 1 : 0,
+        'passcode_hash' => $passHash,
+        'allowed_role' => $allowedRole,
+        'allow_export' => array_key_exists('allow_export', $opts) ? $toTri($opts['allow_export']) : 0,
+        'allow_print' => array_key_exists('allow_print', $opts) ? $toTri($opts['allow_print']) : 0,
+        'allow_copy' => array_key_exists('allow_copy', $opts) ? $toTri($opts['allow_copy']) : 0,
+        'watermark_enabled' => !empty($opts['watermark_enabled']) ? 1 : 0,
+        'watermark_text' => mb_substr(trim((string)($opts['watermark_text'] ?? '')), 0, 120),
+        'status' => 'active',
+        'created_by' => trim((string)($opts['created_by'] ?? ($_SESSION['admin_user'] ?? ''))),
+        'last_accessed_at' => '',
+        'revoked_at' => '',
+        'revoked_reason' => '',
+        'created_at' => date('Y-m-d H:i:s'),
     ]);
-    return $token;
+    pd_log_security_event(
+        'share_created',
+        'info',
+        (string)($opts['created_by'] ?? ($_SESSION['admin_user'] ?? '')),
+        $slug,
+        (int)$id,
+        sprintf('创建分享链接（mode=%s%s, exp=%s, max_views=%d, max_devices=%d, role=%s）',
+            $versionMode, $pinnedVersion > 0 ? (' v' . $pinnedVersion) : '',
+            $expiresAt ?: '永久', max(0, (int)($opts['max_views'] ?? 0)),
+            max(0, (int)($opts['max_devices'] ?? 0)), $allowedRole
+        )
+    );
+    return ['ok' => true, 'id' => (int)$id, 'token' => $token];
+}
+
+function rh_make_share(string $slug, string $note = '', string $expires = ''): string {
+    $res = rh_make_share_ex($slug, ['note' => $note, 'expires_at' => $expires]);
+    return !empty($res['ok']) ? (string)$res['token'] : '';
+}
+
+function rh_revoke_share(int $projectId, int $shareId, string $reason = ''): bool {
+    rh_ensure();
+    $rows = Database::query("SELECT id FROM rh_shares WHERE id = ? AND project_id = ?", [$shareId, $projectId]);
+    if (!$rows) return false;
+    Database::execute(
+        "UPDATE rh_shares SET status = 'revoked', revoked_at = ?, revoked_reason = ? WHERE id = ?",
+        [date('Y-m-d H:i:s'), mb_substr(trim($reason) ?: '管理员手动吊销', 0, 200), $shareId]
+    );
+    Database::execute("DELETE FROM pd_page_tokens WHERE share_id = ?", [$shareId]);
+    return true;
+}
+
+function rh_share_devices(int $shareId): array {
+    rh_ensure();
+    return Database::query("SELECT * FROM pd_share_devices WHERE share_id = ? ORDER BY id ASC", [$shareId]);
 }
 
 function rh_shares(int $projectId): array {
     rh_ensure();
     return Database::query("SELECT * FROM rh_shares WHERE project_id = ? ORDER BY id DESC", [$projectId]);
+}
+
+/**
+ * 返回带运行时状态、绑定设备与绝对 URL 的分享列表（供管理界面与 API 展示）。
+ * @return array<int,array<string,mixed>>
+ */
+function rh_shares_enriched(int $projectId, string $slug, int $limit = 30): array {
+    $out = [];
+    foreach (array_slice(rh_shares($projectId), 0, $limit) as $s) {
+        $sid = (int)$s['id'];
+        $status = (string)($s['status'] ?? 'active');
+        if ($status === 'active') {
+            if (!empty($s['expires_at']) && strtotime((string)$s['expires_at']) < time()) {
+                $status = 'expired';
+            } elseif ((int)($s['max_views'] ?? 0) > 0 && (int)($s['view_count'] ?? 0) >= (int)$s['max_views']) {
+                $status = 'exhausted';
+            }
+        }
+        $devs = rh_share_devices($sid);
+        $out[] = [
+            'id' => $sid,
+            'token' => (string)$s['token'],
+            'url' => function_exists('of_abs_url') ? of_abs_url('/p/' . $slug . '?t=' . $s['token']) : ('/p/' . $slug . '?t=' . $s['token']),
+            'note' => (string)($s['note'] ?? ''),
+            'version_mode' => (string)($s['version_mode'] ?? 'latest'),
+            'pinned_version' => (int)($s['pinned_version'] ?? 0),
+            'expires_at' => (string)($s['expires_at'] ?? ''),
+            'max_views' => (int)($s['max_views'] ?? 0),
+            'view_count' => (int)($s['view_count'] ?? 0),
+            'max_devices' => (int)($s['max_devices'] ?? 0),
+            'revoke_on_device_mismatch' => (int)($s['revoke_on_device_mismatch'] ?? 0),
+            'require_login' => (int)($s['require_login'] ?? 0),
+            'has_passcode' => !empty($s['passcode_hash']),
+            'allowed_role' => (string)($s['allowed_role'] ?? 'viewer'),
+            'allow_export' => (int)($s['allow_export'] ?? 0),
+            'allow_print' => (int)($s['allow_print'] ?? 0),
+            'allow_copy' => (int)($s['allow_copy'] ?? 0),
+            'watermark_enabled' => (int)($s['watermark_enabled'] ?? 0),
+            'watermark_text' => (string)($s['watermark_text'] ?? ''),
+            'status' => $status,
+            'created_by' => (string)($s['created_by'] ?? ''),
+            'created_at' => (string)($s['created_at'] ?? ''),
+            'last_accessed_at' => (string)($s['last_accessed_at'] ?? ''),
+            'revoked_at' => (string)($s['revoked_at'] ?? ''),
+            'revoked_reason' => (string)($s['revoked_reason'] ?? ''),
+            'bound_devices' => array_map(static fn(array $d): array => [
+                'device_name' => (string)($d['device_name'] ?? ''),
+                'browser_name' => (string)($d['browser_name'] ?? ''),
+                'ip' => (string)($d['ip'] ?? ''),
+                'first_seen_at' => (string)($d['first_seen_at'] ?? ''),
+                'last_seen_at' => (string)($d['last_seen_at'] ?? ''),
+            ], $devs),
+        ];
+    }
+    return $out;
 }
 
 function rh_share_valid(string $token): ?array {
@@ -1136,8 +1578,124 @@ function rh_share_valid(string $token): ?array {
     $r = Database::query("SELECT * FROM rh_shares WHERE token = ?", [$token]);
     if (!$r) return null;
     $s = $r[0];
+    if (($s['status'] ?? 'active') !== 'active') return null;
     if (!empty($s['expires_at']) && strtotime((string)$s['expires_at']) < time()) return null;
+    if ((int)($s['max_views'] ?? 0) > 0 && (int)($s['view_count'] ?? 0) > (int)$s['max_views']) return null;
     return $s;
+}
+
+/**
+ * 完整评估一条分享链接在当前请求下是否有效（含吊销、过期、次数上限、登录要求、独立口令、设备绑定上限与跨设备吊销）。
+ *
+ * @return array{ok:bool,share?:array<string,mixed>,target_version?:int,need_login?:bool,need_passcode?:bool,device_blocked?:bool,error?:string}
+ */
+function rh_evaluate_share(string $token, int $projectId, bool $countView = false, string $projectSlug = ''): array {
+    if ($token === '') return ['ok' => false, 'error' => '缺少分享令牌'];
+    rh_ensure();
+    $rows = Database::query("SELECT * FROM rh_shares WHERE token = ? AND project_id = ?", [$token, $projectId]);
+    if (!$rows) return ['ok' => false, 'not_found' => true, 'error' => '分享链接无效或不存在'];
+    $s = $rows[0];
+    $sid = (int)$s['id'];
+
+    if (($s['status'] ?? 'active') !== 'active') {
+        $reason = trim((string)($s['revoked_reason'] ?? ''));
+        return ['ok' => false, 'error' => '该分享链接已失效' . ($reason !== '' ? ('（' . $reason . '）') : '')];
+    }
+    if (!empty($s['expires_at']) && strtotime((string)$s['expires_at']) < time()) {
+        return ['ok' => false, 'error' => '该分享链接已于 ' . $s['expires_at'] . ' 过期'];
+    }
+    $maxViews = (int)($s['max_views'] ?? 0);
+    $viewCount = (int)($s['view_count'] ?? 0);
+    if ($maxViews > 0 && (($countView && $viewCount >= $maxViews) || (!$countView && $viewCount > $maxViews))) {
+        return ['ok' => false, 'error' => "该分享链接已达到最大浏览次数限制（{$maxViews} 次）"];
+    }
+    if (!empty($s['require_login']) && empty($_SESSION['admin_login']) && empty($_SESSION['member_id'])) {
+        return ['ok' => false, 'need_login' => true, 'share' => $s, 'error' => '此分享链接要求先登录团队账号'];
+    }
+    if (!empty($s['passcode_hash']) && empty($_SESSION['pd_share_unlock'][$sid])) {
+        return ['ok' => false, 'need_passcode' => true, 'share' => $s, 'error' => '此分享链接需要输入访问口令'];
+    }
+
+    // 设备数限制 & 单设备锁定（超级管理员免受设备锁拦截）
+    $maxDevices = (int)($s['max_devices'] ?? 0);
+    if ($maxDevices > 0 && !pd_is_super_admin()) {
+        $info = pd_detect_client_info();
+        $sdevCookie = pd_read_share_device_cookie($sid);
+        $sdevHash = $sdevCookie !== '' ? hash('sha256', $sdevCookie) : '';
+        $devs = rh_share_devices($sid);
+        $matched = null;
+        if ($sdevHash !== '') {
+            foreach ($devs as $d) {
+                if (hash_equals((string)$d['device_token_hash'], $sdevHash)) {
+                    $osOk = ($d['os_family'] === '' || $d['os_family'] === 'Unknown' || $info['os_family'] === $d['os_family']);
+                    $brOk = ($d['browser_family'] === '' || $d['browser_family'] === 'Unknown' || $info['browser_family'] === $d['browser_family']);
+                    if ($osOk && $brOk) {
+                        $matched = $d;
+                    }
+                    break;
+                }
+            }
+        }
+        $now = date('Y-m-d H:i:s');
+        if ($matched !== null) {
+            Database::execute("UPDATE pd_share_devices SET last_seen_at = ?, ip = ? WHERE id = ?", [$now, $info['ip'], (int)$matched['id']]);
+        } elseif (count($devs) < $maxDevices) {
+            $newRaw = pd_issue_share_device_cookie($sid);
+            Database::insert('pd_share_devices', [
+                'share_id' => $sid,
+                'device_token_hash' => hash('sha256', $newRaw),
+                'device_name' => $info['device_name'],
+                'browser_name' => $info['browser_name'],
+                'os_family' => $info['os_family'],
+                'browser_family' => $info['browser_family'],
+                'ip' => $info['ip'],
+                'first_seen_at' => $now,
+                'last_seen_at' => $now,
+            ]);
+            pd_log_security_event('share_device_bound', 'info', (string)($_SESSION['admin_user'] ?? 'guest'), $projectSlug, $sid, '分享链接绑定设备：' . $info['device_name'] . ' / ' . $info['browser_name'], $info);
+        } else {
+            // 超出设备上限（例如单设备锁定被转发到另一台设备）
+            if (!empty($s['revoke_on_device_mismatch'])) {
+                Database::execute(
+                    "UPDATE rh_shares SET status = 'revoked', revoked_at = ?, revoked_reason = ? WHERE id = ?",
+                    [$now, '检测到跨设备访问（' . $info['device_name'] . ' / ' . $info['browser_name'] . '），链接已自动吊销', $sid]
+                );
+                Database::execute("DELETE FROM pd_page_tokens WHERE share_id = ?", [$sid]);
+            }
+            pd_log_security_event(
+                'share_device_blocked',
+                'warning',
+                (string)($_SESSION['admin_user'] ?? 'guest'),
+                $projectSlug,
+                $sid,
+                '跨设备打开受限分享链接被拒：' . $info['device_name'] . ' / ' . $info['browser_name'],
+                $info
+            );
+            return [
+                'ok' => false,
+                'device_blocked' => true,
+                'error' => !empty($s['revoke_on_device_mismatch'])
+                    ? '此分享链接已绑定原设备，检测到跨设备打开已立即吊销失效。'
+                    : '此分享链接已达到设备绑定上限（仅限原打开设备访问），在当前设备已失效。',
+            ];
+        }
+    }
+
+    if ($countView) {
+        $now = date('Y-m-d H:i:s');
+        Database::execute(
+            "UPDATE rh_shares SET view_count = COALESCE(view_count, 0) + 1, last_accessed_at = ? WHERE id = ?",
+            [$now, $sid]
+        );
+        $s['view_count'] = $viewCount + 1;
+        $s['last_accessed_at'] = $now;
+    }
+
+    $targetVer = (($s['version_mode'] ?? 'latest') === 'pinned' && (int)($s['pinned_version'] ?? 0) > 0)
+        ? (int)$s['pinned_version']
+        : 0;
+
+    return ['ok' => true, 'share' => $s, 'target_version' => $targetVer];
 }
 
 function rh_log_view(int $projectId, int $version, string $path): void {

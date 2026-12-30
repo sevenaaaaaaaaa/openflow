@@ -90,7 +90,8 @@ if (!defined('OF_EMBED')) admin_header('后台使用分析');
         <?php $i = 0; foreach ($sum['pages'] as $slug => $row): if (++$i > 30) break; ?>
           <tr>
             <td style="font-weight:600;font-size:13px"><?= htmlspecialchars($slug) ?></td>
-            <td style="font-size:12px;color:var(--muted)"><a href="<?= htmlspecialchars(admin_pages()[$slug] ?? '#') ?>"><?= htmlspecialchars(admin_pages()[$slug] ?? '—') ?></a></td>
+            <?php $__pageHref = admin_pages()[$slug] ?? ''; ?>
+            <td style="font-size:12px;color:var(--muted)"><?php if ($__pageHref !== '' && admin_path_can_open($__pageHref)): ?><a href="<?= htmlspecialchars($__pageHref) ?>"><?= htmlspecialchars($__pageHref) ?></a><?php else: ?><?= htmlspecialchars($__pageHref !== '' ? $__pageHref : '—') ?><?php endif; ?></td>
             <td style="text-align:right;font-weight:600"><?= (int) $row['pv'] ?></td>
             <td style="text-align:right"><?= (int) $row['uv'] ?></td>
             <td style="font-size:12px;color:var(--muted);white-space:nowrap"><?= htmlspecialchars($row['last']) ?></td>
@@ -113,7 +114,7 @@ if (!defined('OF_EMBED')) admin_header('后台使用分析');
         <?php else: foreach (array_slice($never, 0, 80) as $row): ?>
           <tr>
             <td style="font-size:13px"><?= htmlspecialchars($row['page']) ?></td>
-            <td style="font-size:12px;color:var(--muted)"><a href="<?= htmlspecialchars($row['path']) ?>"><?= htmlspecialchars($row['path']) ?></a></td>
+            <td style="font-size:12px;color:var(--muted)"><?php if (admin_path_can_open((string)$row['path'])): ?><a href="<?= htmlspecialchars($row['path']) ?>"><?= htmlspecialchars($row['path']) ?></a><?php else: ?><?= htmlspecialchars($row['path']) ?><?php endif; ?></td>
           </tr>
         <?php endforeach; endif; ?>
         </tbody>

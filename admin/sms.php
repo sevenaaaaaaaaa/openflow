@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('email');
+require_any_perm(['email', 'sms', 'automation', 'settings'], 'email');
 
 $smsFile = DATA_DIR . '/sms.json';
 $sms = json_read($smsFile);

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['utm-builder', 'automation', 'settings'], 'utm-builder');
 
 // Extract the UTM tool's body content and inline styles
 $utmHtml = file_get_contents(__DIR__ . '/../utm-tool.html');

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('analytics');
+require_any_perm(['analytics', 'insights', 'settings'], 'analytics');
 admin_header('多触点归因');
 $models = AttributionModel::models();
 $selectedModel = $_GET['model'] ?? 'linear';

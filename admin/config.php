@@ -388,15 +388,15 @@ if (empty($users)) {
 // 全量权限清单（唯一真源）。admin 永远等于它——新增权限自动归 admin，
 // 也就不会因为"忘了给 admin 加"而把自己关在门外。角色编辑器也按它出复选框。
 function of_perm_registry(): array {
-    return ['pages', 'articles', 'ingest', 'categories', 'tags', 'topics', 'authors', 'promos', 'landing', 'events', 'courses', 'downloads', 'community-config', 'tasks', 'survey', 'nps', 'campaigns', 'ai-config', 'knowledge', 'sms', 'forms', 'submissions', 'channels', 'wechat-mp', 'social', 'conversion', 'seo', 'seo-tools', 'seo-batch', 'redirects', 'structured', 'geo', 'sentiment', 'seo-console', 'profiling', 'notify-channels', 'cdp', 'themes', 'plugins', 'activity', 'media', 'dam', 'qr', 'utm-builder', 'scripts', 'abtests', 'ma-sync', 'reviews', 'approvals', 'shop-settings', 'commerce', 'navigation', 'site-builder', 'podcasts', 'community-mod', 'automation', 'insights', 'subscription', 'consultation', 'live', 'membership', 'messages', 'storage', 'moderation', 'marketplace', 'flow', 'tracking', 'canvas', 'analytics', 'dashboard', 'crm', 'leads', 'quotes', 'brain', 'cpt', 'export', 'settings', 'evolution', 'devops', 'users', 'email', 'bookmarks', 'follows', 'featured', 'version-diff', 'segments', 'security', 'prodeck'];
+    return ['pages', 'articles', 'ingest', 'categories', 'tags', 'topics', 'authors', 'promos', 'landing', 'events', 'courses', 'downloads', 'community-config', 'tasks', 'survey', 'nps', 'campaigns', 'ai-config', 'knowledge', 'sms', 'forms', 'submissions', 'channels', 'wechat-mp', 'social', 'conversion', 'seo', 'seo-tools', 'seo-batch', 'redirects', 'structured', 'geo', 'sentiment', 'seo-console', 'profiling', 'notify-channels', 'cdp', 'themes', 'plugins', 'activity', 'media', 'dam', 'qr', 'utm-builder', 'scripts', 'abtests', 'ma-sync', 'reviews', 'approvals', 'shop-settings', 'commerce', 'navigation', 'site-builder', 'podcasts', 'community-mod', 'automation', 'insights', 'subscription', 'consultation', 'live', 'membership', 'messages', 'storage', 'moderation', 'marketplace', 'flow', 'tracking', 'canvas', 'analytics', 'dashboard', 'crm', 'leads', 'quotes', 'brain', 'cpt', 'export', 'settings', 'evolution', 'devops', 'users', 'email', 'bookmarks', 'follows', 'featured', 'version-diff', 'segments', 'security', 'prodeck', 'prodeck_observe', 'studio', 'content-hub', 'ecoflow'];
 }
 
 // 内置角色。admin 恒为全量；marketing/sales 是可被 data/roles.json 覆盖的默认值。
 function of_builtin_roles(): array {
     return [
         'admin'     => of_perm_registry(),
-        'marketing' => ['pages', 'articles', 'cpt', 'ingest', 'categories', 'tags', 'topics', 'authors', 'promos', 'landing', 'events', 'courses', 'downloads', 'community-config', 'tasks', 'survey', 'nps', 'campaigns', 'ai-config', 'knowledge', 'sms', 'forms', 'submissions', 'channels', 'wechat-mp', 'social', 'conversion', 'seo', 'seo-tools', 'seo-batch', 'redirects', 'structured', 'geo', 'sentiment', 'seo-console', 'profiling', 'notify-channels', 'cdp', 'themes', 'plugins', 'activity', 'media', 'dam', 'qr', 'utm-builder', 'reviews', 'approvals', 'shop-settings', 'commerce', 'navigation', 'site-builder', 'podcasts', 'community-mod', 'automation', 'insights', 'subscription', 'consultation', 'live', 'membership', 'messages', 'storage', 'moderation', 'marketplace', 'flow', 'tracking', 'canvas', 'analytics', 'dashboard', 'crm', 'email', 'bookmarks', 'follows', 'featured', 'version-diff', 'segments', 'security'],
-        'sales'     => ['dashboard', 'crm', 'leads', 'quotes', 'brain', 'segments', 'consultation', 'insights', 'security'],
+        'marketing' => ['studio', 'content-hub', 'ecoflow', 'pages', 'articles', 'cpt', 'ingest', 'categories', 'tags', 'topics', 'authors', 'promos', 'landing', 'events', 'courses', 'downloads', 'community-config', 'tasks', 'survey', 'nps', 'campaigns', 'ai-config', 'knowledge', 'sms', 'forms', 'submissions', 'channels', 'wechat-mp', 'social', 'conversion', 'seo', 'seo-tools', 'seo-batch', 'redirects', 'structured', 'geo', 'sentiment', 'seo-console', 'profiling', 'notify-channels', 'cdp', 'themes', 'plugins', 'activity', 'media', 'dam', 'qr', 'utm-builder', 'reviews', 'approvals', 'shop-settings', 'commerce', 'navigation', 'site-builder', 'podcasts', 'community-mod', 'automation', 'insights', 'subscription', 'consultation', 'live', 'membership', 'messages', 'storage', 'moderation', 'marketplace', 'flow', 'tracking', 'canvas', 'analytics', 'dashboard', 'crm', 'email', 'bookmarks', 'follows', 'featured', 'version-diff', 'segments', 'security'],
+        'sales'     => ['studio', 'ecoflow', 'dashboard', 'crm', 'leads', 'quotes', 'brain', 'segments', 'consultation', 'insights', 'security'],
     ];
 }
 
@@ -448,6 +448,92 @@ function require_perm(string $perm): void {
     }
 }
 
+// ─── 工作台权限键（D4：五大入口统一守卫 / 侧栏显隐复用同一组权限）────────
+function has_any_perm(array $perms): bool {
+    foreach ($perms as $p) if (is_string($p) && $p !== '' && has_perm($p)) return true;
+    return false;
+}
+
+function require_any_perm(array $perms, string $label = ''): void {
+    if (!has_any_perm($perms)) {
+        http_response_code(403);
+        $role = $_SESSION['admin_role'] ?? '未设置';
+        $user = $_SESSION['admin_user'] ?? '未登录';
+        $need = $label !== '' ? $label : implode(' / ', array_map('strval', $perms));
+        die("权限不足 (角色: {$role}, 用户: {$user}, 所需权限: {$need})，请联系管理员。");
+    }
+}
+
+/**
+ * 工作台入口权限映射：每个入口一个工作台权限键 + 历史细粒度权限别名（向后兼容自定义角色）。
+ * 侧栏显隐与页面守卫统一读取这里，同一个角色看到什么就能进什么。
+ *
+ * @return array<string,array{label:string,perms:array<int,string>}>
+ */
+function of_workspace_access_map(): array {
+    return [
+        'studio'      => ['label' => 'Studio',      'perms' => ['studio', 'settings']],
+        'content-hub' => ['label' => '风媒 MFlow',  'perms' => ['content-hub', 'pages', 'articles', 'tasks', 'community-config', 'dam', 'media', 'seo', 'seo-tools', 'redirects', 'ingest', 'downloads', 'podcasts', 'settings']],
+        'insights'    => ['label' => '洞澜 inFlow', 'perms' => ['insights', 'analytics', 'cdp', 'segments', 'abtests', 'tracking', 'settings']],
+        'automation'  => ['label' => '触级 UserLoop', 'perms' => ['automation', 'email', 'wechat-mp', 'forms', 'social', 'settings']],
+        'ecoflow'     => ['label' => '生态 EcoFlow', 'perms' => ['ecoflow', 'commerce', 'marketplace', 'crm', 'courses', 'plugins', 'events', 'live', 'consultation', 'leads', 'quotes', 'shop-settings', 'navigation', 'settings']],
+    ];
+}
+
+/** 某工作台入口可用的权限列表（供侧栏 perm 与守卫复用）。 */
+function admin_workspace_perms(string $key): array {
+    return of_workspace_access_map()[$key]['perms'] ?? [$key];
+}
+
+/** 当前角色是否可以进入某工作台入口。 */
+function admin_workspace_can(string $key): bool {
+    return has_any_perm(admin_workspace_perms($key));
+}
+
+/** 工作台入口守卫：无任一权限时返回标准 403。 */
+function require_workspace(string $key): void {
+    if (!admin_workspace_can($key)) {
+        $map = of_workspace_access_map();
+        require_any_perm(admin_workspace_perms($key), $key . ($map[$key]['label'] ?? ''));
+    }
+}
+
+/**
+ * D4：后台页面路径 → 当前用户能否打开（用于「使用分析」等全量页面清单视图，避免展示打不开的死链）。
+ * 仅登记守卫比 settings 更严的页面；未登记的页面按默认放行，由页面自身守卫兜底。
+ */
+function admin_path_can_open(string $path): bool {
+    if (!function_exists('admin_slug_from_route')) {
+        require_once dirname(__DIR__) . '/lib/AdminInventory.php';
+    }
+    $slug = admin_slug_from_route($path);
+    $restricted = [
+        'api-permissions' => ['security'],
+        'bookmarks'       => ['bookmarks'],
+        'follows'         => ['follows'],
+        'inbox'           => ['messages'],
+        'landing-pages'   => ['landing', 'conversion', 'pages'],
+        'prodeck'         => ['prodeck'],
+        'roles'           => ['users'],
+        'users'           => ['users'],
+        'debug'           => ['devops'],
+    ];
+    if (!isset($restricted[$slug])) return true;
+    return has_any_perm($restricted[$slug]);
+}
+
+/** 登录后默认落点：按角色真实可访问的工作台顺序回退，避免一登录就撞 403。 */
+function admin_default_home_path(): string {
+    if (admin_workspace_can('studio')) return '/studio';
+    if (admin_workspace_can('content-hub')) return '/content-hub';
+    if (has_any_perm(['landing', 'conversion', 'pages'])) return '/landing-pages';
+    if (admin_workspace_can('insights')) return '/insights';
+    if (admin_workspace_can('automation')) return '/automation';
+    if (admin_workspace_can('ecoflow')) return '/ecoflow';
+    if (has_perm('prodeck')) return '/prodeck';
+    return '/workspace';
+}
+
 // ─── Auth ──────────────────────────────────────────
 /**
  * 校验站内登录回跳路径，严格防御开放重定向（Open Redirect）与响应头注入。
@@ -488,6 +574,15 @@ function require_login(): void {
         }
         header('Location: ' . $to);
         exit;
+    }
+    // 设备绑定在线会话校验（观察员等开启设备锁定的账号，若在其他设备触发销毁则原会话立即失效）
+    if (($_SESSION['admin_role'] ?? '') !== 'admin' && is_file(__DIR__ . '/../lib/ProDeck.php')) {
+        require_once __DIR__ . '/../lib/ProDeck.php';
+        $devSess = pd_enforce_active_device_session();
+        if (empty($devSess['ok'])) {
+            header('Location: /login/?pd_revoked=1');
+            exit;
+        }
     }
     // 结构性 CSRF 收口：每个后台页都在顶部调用 require_login()，把校验放这里，
     // 整类「某个 POST 处理器忘了校验」的漏洞就结构性消失了，而不是逐页去补。
@@ -1244,7 +1339,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261228d');   // 20261228d: 三期空间布局微调（壳层留白/看板/工作区/画布/入口目录）
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261230a');   // 20261230a: 画布保存改称「编排记录」并写明不会自动运行
 
 function admin_header(string $title): void {
 security_headers();
@@ -1660,8 +1755,19 @@ $roleLabel = $roleLabels[$role] ?? $role;
             ['personalize', '个性化', '/automation'],
             ['sales',       '销售',   '/ecoflow'],
         ];
+        // D4：顶栏主导航与侧栏显隐复用同一组工作台权限键
+        $__tabAllowed = [
+            'studio'      => admin_workspace_can('studio'),
+            'touch'       => admin_workspace_can('content-hub') || has_any_perm(['landing', 'conversion', 'pages']),
+            'insight'     => admin_workspace_can('insights'),
+            'personalize' => admin_workspace_can('automation'),
+            'sales'       => admin_workspace_can('ecoflow'),
+        ];
         $__curArea = (string)($_GET['area'] ?? '');
-        foreach ($__tabs as [$tid, $tlabel, $thref]): $tlabel = __a($tlabel);
+        foreach ($__tabs as [$tid, $tlabel, $thref]):
+            if (empty($__tabAllowed[$tid])) continue;
+            if ($tid === 'touch' && !admin_workspace_can('content-hub')) $thref = '/landing-pages';
+            $tlabel = __a($tlabel);
         ?>
         <a href="<?=htmlspecialchars($thref)?>" class="main-tab<?=$__curArea === $tid ? ' on' : ''?>" data-area-tab="<?=htmlspecialchars($tid)?>" onclick="return fcGotoArea('<?=htmlspecialchars($tid)?>', '<?=htmlspecialchars($thref)?>')" title="<?=htmlspecialchars($tlabel)?>"><?=htmlspecialchars($tlabel)?></a>
         <?php endforeach; ?>
@@ -1671,7 +1777,7 @@ $roleLabel = $roleLabels[$role] ?? $role;
       <button class="searchbox" onclick="fcFocusSearch()" aria-label="全局搜索（⌘K）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><span>搜索模块、内容、订单、线索…</span><kbd>⌘K</kbd></button>
     </div>
     <div class="bar-end">
-      <?php if (is_logged_in()):
+      <?php if (is_logged_in() && has_perm('settings')):
       require_once dirname(__DIR__) . '/lib/ProjectProfiles.php';
       $__ppList = project_profile_list();
       $__ppCur  = project_profile_active_id();
@@ -1699,11 +1805,18 @@ $roleLabel = $roleLabels[$role] ?? $role;
         <button class="cbtn" onclick="fcQuickCreate(event)" aria-label="快速新建" title="快速新建" style="font-size:17px;font-weight:700">＋</button>
         <div id="fcQuickMenu" style="display:none;position:absolute;right:0;top:calc(100% + 8px);min-width:200px;background:var(--surface-strong);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:6px;z-index:9980">
           <div style="padding:8px 12px 4px;font-size:var(--fs-xs);color:var(--faint);font-weight:600">快速新建</div>
-          <a href="/article-edit" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">✍️ 写文章</a>
-          <a href="/create?tab=slides" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📊 生成 PPT</a>
-          <a href="/create?tab=script" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎬 视频脚本</a>
-          <a href="/manage-live" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">📡 开播</a>
-          <a href="/landing-pages" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''">🎯 落地页</a>
+          <?php
+          $__quickLinks = [];
+          if (has_any_perm(['articles', 'content-hub', 'settings'])) {
+              $__quickLinks[] = ['/article-edit', '✍️ 写文章'];
+              $__quickLinks[] = ['/create?tab=slides', '📊 生成 PPT'];
+              $__quickLinks[] = ['/create?tab=script', '🎬 视频脚本'];
+          }
+          if (has_any_perm(['live', 'settings'])) $__quickLinks[] = ['/manage-live', '📡 开播'];
+          if (has_any_perm(['landing', 'conversion', 'pages'])) $__quickLinks[] = ['/landing-pages', '🎯 落地页'];
+          foreach ($__quickLinks as [$__qu, $__ql]): ?>
+          <a href="<?=htmlspecialchars($__qu)?>" style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;text-decoration:none;color:inherit;font-size:var(--fs-lg)" onmouseover="this.style.background='var(--hover)'" onmouseout="this.style.background=''"><?=htmlspecialchars($__ql)?></a>
+          <?php endforeach; ?>
         </div>
       </div>
       <button class="cbtn" onclick="fcToggleTheme()" aria-label="切换明暗主题" title="切换明暗主题">🌙</button>
@@ -1719,15 +1832,21 @@ $roleLabel = $roleLabels[$role] ?? $role;
         <?php endforeach; ?>
         <?php if ($unreadCount === 0): ?><div class="notif-item"><div class="msg" style="text-align:center;padding:12px">暂无新通知</div></div><?php endif; ?>
       </div>
+      <?php
+      // 系统区内容在悬停面板里展开(侧栏不再有系统区);需要 admin-nav
+      if (!function_exists('admin_nav_system_area')) require_once dirname(__DIR__) . '/includes/admin-nav.php';
+      $__gearArea = function_exists('admin_nav_system_area') ? admin_nav_system_area() : ['groups' => []];
+      $__gearGroups = array_values(array_filter($__gearArea['groups'] ?? [], static fn($gg) => !empty($gg['items'])));
+      if ($__gearGroups):
+      ?>
       <div class="gear-wrap">
+        <?php if (has_perm('settings')): ?>
         <a href="/settings" class="cbtn" aria-label="系统设置" title="系统设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.35.14.74.01 1.09"/></svg></a>
+        <?php else: ?>
+        <span class="cbtn" aria-label="系统与设置" title="系统与设置" style="cursor:default"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.35.14.74.01 1.09"/></svg></span>
+        <?php endif; ?>
         <div class="gear-menu" role="menu" aria-label="系统与设置">
-          <?php
-          // 系统区内容在悬停面板里展开(侧栏不再有系统区);需要 admin-nav
-          if (!function_exists('admin_nav_system_area')) require_once dirname(__DIR__) . '/includes/admin-nav.php';
-          $__gearArea = function_exists('admin_nav_system_area') ? admin_nav_system_area() : ['groups' => []];
-          foreach (($__gearArea['groups'] ?? []) as $__gg):
-              if (!($__gg['items'] ?? [])) continue; ?>
+          <?php foreach ($__gearGroups as $__gg): ?>
           <div class="g-h"><?=htmlspecialchars($__gg['label'] ?? '')?></div>
           <div class="g-grid">
             <?php foreach ($__gg['items'] as $__gi): ?>
@@ -1737,6 +1856,7 @@ $roleLabel = $roleLabels[$role] ?? $role;
           <?php endforeach; ?>
         </div>
       </div>
+      <?php endif; ?>
       <span class="who" title="<?=htmlspecialchars($name)?> · <?=htmlspecialchars($roleLabel)?>"><span class="ava"><?=htmlspecialchars(mb_substr($name,0,1))?></span></span>
       <a href="/logout" class="cbtn" aria-label="退出登录" title="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="m10 8-4 4 4 4M6 12h11"/></svg></a>
     </div>
@@ -2183,6 +2303,15 @@ window.fcMarkErrors = function(errors) {
         bodyEl.innerHTML='<div class="text-sm text-muted">拉取上下文失败，请刷新重试。</div>';
       });
   };
+  // D9：所有列表页「速览」按钮统一走 data-of-drawer 委托，避免各页手写内联 onclick
+  document.addEventListener('click', function(e){
+    var el = e.target && e.target.closest ? e.target.closest('[data-of-drawer]') : null;
+    if(!el) return;
+    e.preventDefault();
+    var kind = el.getAttribute('data-of-drawer') || '';
+    var id = el.getAttribute('data-of-drawer-id') || '';
+    if(kind && window.ofOpenDrawer) window.ofOpenDrawer(kind, {id: id});
+  });
 })();
 </script>
 <!-- ═══ 全局 AI 小助手 ═══ -->
@@ -2881,8 +3010,44 @@ function pagination_html(array $pag, string $urlBase): string {
     return $html;
 }
 
-function flash(string $type, string $text): void {
-    $_SESSION['_flash'] = ['type' => $type, 'text' => $text];
+function flash(string $type, string $text, array $extra = []): void {
+    $_SESSION['_flash'] = array_merge(['type' => $type, 'text' => $text], $extra);
+}
+
+/**
+ * 读取本次 flash 附带的扩展数据（如 created_slug / penny_result），不消费；由 admin_footer 统一清理。
+ */
+function flash_extra(string $key, mixed $default = null): mixed {
+    if (!isset($_SESSION['_flash']) || !is_array($_SESSION['_flash'])) return $default;
+    return $_SESSION['_flash'][$key] ?? $default;
+}
+
+/**
+ * 工作区写操作统一 PRG 出口：成功 → flash 并 303 回当前页，避免刷新重复提交；错误/不可重定向时返回 false 原地展示。
+ */
+function admin_workspace_prg(string $type, string $message, array $extra = [], ?string $url = null): bool {
+    if ($type === 'error' || $message === '') return false;
+    if (PHP_SAPI === 'cli' || headers_sent()) return false;
+    if (session_status() !== PHP_SESSION_ACTIVE) return false;
+    if ($url === null) {
+        $url = (string)($_SERVER['REQUEST_URI'] ?? '');
+    }
+    if ($url === '' || $url[0] !== '/' || str_starts_with($url, '//') || preg_match('/[\r\n]/', $url)) $url = '/';
+    flash($type, $message, $extra);
+    header('Location: ' . $url, true, 303);
+    exit;
+}
+
+/**
+ * 标准化「速览」抽屉触发器（D9）。
+ * 列表页统一输出 data-of-drawer，由 admin_footer 的全局委托监听调用 window.ofOpenDrawer。
+ */
+function admin_drawer_trigger(string $kind, string $id, string $label = '👁 速览', string $class = 'btn btn-ghost btn-sm'): string {
+    if ($kind === '' || $id === '') return '';
+    return '<button type="button" class="' . htmlspecialchars($class, ENT_QUOTES) . '"'
+        . ' data-of-drawer="' . htmlspecialchars($kind, ENT_QUOTES) . '"'
+        . ' data-of-drawer-id="' . htmlspecialchars($id, ENT_QUOTES) . '">'
+        . htmlspecialchars($label) . '</button>';
 }
 
 /**

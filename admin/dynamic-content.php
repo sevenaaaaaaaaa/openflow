@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/DynamicContent.php';
 require_login();
-require_perm('settings');
+require_any_perm(['automation', 'campaigns', 'settings'], 'automation');
 
 $rules = DynamicContent::all();
 $message = '';

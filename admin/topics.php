@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('topics');
+require_any_perm(['topics', 'content-hub', 'settings'], 'topics');
 
 $message = '';
 $topics = get_topics();

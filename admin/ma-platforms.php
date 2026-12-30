@@ -9,7 +9,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('cdp');
+require_any_perm(['cdp', 'insights', 'settings'], 'cdp');
 
 function ma_file(): string { return DATA_DIR . '/ad_platforms.json'; }
 function ma_read(): array { $r = json_read(ma_file()); return is_array($r) ? $r : []; }

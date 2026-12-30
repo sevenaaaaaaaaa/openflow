@@ -7,21 +7,28 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
+require_workspace('content-hub');
 
 /** 经典内容库子页映射（继续保留 OF_EMBED 零重复渲染，兼容所有旧链接 ?tab=articles|pages|downloads|podcasts） */
 function content_hub_tabs(): array {
     return [
         'articles'  => ['文章',     'articles.php',   'articles'],
-        'pages'     => ['页面',     'pages-list.php', 'settings'],
+        'pages'     => ['页面',     'pages-list.php', 'pages'],
         'downloads' => ['下载',     'downloads.php',  'downloads'],
-        'podcasts'  => ['播客视频', 'podcasts.php',   'settings'],
+        'podcasts'  => ['播客视频', 'podcasts.php',   'podcasts'],
     ];
 }
+
+// 统一权限模型（D4）：content-hub 工作台键 / settings 兼容 / 各域历史细粒度权限，任一命中即可进入对应域
+$hubCan = static function (array $perms): bool {
+    if (has_perm('content-hub') || has_perm('settings')) return true;
+    return has_any_perm($perms);
+};
 
 $legacySubTabs = content_hub_tabs();
 $allowedLegacy = [];
 foreach ($legacySubTabs as $k => $t) {
-    if (!function_exists('has_perm') || has_perm($t[2])) $allowedLegacy[$k] = $t;
+    if ($hubCan((array)$t[2])) $allowedLegacy[$k] = $t;
 }
 
 // 顶层 7 大域标签（全量承载风媒 MFlow 所有能力）
@@ -34,11 +41,28 @@ $topDomains = [
     'seo'       => 'SEO 与 GEO',
     'io'        => '数据进出 · ConFlow',
 ];
+$domainPerms = [
+    'mflow'     => ['pages', 'articles'],
+    'calendar'  => ['tasks'],
+    'structure' => ['community-config', 'articles'],
+    'assets'    => ['dam', 'media'],
+    'seo'       => ['seo', 'seo-tools', 'redirects'],
+    'io'        => ['ingest'],
+];
+$allowedDomains = [];
+foreach ($topDomains as $dk => $dl) {
+    if ($dk === 'articles') {
+        if (isset($allowedLegacy['articles'])) $allowedDomains[$dk] = $dl;
+        continue;
+    }
+    if ($hubCan($domainPerms[$dk])) $allowedDomains[$dk] = $dl;
+}
 
-$tab = (string)($_GET['tab'] ?? 'mflow');
+// D1 规范化：顶级参数统一为 ?tab=；无权/非法页签回退到当前角色首个可用域
+$tab = (string)($_GET['tab'] ?? '');
 $isLegacyLibraryTab = isset($allowedLegacy[$tab]);
-if (!$isLegacyLibraryTab && !isset($topDomains[$tab])) {
-    $tab = 'mflow';
+if (!$isLegacyLibraryTab && !isset($allowedDomains[$tab])) {
+    $tab = (string)(array_key_first($allowedDomains) ?? 'mflow');
 }
 $activeDomain = $isLegacyLibraryTab ? 'articles' : $tab;
 
@@ -49,6 +73,7 @@ $seoSub = 'tools';
 $seoCenterTab = null;
 $seoCenterAllowed = [];
 $seoPost = ['msg' => '', 'type' => 'success', 'report' => null];
+$seoIfPostRes = null;
 if ($tab === 'seo') {
     require_once dirname(__DIR__) . '/lib/MFlowSeoSignals.php';
     // 复用 SEO 中心的 tab 定义与权限表，但不在本页重复渲染它的外壳和二级栏
@@ -56,7 +81,7 @@ if ($tab === 'seo') {
     include __DIR__ . '/seo-center.php';
     unset($GLOBALS['__seo_center_tabs_only']);
     foreach (seo_center_tabs() as $seoCk => $seoCt) {
-        if (!function_exists('has_perm') || has_perm($seoCt[2])) $seoCenterAllowed[$seoCk] = $seoCt;
+        if ($hubCan([(string)$seoCt[2]])) $seoCenterAllowed[$seoCk] = $seoCt;
     }
     $seoSub = (string)($_GET['sub'] ?? 'tools');
     $seoCenterTab = mflow_seo_center_tab_for_sub($seoSub);
@@ -69,6 +94,10 @@ if ($tab === 'seo') {
         seo_console_handle_google_actions();
     }
     $seoPost = mflow_seo_handle_post();
+    if (in_array($seoSub, ['feed', 'verify'], true) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
+        $seoIfPostRes = inflow_handle_post();
+    }
 }
 
 $conflowEnabled = class_exists('PluginSystem') && PluginSystem::is_enabled('conflow-bridge');
@@ -79,6 +108,9 @@ $hubMsgType = 'success';
 // 支持在「数据进出 · ConFlow」页签直接一键导出文章为 Litmus Markdown 包
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['mflow_io_act'])) {
     csrf_verify();
+    if (!isset($allowedDomains['io'])) {
+        require_any_perm(['content-hub', 'ingest', 'settings'], 'content-hub:io');
+    }
     $ioAct = (string)$_POST['mflow_io_act'];
     if ($ioAct === 'conflow_export') {
         $aid = trim((string)($_POST['article_id'] ?? ''));
@@ -91,10 +123,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['mflow_io_a
             $hubMsg = !empty($res['ok'])
                 ? '已通过 ConFlow 插件导出为 Litmus 标准 Markdown 包：' . (string)($res['filename'] ?? '')
                 : ('导出失败：' . (string)($res['error'] ?? '未找到文章'));
+            if ($hubMsgType !== 'error' && function_exists('admin_workspace_prg')) {
+                admin_workspace_prg($hubMsgType, $hubMsg, ['conflow_export_result' => $res]);
+            }
         }
         $tab = 'io';
         $activeDomain = 'io';
     }
+}
+if (!is_array($conflowExportResult) && function_exists('flash_extra')) {
+    $fx = flash_extra('conflow_export_result');
+    if (is_array($fx)) $conflowExportResult = $fx;
+}
+$mfPostRes = null;
+if ($tab === 'mflow' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['mf_action'])) {
+    require_once dirname(__DIR__) . '/lib/MFlowWorkspace.php';
+    $mfPostRes = mflow_handle_post();
 }
 
 admin_header('风媒 MFlow · 内容全量中心');
@@ -107,18 +151,18 @@ admin_header('风媒 MFlow · 内容全量中心');
         'tag' => '触达 Touch · 全量内容引擎',
         'tagline' => '选题、创作、分发与 SEO，一个内容工作台。',
         'help' => ['title' => 'MFlow 内容中心', 'text' => '内容生产看板、内容库、内容日历、内容结构、素材库 DAM、SEO/GEO 与数据进出（含官方 ConFlow × Litmus 插件）统一归口。'],
-        'actions' => [
-            ['label' => '✍️ 写文章', 'href' => '/article-edit', 'class' => 'btn btn-primary btn-sm'],
-            ['label' => '🎬 创作台', 'href' => '/create', 'class' => 'btn btn-ghost btn-sm'],
-        ],
-        'more' => [
-            ['label' => '🧩 扩展内容插件', 'href' => '/ecoflow?tab=ecosystem'],
-        ],
+        'actions' => array_values(array_filter([
+            $hubCan(['articles']) ? ['label' => '✍️ 写文章', 'href' => '/article-edit', 'class' => 'btn btn-primary btn-sm'] : null,
+            $hubCan(['articles']) ? ['label' => '🎬 创作台', 'href' => '/create', 'class' => 'btn btn-ghost btn-sm'] : null,
+        ])),
+        'more' => array_values(array_filter([
+            admin_workspace_can('ecoflow') ? ['label' => '🧩 扩展内容插件', 'href' => '/ecoflow?tab=ecosystem'] : null,
+        ])),
     ]) ?>
 
     <?php
     $hubTabs = [];
-    foreach ($topDomains as $dk => $dl) {
+    foreach ($allowedDomains as $dk => $dl) {
         $hubTabs[] = ['label' => $dl, 'href' => '/content-hub?tab=' . urlencode($dk), 'on' => $dk === $activeDomain];
     }
     echo admin_tab_nav($hubTabs, [
@@ -148,9 +192,10 @@ admin_header('风媒 MFlow · 内容全量中心');
         require_once dirname(__DIR__) . '/lib/MFlowWorkspace.php';
         mflow_render_workspace([
             'base_url'    => '/content-hub',
-            'tab_param'   => 'mftab',
+            'tab_param'   => 'sub',
             'fixed_query' => ['tab' => 'mflow'],
             'embedded'    => true,
+            'post_result' => $mfPostRes,
         ]);
         ?>
 
@@ -166,19 +211,19 @@ admin_header('风媒 MFlow · 内容全量中心');
 
       <?php elseif ($tab === 'calendar'): ?>
         <?php
-        $calQuickLinks = [
-            ['/create',        '🎬 创作台'],
-            ['/trend-radar',   '🔥 热点雷达'],
-            ['/product-scout', '🔎 产品发现'],
-            ['/tasks',         '📋 生产任务'],
-            ['/publish',       '🚀 内容分发'],
-            ['/channels',      '📡 分发渠道'],
-        ];
-        $calMoreLinks = [
-            ['/help-center',   '📖 帮助中心'],
-            ['/version-diff',  '🔀 版本对比'],
-            ['/collaborators', '🤝 外部协作'],
-        ];
+        $calQuickLinks = array_values(array_filter([
+            $hubCan(['articles']) ? ['/create',        '🎬 创作台'] : null,
+            $hubCan(['tasks', 'articles']) ? ['/trend-radar',   '🔥 热点雷达'] : null,
+            $hubCan(['articles']) ? ['/product-scout', '🔎 产品发现'] : null,
+            $hubCan(['tasks']) ? ['/tasks',         '📋 生产任务'] : null,
+            $hubCan(['articles']) ? ['/publish',       '🚀 内容分发'] : null,
+            $hubCan(['channels']) ? ['/channels',      '📡 分发渠道'] : null,
+        ]));
+        $calMoreLinks = array_values(array_filter([
+            $hubCan(['articles']) ? ['/help-center',   '📖 帮助中心'] : null,
+            $hubCan(['articles', 'version-diff']) ? ['/version-diff',  '🔀 版本对比'] : null,
+            $hubCan(['articles']) ? ['/collaborators', '🤝 外部协作'] : null,
+        ]));
         ?>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px">
           <?php foreach ($calQuickLinks as [$u, $t]): ?>
@@ -194,29 +239,25 @@ admin_header('风媒 MFlow · 内容全量中心');
           </details>
         </div>
         <div id="hubCalendar" class="hub-native">
-          <?php if (!function_exists('has_perm') || has_perm('settings')): ?>
-            <?php (static function (): void { include __DIR__ . '/content-calendar.php'; })(); ?>
-          <?php else: ?>
-            <?=empty_state('需要设置权限', '内容日历仅对拥有设置权限的管理员开放。', '返回生产看板', '/content-hub?tab=mflow')?>
-          <?php endif; ?>
+          <?php (static function (): void { include __DIR__ . '/content-calendar.php'; })(); ?>
         </div>
 
       <?php elseif ($tab === 'structure'): ?>
         <?php
-        $structurePrimary = [
-            ['/categories?type=article', '📂 分类管理',       '文章、下载、课程统一分类树'],
-            ['/manage-topics',           '🏷️ 专题聚合',       '系列专题策划与内容归组'],
-            ['/manage-authors',          '✍️ 作者管理',       '主理人、特约作者与专栏署名'],
-            ['/cpt',                     '🧱 自定义内容类型', '案例库、工具库等结构化模型'],
-            ['/content-i18n',            '🌍 内容多语言',     '多语种版本映射与翻译同步'],
-            ['/table-views',             '📊 多维表格视图',   '表格 / 看板 / 日历 / 甘特多视图'],
-        ];
-        $structureGovernance = [
-            ['/community-config',        '🏠 社区与展示配置', '站点频道、精选布局与展示开关'],
-            ['/featured',                '⭐ 推荐位与广告',   '首页推荐位、站内投放与广告位'],
-            ['/community-mod',           '💬 社区与评论治理', '帖子、评论审核与风控举报'],
-            ['/approvals',               '✅ 内容与资质审核', '外部投稿审核与审核规则配置'],
-        ];
+        $structurePrimary = array_values(array_filter([
+            $hubCan(['categories']) ? ['/categories?type=article', '📂 分类管理',       '文章、下载、课程统一分类树'] : null,
+            $hubCan(['topics']) ? ['/manage-topics',           '🏷️ 专题聚合',       '系列专题策划与内容归组'] : null,
+            $hubCan(['authors']) ? ['/manage-authors',          '✍️ 作者管理',       '主理人、特约作者与专栏署名'] : null,
+            $hubCan(['cpt']) ? ['/cpt',                     '🧱 自定义内容类型', '案例库、工具库等结构化模型'] : null,
+            $hubCan(['articles']) ? ['/content-i18n',            '🌍 内容多语言',     '多语种版本映射与翻译同步'] : null,
+            $hubCan(['cpt']) ? ['/table-views',             '📊 多维表格视图',   '表格 / 看板 / 日历 / 甘特多视图'] : null,
+        ]));
+        $structureGovernance = array_values(array_filter([
+            $hubCan(['community-config']) ? ['/community-config',        '🏠 社区与展示配置', '站点频道、精选布局与展示开关'] : null,
+            $hubCan(['featured']) ? ['/featured',                '⭐ 推荐位与广告',   '首页推荐位、站内投放与广告位'] : null,
+            $hubCan(['community-mod']) ? ['/community-mod',           '💬 社区与评论治理', '帖子、评论审核与风控举报'] : null,
+            $hubCan(['approvals']) ? ['/approvals',               '✅ 内容与资质审核', '外部投稿审核与审核规则配置'] : null,
+        ]));
         ?>
         <div class="card of-entry-panel" style="margin-bottom:12px">
           <div class="of-entry-head">
@@ -228,6 +269,7 @@ admin_header('风媒 MFlow · 内容全量中心');
             <a class="of-entry-card" href="<?=htmlspecialchars($u)?>" title="<?=htmlspecialchars($t . ' · ' . $d)?>"><strong><?=htmlspecialchars($t)?></strong><span><?=htmlspecialchars($d)?></span></a>
             <?php endforeach; ?>
           </div>
+          <?php if (!empty($structureGovernance)): ?>
           <details class="of-entry-more">
             <summary>展示与社区治理（<?=count($structureGovernance)?>）</summary>
             <div class="of-entry-links">
@@ -236,6 +278,7 @@ admin_header('风媒 MFlow · 内容全量中心');
               <?php endforeach; ?>
             </div>
           </details>
+          <?php endif; ?>
         </div>
 
       <?php elseif ($tab === 'assets'): ?>
@@ -244,10 +287,10 @@ admin_header('风媒 MFlow · 内容全量中心');
             <h2>🖼️ 素材库 DAM</h2>
             <?=admin_help('素材库说明', '全站图片、音视频、品牌素材与免费正版图库统一收纳进风媒 MFlow 素材底座。')?>
           </div>
-          <div class="mf-hub-grid">
-            <a class="mf-hub-card" href="/dam" title="数字资产库 DAM · 品牌素材分类、标签检索、R2/CDN 同步与复用统计"><strong>💎 数字资产库 DAM</strong><span>分类、标签检索、R2/CDN 同步与复用</span></a>
-            <a class="mf-hub-card" href="/media" title="多媒体上传与管理 · 本地与对象存储媒体文件批量管理"><strong>📁 多媒体上传与管理</strong><span>本地与对象存储媒体批量管理</span></a>
-            <a class="mf-hub-card" href="/stock-photos" title="免费正版图库 · 一键搜图、配封面与自动归档入库"><strong>📷 免费正版图库</strong><span>搜图、配封面与自动归档入库</span></a>
+          <div class="of-entry-grid">
+            <?php if ($hubCan(['dam', 'media'])): ?><a class="of-entry-card" href="/dam" title="数字资产库 DAM · 品牌素材分类、标签检索、R2/CDN 同步与复用统计"><strong>💎 数字资产库 DAM</strong><span>分类、标签检索、R2/CDN 同步与复用</span></a><?php endif; ?>
+            <?php if ($hubCan(['media'])): ?><a class="of-entry-card" href="/media" title="多媒体上传与管理 · 本地与对象存储媒体文件批量管理"><strong>📁 多媒体上传与管理</strong><span>本地与对象存储媒体批量管理</span></a><?php endif; ?>
+            <?php if ($hubCan(['media'])): ?><a class="of-entry-card" href="/stock-photos" title="免费正版图库 · 一键搜图、配封面与自动归档入库"><strong>📷 免费正版图库</strong><span>搜图、配封面与自动归档入库</span></a><?php endif; ?>
           </div>
         </div>
 
@@ -267,13 +310,13 @@ admin_header('风媒 MFlow · 内容全量中心');
         }
         echo admin_tab_nav($seoTabItems, ['class' => 'of-flow-tabs-sub', 'aria' => 'SEO 与 GEO 视图']);
         ?>
-        <p class="text-sm text-muted" style="margin:-8px 0 14px" title="报告环比、衰减页、情报与验证状态自动同步到 inFlow Glance">环比 / 情报 / 验证自动同步到 <a href="/insights?tab=glance">inFlow Glance</a></p>
+        <p class="text-sm text-muted" style="margin:-8px 0 14px" title="报告环比、衰减页、情报与验证状态自动同步到 inFlow Glance">环比 / 情报 / 验证自动同步到 <?php if (admin_workspace_can('insights')): ?><a href="/insights?tab=glance">inFlow Glance</a><?php else: ?>inFlow Glance<?php endif; ?></p>
         <?php if ($seoPost['msg'] !== ''): ?><?=msg($seoPost['type'], $seoPost['msg'])?><?php endif; ?>
 
         <?php if ($seoSub === 'reports'): ?>
           <?php mflow_seo_render_reports($seoPost['report']); ?>
         <?php elseif ($seoSub === 'feed' || $seoSub === 'verify'): ?>
-          <?php inflow_render_workspace(['base_url' => '/content-hub', 'fixed_query' => ['tab' => 'seo'], 'sub_param' => 'sub', 'sub' => $seoSub, 'embedded' => true, 'render_tabs' => false]); ?>
+          <?php inflow_render_workspace(['base_url' => '/content-hub', 'fixed_query' => ['tab' => 'seo'], 'sub_param' => 'sub', 'sub' => $seoSub, 'embedded' => true, 'render_tabs' => false, 'post_result' => $seoIfPostRes]); ?>
         <?php elseif ($seoCenterTab !== null && isset($seoCenterAllowed[$seoCenterTab])): ?>
           <div class="seo-tab-body hub-native">
             <?php
@@ -291,10 +334,10 @@ admin_header('风媒 MFlow · 内容全量中心');
             <h2>🔍 SEO 与 GEO 增长引擎</h2>
             <?=admin_help('SEO / GEO 说明', '覆盖搜索引擎优化、大模型引用监控（GEO）、舆情监测以及用户问卷与 NPS 反馈采集。')?>
           </div>
-          <div class="mf-hub-grid">
+          <div class="of-entry-grid">
             <?php foreach ([
                 ['/geo',                         '🤖 GEO 话题监控',    '追踪 AI 搜索引用与话题表现'],
-                ['/content-hub?tab=mflow&mftab=multilang', '🌐 10 语言 & AI 引用缺口', '多语种重写与 AI 引用缺口建稿'],
+                ['/content-hub?tab=mflow&sub=multilang', '🌐 10 语言 & AI 引用缺口', '多语种重写与 AI 引用缺口建稿'],
                 ['/sentiment',                   '💬 舆情监测',        '全网品牌口碑与竞品讨论热度'],
                 ['/manage-survey',               '📝 问卷调研',        '调研表单设计与回收统计'],
                 ['/manage-nps',                  '⭐ NPS 口碑评分',    '净推荐值采集与裂变推广联动'],
@@ -302,7 +345,7 @@ admin_header('风媒 MFlow · 内容全量中心');
                 [mflow_seo_url('feed'),          '📡 外部情报流',      '外部趋势 / 竞品 / AI 引用情报'],
                 [mflow_seo_url('verify'),        '⏱️ 14 天效果验证',   '动作上线后 14 天回看效果'],
             ] as [$u, $t, $d]): ?>
-            <a class="mf-hub-card" href="<?=htmlspecialchars($u)?>" title="<?=htmlspecialchars($t . ' · ' . $d)?>"><strong><?=htmlspecialchars($t)?></strong><span><?=htmlspecialchars($d)?></span></a>
+            <a class="of-entry-card" href="<?=htmlspecialchars($u)?>" title="<?=htmlspecialchars($t . ' · ' . $d)?>"><strong><?=htmlspecialchars($t)?></strong><span><?=htmlspecialchars($d)?></span></a>
             <?php endforeach; ?>
           </div>
         </div>
@@ -327,8 +370,8 @@ admin_header('风媒 MFlow · 内容全量中心');
               <p class="text-sm text-muted" style="margin:6px 0 0">Litmus 知识 OS 官方内容插件</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a class="btn btn-primary btn-sm" href="/plugin-admin/conflow-bridge">打开 ConFlow 插件控制台</a>
-              <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">查看 EcoFlow 插件生态 →</a>
+              <?php if (has_any_perm(['plugins', 'settings'])): ?><a class="btn btn-primary btn-sm" href="/plugin-admin/conflow-bridge">打开 ConFlow 插件控制台</a><?php endif; ?>
+              <?php if (admin_workspace_can('ecoflow')): ?><a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">查看 EcoFlow 插件生态 →</a><?php endif; ?>
             </div>
           </div>
 
@@ -363,10 +406,10 @@ admin_header('风媒 MFlow · 内容全量中心');
 
         <div class="card">
           <h3 style="margin:0 0 10px">🔄 通用数据进出与迁移工具</h3>
-          <div class="mf-hub-grid">
-            <a class="mf-hub-card" href="/ingest" title="外部导入 Ingest · 批量导入 Markdown / RSS / URL / Notion / 第三方文章"><strong>📥 外部导入（Ingest）</strong><span>批量导入 Markdown / RSS / URL / Notion</span></a>
-            <a class="mf-hub-card" href="/data-export" title="数据导出 · 整站文章、页面、SEO 与结构化 JSON/Markdown 备份导出"><strong>📤 数据导出</strong><span>文章、页面、SEO 与结构化备份导出</span></a>
-            <a class="mf-hub-card" href="/migrate" title="数据迁移 · 从 WordPress / Ghost / Hexo / Typecho 一键迁入 OpenFlow"><strong>🚚 数据迁移</strong><span>从 WordPress / Ghost / Hexo 等一键迁入</span></a>
+          <div class="of-entry-grid">
+            <a class="of-entry-card" href="/ingest" title="外部导入 Ingest · 批量导入 Markdown / RSS / URL / Notion / 第三方文章"><strong>📥 外部导入（Ingest）</strong><span>批量导入 Markdown / RSS / URL / Notion</span></a>
+            <a class="of-entry-card" href="/data-export" title="数据导出 · 整站文章、页面、SEO 与结构化 JSON/Markdown 备份导出"><strong>📤 数据导出</strong><span>文章、页面、SEO 与结构化备份导出</span></a>
+            <a class="of-entry-card" href="/migrate" title="数据迁移 · 从 WordPress / Ghost / Hexo / Typecho 一键迁入 OpenFlow"><strong>🚚 数据迁移</strong><span>从 WordPress / Ghost / Hexo 等一键迁入</span></a>
           </div>
         </div>
       <?php endif; ?>
@@ -377,11 +420,6 @@ admin_header('风媒 MFlow · 内容全量中心');
 <style>
 .hub-actions{margin-left:auto;display:flex;gap:8px;padding:6px 0;align-items:center}
 .hub-actions:empty{display:none}
-.mf-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-.mf-hub-card{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);text-decoration:none;color:inherit;transition:.15s}
-.mf-hub-card:hover{border-color:var(--accent);background:var(--surface)}
-.mf-hub-card strong{font-size:var(--fs-md);line-height:1.4}
-.mf-hub-card span{font-size:var(--fs-sm);color:var(--muted);line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:840px){#hubTabs{flex-wrap:wrap}#hubTabs .hub-actions{margin-left:0;width:100%;flex-wrap:wrap;padding:0 0 4px}}
 .hub-tab-body > h1:first-child{display:none}
 .hub-tab-body > .flex > h1{display:none}

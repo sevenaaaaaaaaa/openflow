@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'ingest', 'content-hub', 'settings'], 'ingest');
 
 $configFile = DATA_DIR . '/ingest-config.json';
 $config = json_read($configFile);

@@ -10,7 +10,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CptSystem.php';
 require_once __DIR__ . '/../lib/TableView.php';
 require_login();
-require_perm('cpt');
+require_any_perm(['cpt', 'content-hub', 'settings'], 'cpt');
 
 $types = cpt_types();
 $curType = preg_replace('/[^a-z0-9-]/', '', (string) ($_GET['type'] ?? ''));

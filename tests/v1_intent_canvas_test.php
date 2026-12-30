@@ -50,7 +50,9 @@ $adminUrlOk = static function (string $u): bool {
     switch ($name) {
         case 'content-hub':
             if (!in_array((string)($q['tab'] ?? 'mflow'), ['mflow', 'articles', 'calendar', 'structure', 'assets', 'seo', 'io'], true)) return false;
-            if (isset($q['mftab']) && !in_array((string)$q['mftab'], ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'], true)) return false;
+            $mfSubs = ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'];
+            if ((string)($q['tab'] ?? 'mflow') === 'mflow' && isset($q['sub']) && !in_array((string)$q['sub'], $mfSubs, true)) return false;
+            if (isset($q['mftab']) && !in_array((string)$q['mftab'], $mfSubs, true)) return false;
             if (isset($q['sub']) && ((string)($q['tab'] ?? '') === 'seo') && !in_array((string)$q['sub'], ['tools', 'center', 'audit', 'batch', 'console', 'structured', 'images', 'redirects', 'bots', 'reports', 'feed', 'verify'], true)) return false;
             break;
         case 'landing-pages':
@@ -78,10 +80,10 @@ foreach ($cat as $nid => $node) {
     if (!$adminUrlOk($du)) $badDeep[] = $nid . ':' . $du;
 }
 $check($badDeep === [], 'V1 全部节点深链均命中现行后台页签/锚点白名单', implode(', ', $badDeep));
-$check(($cat['mflow_distribute']['deep_url'] ?? '') === '/content-hub?tab=mflow&mftab=distributions', 'MFlow 分发节点直达 MFlow 分发中心（mftab=distributions）');
+$check(($cat['mflow_distribute']['deep_url'] ?? '') === '/content-hub?tab=mflow&sub=distributions', 'MFlow 分发节点直达 MFlow 分发中心（规范参数 sub=distributions）');
 $check(($cat['userloop_wechat']['deep_url'] ?? '') === '/automation?tab=channels', 'UserLoop 私域节点使用规范化触达渠道入口（tab=channels，不再依赖 omnichannel 旧别名）');
 $chSrc = (string)file_get_contents(__DIR__ . '/../admin/content-hub.php');
-$check(!str_contains($chSrc, 'mftab=global') && str_contains($chSrc, 'mftab=multilang'), 'MFlow SEO 工具卡不再指向已废弃的 mftab=global（改为 multilang 多语种工作台）');
+$check(!str_contains($chSrc, 'mftab=global') && str_contains($chSrc, 'sub=multilang'), 'MFlow SEO 工具卡不再指向已废弃的 mftab=global（改为 sub=multilang 多语种工作台）');
 
 // 2. 多类真实企业单点意图 → 精准编排主画布节点 + 备选扩展能力池
 $p1 = ic_plan_from_intent('我想做一个落地页收集潜客，填完表自动发欢迎邮件并监测转化数据', 'studio');
@@ -117,8 +119,8 @@ $eOffer = ic_execute_node('ecoflow_offer', ['title' => 'V1 测试会员包', 'pr
 $check(!empty($eOffer['ok']) && str_contains((string)($eOffer['snippet'] ?? ''), 'data-payflow-buy'), '画布内直接执行 EcoFlow Offer 节点，真实创建商品并输出 1 行收银按钮');
 
 $eDist = ic_execute_node('mflow_distribute', ['title' => 'V1 分发实测', 'channel' => 'wechat', 'tone' => '专业干货'], 'boss');
-$check(!empty($eDist['ok']) && ($eDist['artifact_url'] ?? '') === '/content-hub?tab=mflow&mftab=distributions',
-    '画布执行 MFlow 分发节点后产物链接直达分发队列（mftab=distributions）');
+$check(!empty($eDist['ok']) && ($eDist['artifact_url'] ?? '') === '/content-hub?tab=mflow&sub=distributions',
+    '画布执行 MFlow 分发节点后产物链接直达分发队列（sub=distributions）');
 
 $eWechat = ic_execute_node('userloop_wechat', ['name' => 'V1 企微承接流', 'tag' => 'V1 私域意向'], 'boss');
 $check(!empty($eWechat['ok']) && ($eWechat['artifact_url'] ?? '') === '/automation?tab=channels',

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('export');
+require_any_perm(['export', 'ingest', 'content-hub', 'settings'], 'export');
 
 $format = $_GET['format'] ?? '';
 

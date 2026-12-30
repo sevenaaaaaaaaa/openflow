@@ -12,6 +12,9 @@ declare(strict_types=1);
  *   - GET  ?kind=offer&id=<slug>             查看全品类 Offer 与一行收银台代码
  *   - GET  ?kind=campaign&id=<id|slug>       查看统一增长战役全链路仪表盘
  *   - GET  ?kind=flow&id=<flow_id>           查看 Studio Canvas Flow 节点拓扑
+ *   - GET  ?kind=lead&id=<email>             查看 CRM 线索速览（阶段/跟进/任务）
+ *   - GET  ?kind=customer&id=<customer_id>   查看 CRM 客户速览（ARR/合同/订单/跟进）
+ *   - GET  ?kind=module&id=<module_id>       查看落地页可复用模块速览
  *   - POST ?action=decide                    原地拍板（CSRF 校验 → DecisionDesk → ActionExecutor）
  *   - POST ?action=bind_offer                跨模块零复制绑定 Offer 收银台到落地页
  */
@@ -322,7 +325,7 @@ if ($kind === 'landing_page') {
         'subtitle' => '魔块 WebsFlow 落地页 · ' . (string)$pg['slug'],
         'badges'   => [(string)($pg['status'] ?? 'draft'), count((array)($pg['blocks'] ?? [])) . ' 区块'],
         'sections' => $sections,
-        'full_url' => '/landing-pages?view=studio&slug=' . urlencode((string)$pg['slug']),
+        'full_url' => '/landing-pages?tab=studio&slug=' . urlencode((string)$pg['slug']),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -413,16 +416,23 @@ if ($kind === 'flow') {
     foreach ((array)canvas_get() as $f) {
         if (is_array($f) && (string)($f['id'] ?? '') === $id) { $found = $f; break; }
     }
-    if (!$found) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到 Flow：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    if (!$found) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到编排记录或画布流程：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    // 只有带 trigger 事件的画布流程才会被事件触发运行；Studio 保存的编排记录不会自动运行
+    $hasTrigger = false;
+    foreach ((array)($found['nodes'] ?? []) as $n) {
+        if (($n['type'] ?? '') === 'trigger' && trim((string)($n['trigger'] ?? '')) !== '') { $hasTrigger = true; break; }
+    }
     $nodeRows = [];
     foreach ((array)($found['nodes'] ?? []) as $idx => $n) {
         $nodeRows[] = ['k' => '节点 #' . ($idx + 1) . ' · ' . (string)($n['type'] ?? ''), 'v' => (string)($n['label'] ?? $n['id'] ?? '')];
     }
     $sections = [
         [
-            'title' => 'Studio Flow 概览',
+            'title' => $hasTrigger ? '画布流程概览' : '编排记录概览',
             'rows'  => [
-                ['k' => '状态 / 模式', 'v' => (!empty($found['enabled']) ? '运行中' : '已停用') . ' · ' . (string)($found['mode'] ?? 'flow')],
+                ['k' => '状态 / 模式', 'v' => ($hasTrigger
+                    ? (!empty($found['enabled']) ? '已启用（事件触发运行）' : '已停用')
+                    : '编排记录（不会自动运行）') . ' · ' . (string)($found['mode'] ?? 'flow')],
                 ['k' => '原始意图',     'v' => (string)($found['intent'] ?? '手动编排画布')],
                 ['k' => '节点 / 连线',  'v' => count((array)($found['nodes'] ?? [])) . ' 节点 · ' . count((array)($found['edges'] ?? [])) . ' 连线'],
                 ['k' => '创建时间',     'v' => (string)($found['created_at'] ?? '')],
@@ -440,6 +450,201 @@ if ($kind === 'flow') {
         'badges'   => [!empty($found['enabled']) ? '运行中' : '已停', (string)($found['mode'] ?? 'flow')],
         'sections' => $sections,
         'full_url' => '/flow-workspace?id=' . urlencode($id),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'lead') {
+    require_once __DIR__ . '/../lib/CrmSystem.php';
+    $needle = mb_strtolower(trim($id));
+    if ($needle === '') { http_response_code(400); echo json_encode(['ok' => false, 'error' => '缺少线索标识 id'], JSON_UNESCAPED_UNICODE); exit; }
+    $lead = null;
+    foreach ((crm_get()['leads'] ?? []) as $key => $l) {
+        if (mb_strtolower((string)$key) === $needle || mb_strtolower((string)($l['email'] ?? '')) === $needle) { $lead = $l; break; }
+    }
+    if (!is_array($lead)) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到线索：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $stages = crm_stages();
+    $email = (string)($lead['email'] ?? $id);
+    $stage = (string)($lead['stage'] ?? 'new');
+    $followUps = array_values((array)($lead['follow_ups'] ?? []));
+    $tasks = array_values((array)($lead['tasks'] ?? []));
+    $fuRows = [];
+    foreach (array_slice(array_reverse($followUps), 0, 6) as $f) {
+        $fuRows[] = ['k' => trim((string)($f['time'] ?? '') . ' · ' . (string)($f['owner'] ?? '—')), 'v' => (string)($f['content'] ?? '')];
+    }
+    $taskRows = [];
+    foreach (array_slice($tasks, 0, 6) as $tk) {
+        if (is_array($tk)) $taskRows[] = ['k' => (string)($tk['title'] ?? $tk['name'] ?? '任务'), 'v' => (!empty($tk['done']) ? '已完成 · ' : '待办 · ') . (string)($tk['due'] ?? $tk['due_date'] ?? '')];
+        elseif (is_string($tk) && $tk !== '') $taskRows[] = ['k' => '任务', 'v' => $tk];
+    }
+    $sections = [
+        [
+            'title' => '线索概览',
+            'rows'  => [
+                ['k' => '姓名',     'v' => (string)($lead['name'] ?? '—')],
+                ['k' => '邮箱',     'v' => $email],
+                ['k' => '电话',     'v' => (string)($lead['phone'] ?? '—')],
+                ['k' => '公司',     'v' => (string)($lead['company'] ?? '—')],
+                ['k' => '阶段',     'v' => (string)($stages[$stage] ?? $stage)],
+                ['k' => '评分',     'v' => (string)(int)($lead['score'] ?? 0)],
+                ['k' => '商机金额', 'v' => '¥' . number_format((float)($lead['value'] ?? 0), 0)],
+                ['k' => '跟进人',   'v' => (string)($lead['owner'] ?? '') !== '' ? (string)$lead['owner'] : '未分配'],
+                ['k' => '来源',     'v' => (string)($lead['source'] ?? '—')],
+                ['k' => '预计成交', 'v' => (string)(($lead['expected_close'] ?? '') ?: '—')],
+                ['k' => '距上次动作', 'v' => crm_days_since_activity($lead) . ' 天'],
+            ],
+        ],
+        [
+            'title' => '标签与来源',
+            'rows'  => !empty($lead['tags'])
+                ? array_map(static fn($t) => ['k' => '标签', 'v' => (string)$t], array_slice((array)$lead['tags'], 0, 8))
+                : [['k' => '标签', 'v' => '暂无标签']],
+        ],
+        [
+            'title' => '最近跟进（' . count($followUps) . '）',
+            'rows'  => $fuRows ?: [['k' => '状态', 'v' => '暂无跟进记录']],
+        ],
+        [
+            'title' => '待办任务（' . count($tasks) . '）',
+            'rows'  => $taskRows ?: [['k' => '状态', 'v' => '暂无待办任务']],
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '👤 ' . (string)(($lead['name'] ?? '') ?: $email),
+        'subtitle' => 'CRM 线索 · ' . $email,
+        'badges'   => array_values(array_filter([(string)($stages[$stage] ?? $stage), '评分 ' . (int)($lead['score'] ?? 0), (string)($lead['owner'] ?? '') ?: '未分配'])),
+        'sections' => $sections,
+        'full_url' => '/crm-lead-detail?email=' . urlencode($email),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'customer') {
+    require_once __DIR__ . '/../lib/CrmSystem.php';
+    $customer = null;
+    foreach (crm_get_customers() as $c) {
+        if ((string)($c['id'] ?? '') === $id) { $customer = $c; break; }
+    }
+    if (!is_array($customer)) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到客户：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $lead = null;
+    $crm = crm_get();
+    $leadKey = (string)($customer['lead_key'] ?? mb_strtolower((string)($customer['email'] ?? '')));
+    if (isset($crm['leads'][$leadKey]) && is_array($crm['leads'][$leadKey])) $lead = $crm['leads'][$leadKey];
+    $orders = [];
+    try {
+        if (class_exists('Database')) {
+            $orders = Database::query("SELECT * FROM orders WHERE member_email = ? OR member_id = ? ORDER BY created_at DESC LIMIT 20", [(string)($customer['email'] ?? ''), (string)($customer['lead_key'] ?? '')]);
+        }
+    } catch (\Throwable $e) {}
+    $orderRows = [];
+    foreach (array_slice($orders, 0, 5) as $o) {
+        $orderRows[] = ['k' => (string)(($o['created_at'] ?? '') ? substr((string)$o['created_at'], 0, 10) : '订单'), 'v' => (string)($o['course_title'] ?? $o['title'] ?? '') . ' · ¥' . number_format((float)($o['amount'] ?? 0), 2) . ' · ' . (string)($o['status'] ?? '')];
+    }
+    $healthMap = ['healthy' => '健康', 'at_risk' => '有风险', 'churned' => '流失'];
+    $statusMap = ['active' => '使用中', 'churned' => '已流失'];
+    $fuRows = [];
+    foreach (array_slice(array_reverse((array)($lead['follow_ups'] ?? [])), 0, 6) as $f) {
+        $fuRows[] = ['k' => trim((string)($f['time'] ?? '') . ' · ' . (string)($f['owner'] ?? '—')), 'v' => (string)($f['content'] ?? '')];
+    }
+    $sections = [
+        [
+            'title' => '合同与 ARR',
+            'rows'  => [
+                ['k' => '客户',     'v' => (string)($customer['name'] ?? '—')],
+                ['k' => '邮箱',     'v' => (string)($customer['email'] ?? '—')],
+                ['k' => '公司',     'v' => (string)($customer['company'] ?? '—')],
+                ['k' => '方案',     'v' => (string)($customer['plan_type'] ?? '—')],
+                ['k' => '年化 ARR', 'v' => '¥' . number_format((float)($customer['arr'] ?? 0), 0)],
+                ['k' => '合同周期', 'v' => (string)($customer['contract_start'] ?? '—') . ' ~ ' . (string)($customer['contract_end'] ?? '—')],
+                ['k' => '健康度',   'v' => (string)($healthMap[$customer['health'] ?? ''] ?? ($customer['health'] ?? '—'))],
+                ['k' => '状态',     'v' => (string)($statusMap[$customer['status'] ?? ''] ?? ($customer['status'] ?? '—'))],
+                ['k' => '备注',     'v' => (string)(($customer['notes'] ?? '') ?: '—')],
+            ],
+        ],
+        [
+            'title' => '关联线索',
+            'rows'  => $lead ? [
+                ['k' => '阶段 / 评分', 'v' => (string)(crm_stages()[$lead['stage'] ?? ''] ?? ($lead['stage'] ?? '')) . ' · ' . (int)($lead['score'] ?? 0) . ' 分'],
+                ['k' => '商机金额',    'v' => '¥' . number_format((float)($lead['value'] ?? 0), 0)],
+                ['k' => '来源 / 跟进人', 'v' => (string)(($lead['source'] ?? '—')) . ' · ' . (string)(($lead['owner'] ?? '') ?: '未分配')],
+            ] : [['k' => '状态', 'v' => '无关联线索']],
+        ],
+        [
+            'title' => '订单摘要（' . count($orders) . '）',
+            'rows'  => $orderRows ?: [['k' => '状态', 'v' => '暂无订单']],
+        ],
+        [
+            'title' => '跟进记录',
+            'rows'  => $fuRows ?: [['k' => '状态', 'v' => '暂无跟进记录']],
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '🏢 ' . (string)(($customer['name'] ?? '') ?: ($customer['email'] ?? $id)),
+        'subtitle' => 'CRM 客户 · ' . (string)($customer['company'] ?? '') . (($customer['company'] ?? '') ? ' · ' : '') . (string)($customer['email'] ?? ''),
+        'badges'   => array_values(array_filter([(string)($customer['plan_type'] ?? ''), (string)($healthMap[$customer['health'] ?? ''] ?? ''), (string)($statusMap[$customer['status'] ?? ''] ?? '')])),
+        'sections' => $sections,
+        'full_url' => '/customer-detail?c=' . urlencode((string)$customer['id']),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($kind === 'module') {
+    $mods = json_read(DATA_DIR . '/page-modules.json');
+    $mod = null;
+    foreach ((array)$mods as $m) if (is_array($m) && (string)($m['id'] ?? '') === $id) { $mod = $m; break; }
+    if (!is_array($mod)) { http_response_code(404); echo json_encode(['ok' => false, 'error' => '未找到模块：' . $id], JSON_UNESCAPED_UNICODE); exit; }
+    $typeLabel = (string)($mod['type'] ?? '');
+    try {
+        if (is_file(dirname(__DIR__) . '/lib/BlockRegistry.php')) {
+            require_once dirname(__DIR__) . '/lib/BlockRegistry.php';
+            if (function_exists('block_types')) $typeLabel = (string)(block_types()[(string)($mod['type'] ?? '')] ?? $typeLabel);
+        }
+    } catch (\Throwable $e) {}
+    $usage = 0;
+    try {
+        if (function_exists('get_landing_pages')) {
+            foreach ((array)get_landing_pages() as $lp) {
+                if (is_array($lp) && isset($lp['modules']) && is_array($lp['modules']) && in_array($id, $lp['modules'], true)) $usage++;
+            }
+        }
+    } catch (\Throwable $e) {}
+    $blk = is_array($mod['block'] ?? null) ? $mod['block'] : [];
+    $blockRows = [];
+    foreach (['title' => '标题', 'subtitle' => '副标题', 'content' => '内容', 'image' => '图片', 'button_text' => '按钮文案', 'button_url' => '按钮链接', 'bg_color' => '背景色'] as $bk => $bl) {
+        $bv = (string)($blk[$bk] ?? '');
+        if ($bk === 'content' && mb_strlen($bv) > 280) $bv = mb_substr($bv, 0, 280) . '…';
+        $blockRows[] = ['k' => $bl, 'v' => $bv !== '' ? $bv : '—'];
+    }
+    $sections = [
+        [
+            'title' => '模块概览',
+            'rows'  => [
+                ['k' => '名称',     'v' => (string)($mod['name'] ?? '—')],
+                ['k' => '类型',     'v' => $typeLabel],
+                ['k' => '描述',     'v' => (string)(($mod['description'] ?? '') ?: '—')],
+                ['k' => '状态',     'v' => !empty($mod['enabled']) ? '启用中' : '已停用'],
+                ['k' => '使用中',   'v' => $usage . ' 个落地页'],
+                ['k' => '更新时间', 'v' => (string)(($mod['updated_at'] ?? '') ?: ($mod['created_at'] ?? '—'))],
+            ],
+        ],
+        [
+            'title' => '区块配置',
+            'rows'  => $blockRows,
+        ],
+        [
+            'title' => '复用入口',
+            'text'  => "模块 ID：{$id}\n在落地页构建器中点击「+ 从模块库插入」即可复用；打开完整页可编辑模块配置。",
+        ],
+    ];
+    echo json_encode([
+        'ok'       => true,
+        'title'    => '🧩 ' . (string)($mod['name'] ?? $id),
+        'subtitle' => '落地页可复用模块 · ' . $typeLabel,
+        'badges'   => array_values(array_filter([$typeLabel, !empty($mod['enabled']) ? '启用中' : '已停用', $usage . ' 页使用'])),
+        'sections' => $sections,
+        'full_url' => '/page-modules?edit=' . urlencode($id),
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }

@@ -7,7 +7,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $sitePages = json_read(DATA_DIR . '/site-pages.json');
 require_once __DIR__ . '/../lib/BuilderPages.php';
@@ -52,7 +52,8 @@ foreach ((array)$landingPages as $p) {
         'template' => 'landing',
         'status' => $p['status'] ?? 'published',
         'desc' => '聚合：' . (is_array($p['aggregate_tags'] ?? null) ? implode(', ', $p['aggregate_tags']) : ($p['aggregate_tags'] ?? '')) . ' · 布局 ' . ($p['layout'] ?? ''),
-        'edit' => 'landing-pages.php?edit=' . urlencode($p['id'] ?? ''),
+        'edit' => '/landing-pages?edit=' . urlencode($p['id'] ?? ''),
+        'can_edit' => has_any_perm(['landing', 'conversion', 'pages']),
         'preview' => '/lp/' . ($p['slug'] ?? ''),
     ];
 }
@@ -100,7 +101,7 @@ if ($__sub === 'self'):
       <div><h1>页面列表</h1><p class="v-sub">统一管理所有页面：基础页（SEO/状态）· 模块化页（区块编辑）· 落地页（聚合编辑）</p></div>
       <div class="v-actions">
         <a href="/page-builder" class="btn btn-p btn-sm">+ 新建模块化页</a>
-        <a href="/landing-pages" class="btn btn-s btn-sm">新建落地页</a>
+        <?php if (has_any_perm(['landing', 'conversion', 'pages'])): ?><a href="/landing-pages" class="btn btn-s btn-sm">新建落地页</a><?php endif; ?>
       </div>
     </div>
 
@@ -136,7 +137,7 @@ if ($__sub === 'self'):
             <td class="text-sm text-muted"><?=htmlspecialchars($p['template'])?></td>
             <td><span style="color:<?=($p['status']??'')==='published'?'var(--ok)':'var(--warn)'?>"><?=($p['status']??'')==='published'?'已发布':'草稿'?></span></td>
             <td style="white-space:nowrap">
-              <a href="<?=htmlspecialchars($p['edit'])?>" class="btn btn-p btn-sm">编辑</a>
+              <?php if ($p['can_edit'] ?? true): ?><a href="<?=htmlspecialchars($p['edit'])?>" class="btn btn-p btn-sm">编辑</a><?php endif; ?>
               <?php if ($p['preview']): ?><a href="<?=htmlspecialchars($p['preview'])?>" target="_blank" class="btn btn-ghost btn-sm">预览</a><?php endif; ?>
               <?php if (str_starts_with($p['id'],'base:')): ?>
               <button class="btn btn-ghost btn-sm" onclick="document.getElementById('seo-<?=md5($p['id'])?>').classList.toggle('open');document.getElementById('seo-<?=md5($p['id'])?>').style.display=document.getElementById('seo-<?=md5($p['id'])?>').style.display==='none'?'':'none'">SEO</button>

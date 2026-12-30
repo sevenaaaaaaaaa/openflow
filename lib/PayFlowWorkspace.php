@@ -195,6 +195,13 @@ if (!function_exists('payflow_handle_post')) {
             $msg = 'PayFlow 商业收款配置已保存。';
         }
 
+        if (function_exists('admin_workspace_prg')) {
+            $extra = [];
+            if (is_array($pennyResult)) $extra['penny_result'] = $pennyResult;
+            if (is_array($liveIntent)) $extra['live_intent'] = $liveIntent;
+            admin_workspace_prg($msgType, $msg, $extra);
+        }
+
         return ['msg' => $msg, 'type' => $msgType, 'penny_result' => $pennyResult, 'live_intent' => $liveIntent];
     }
 
@@ -224,8 +231,8 @@ if (!function_exists('payflow_handle_post')) {
         $postRes = is_array($opts['post_result'] ?? null) ? $opts['post_result'] : payflow_handle_post();
         $msg = (string)($postRes['msg'] ?? '');
         $msgType = (string)($postRes['type'] ?? 'success');
-        $pennyResult = $postRes['penny_result'] ?? null;
-        $liveIntent = $postRes['live_intent'] ?? null;
+        $pennyResult = $postRes['penny_result'] ?? (function_exists('flash_extra') ? flash_extra('penny_result') : null);
+        $liveIntent = $postRes['live_intent'] ?? (function_exists('flash_extra') ? flash_extra('live_intent') : null);
 
         $mkUrl = static function (array $params = []) use ($baseUrl): string {
             $q = array_filter($params, static fn($v) => $v !== '' && $v !== null);

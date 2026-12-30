@@ -8,7 +8,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/AuthorSystem.php';
 require_login();
-require_perm('authors');
+require_any_perm(['authors', 'content-hub', 'settings'], 'authors');
 
 $message = ''; $error = '';
 

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $secretFile = DATA_DIR . '/import_secret.json';
 $secretData = json_read($secretFile);

@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CrmSystem.php';
 require_once __DIR__ . '/../lib/PrivacySystem.php';
 require_login();
-require_perm('leads');
+require_any_perm(['crm', 'leads', 'ecoflow', 'settings'], 'crm');
 
 $data = crm_get();
 $leads = $data['leads'] ?? [];
@@ -196,23 +196,23 @@ admin_header('CRM 线索管理');
       </div>
     </div>
     <?php endif; ?>
-    <div class="flex items-center gap-4 mb-2">
-      <h1 style="margin-bottom:0">CRM 线索</h1>
-      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-        <span class="badge badge-gray"><?=count($data['leads'] ?? [])?> 跟进线索</span>
-        <span class="badge badge-gray"><?=count($rawLeads)?> 原始提交</span>
-        <a href="/export?format=csv" class="btn btn-ghost btn-sm">导出 CSV</a>
-        <a href="/export?format=json" class="btn btn-ghost btn-sm">导出 JSON</a>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('csvFile').click()">导入 CSV</button>
-        <form method="post" enctype="multipart/form-data" style="display:inline">
-          <?= csrf_field() ?>
-          <input type="hidden" name="action" value="import">
-          <input type="file" name="csv_file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="this.form.submit()">
-        </form>
-      </div>
-    </div>
-    <p class="sub">线索阶段 · 打分 · 跟进 · 交接 · 商机转化 · 原始提交 · <a href="#importTip" style="color:var(--accent);cursor:pointer" onclick="document.getElementById('importTip').style.display=document.getElementById('importTip').style.display==='none'?'':'none'">CSV 导入格式</a></p>
-    <div id="importTip" style="display:none;font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px">CSV 需含表头：<code>name,email,phone,company</code>，每行一条线索（email 或 phone 至少一项）。</div>
+    <?= admin_page_head([
+        'title' => 'CRM 线索',
+        'tag' => '销售 Sales · 线索与商机',
+        'tagline' => '线索阶段 · 打分 · 跟进 · 交接 · 商机转化 · 原始提交。',
+        'help' => ['title' => 'CRM 线索与 CSV 导入', 'text' => '线索阶段 · 打分 · 跟进 · 交接 · 商机转化 · 原始提交。CSV 导入需含表头：name,email,phone,company，每行一条线索（email 或 phone 至少一项）。'],
+        'actions' => array_values(array_filter([
+            ['html' => '<span class="badge badge-gray">' . count($data['leads'] ?? []) . ' 跟进线索</span><span class="badge badge-gray">' . count($rawLeads) . ' 原始提交</span>'],
+            has_perm('export') ? ['label' => '导出 CSV', 'href' => '/export?format=csv'] : null,
+            has_perm('export') ? ['label' => '导出 JSON', 'href' => '/export?format=json'] : null,
+            ['html' => '<button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById(\'csvFile\').click()">导入 CSV</button>'
+                . '<form method="post" enctype="multipart/form-data" style="display:inline">'
+                . csrf_field()
+                . '<input type="hidden" name="action" value="import">'
+                . '<input type="file" name="csv_file" id="csvFile" accept=".csv,text/csv" style="display:none" onchange="this.form.submit()">'
+                . '</form>'],
+        ])),
+    ]) ?>
 
     <?= admin_tab_nav([
       ['label' => '销售管线', 'href' => '/crm?tab=pipeline', 'on' => $tab === 'pipeline'],
@@ -241,6 +241,7 @@ admin_header('CRM 线索管理');
     .kanban-card .score{font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px}
     .kanban-card .value{font-size:11px;color:var(--accent);font-weight:600}
     .kanban-card .owner{font-size:10px;color:var(--muted);margin-left:auto}
+    .kanban-card .kanban-quick{font-size:11px;line-height:1;padding:3px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface);cursor:pointer}
     </style>
     <div class="kanban" id="kanbanBoard">
       <?php foreach ($stages as $stageKey => $stageLabel):
@@ -260,6 +261,7 @@ admin_header('CRM 线索管理');
               <span class="score" style="background:<?=($l['score']>=60)?'#dcfce7':(($l['score']>=30)?'#fef3c7':'#fee2e2')?>;color:<?=($l['score']>=60)?'#166534':(($l['score']>=30)?'#92400e':'#991b1b')?>"><?=$l['score']?></span>
               <?php if (!empty($l['value'])): ?><span class="value">¥<?=number_format($l['value'],0)?></span><?php endif; ?>
               <?php if (!empty($l['owner'])): ?><span class="owner"><?=htmlspecialchars($adminNames[$l['owner']] ?? $l['owner'])?></span><?php endif; ?>
+              <?=admin_drawer_trigger('lead', (string)$l['email'], '👁', 'kanban-quick')?>
             </div>
           </div>
           <?php endforeach; ?>
@@ -437,7 +439,8 @@ admin_header('CRM 线索管理');
             <td><?=($l['value'] ?? 0) ? '¥'.number_format($l['value'],0) : '—'?></td>
             <td class="text-sm text-muted"><?=!empty($l['follow_ups']) ? htmlspecialchars($l['follow_ups'][count($l['follow_ups'])-1]['time'] ?? '') : '—'?></td>
              <td>
-               <a href="/crm-lead-detail?email=<?=urlencode($l['email'])?>" class="btn btn-s btn-sm">👁 详情</a>
+               <?=admin_drawer_trigger('lead', (string)$l['email'], '👁 速览', 'btn btn-s btn-sm')?>
+               <a href="/crm-lead-detail?email=<?=urlencode($l['email'])?>" class="btn btn-ghost btn-sm">完整页</a>
                <a href="?tab=pipeline&focus=<?=urlencode($l['email'])?>" class="btn btn-ghost btn-sm">认领跟进</a>
              </td>
           </tr>
@@ -468,6 +471,7 @@ admin_header('CRM 线索管理');
             <td><span class="stage-pill" style="background:<?=['healthy'=>'var(--ok-soft)','at_risk'=>'var(--warn-soft)','churned'=>'var(--danger-soft)'][$c['health']]??'var(--hover)';?>;color:<?=['healthy'=>'var(--ok)','at_risk'=>'var(--warn)','churned'=>'var(--danger)'][$c['health']]??'var(--muted)';?>"><?=['healthy'=>'健康','at_risk'=>'有风险','churned'=>'流失'][$c['health']]??$c['health']?></span></td>
             <td><span class="stage-pill" style="background:<?=$c['status']==='active'?'var(--ok-soft)':'var(--danger-soft)'?>;color:<?=$c['status']==='active'?'var(--ok)':'var(--danger)'?>"><?=$c['status']==='active'?'使用中':'已流失'?></span></td>
             <td>
+              <?=admin_drawer_trigger('customer', (string)$c['id'], '👁 速览')?>
               <form method="post" style="display:inline">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="update_customer">
@@ -549,9 +553,9 @@ admin_header('CRM 线索管理');
       <!-- 线索列表 -->
       <div class="card lst-card">
         <table class="lst-table">
-          <thead><tr><th class="c-title">线索</th><th style="width:96px">阶段</th><th style="width:70px">评分</th><th style="width:110px">跟进人</th><th style="width:100px">商机</th><th class="c-act" style="width:80px"></th></tr></thead>
+          <thead><tr><th class="c-title">线索</th><th style="width:96px">阶段</th><th style="width:70px">评分</th><th style="width:110px">跟进人</th><th style="width:100px">商机</th><th class="c-act" style="width:132px"></th></tr></thead>
           <tbody>
-            <?php if (empty($leads)): ?><tr><td colspan="6"><div class="of-empty" style="border:0;margin:0">暂无线索。网站表单提交会自动进来；也可以右上角「导入 CSV」，或从<a href="/segments">用户分群</a>导入。</div></td></tr><?php endif; ?>
+            <?php if (empty($leads)): ?><tr><td colspan="6"><div class="of-empty" style="border:0;margin:0">暂无线索。网站表单提交会自动进来；也可以右上角「导入 CSV」，或从<?php if (has_perm('segments')): ?><a href="/segments">用户分群</a><?php else: ?>用户分群<?php endif; ?>导入。</div></td></tr><?php endif; ?>
             <?php foreach ($leads as $l): ?>
             <tr>
               <td>
@@ -562,7 +566,7 @@ admin_header('CRM 线索管理');
               <td><b style="color:<?=$l['score']>=60?'var(--ok)':($l['score']>=30?'var(--warn)':'var(--danger)')?>"><?=$l['score']?></b></td>
               <td class="text-sm text-muted"><?=htmlspecialchars($adminNames[$l['owner']] ?? $l['owner'] ?: '—')?></td>
               <td><?=$l['value'] ? '¥'.number_format($l['value'],0) : '—'?></td>
-              <td class="c-act"><a href="?focus=<?=urlencode($l['email'])?><?=$stageFilter?'&stage='.$stageFilter:''?>" class="btn btn-ghost btn-sm">详情</a></td>
+              <td class="c-act"><?=admin_drawer_trigger('lead', (string)$l['email'], '👁 速览')?> <a href="?focus=<?=urlencode($l['email'])?><?=$stageFilter?'&stage='.$stageFilter:''?>" class="btn btn-ghost btn-sm">详情</a></td>
             </tr>
             <?php endforeach; ?>
           </tbody>

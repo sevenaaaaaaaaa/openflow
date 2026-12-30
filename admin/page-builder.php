@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/BlockRegistry.php';
 require_once __DIR__ . '/../lib/BlockContract.php';
 require_once __DIR__ . '/../lib/BuilderPages.php';
 require_login();
-require_perm('pages');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $pages = builder_pages_all();
 

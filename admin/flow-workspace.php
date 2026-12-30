@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lib/GrowthAction.php';
 require_once __DIR__ . '/../lib/GrowthSignal.php';
 require_once __DIR__ . '/../lib/FlowWorkspace.php';
 require_once __DIR__ . '/../lib/WorkflowLibrary.php';
-require_login(); require_perm('settings');
+require_login(); require_any_perm(['flow', 'canvas', 'settings'], 'flow');
 $workspace = flow_workspace_current(trim((string)($_GET['flow'] ?? '')));
 $flow = $workspace['definition']; $steps = $flow['structure']['steps'] ?? $flow['structure']['nodes'] ?? [];
 $capabilities=array_values(array_filter(array_map('workflow_library_capability',$workspace['definitions']),fn($cap)=>$cap['ok']));

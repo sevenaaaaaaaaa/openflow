@@ -3,8 +3,9 @@ declare(strict_types=1);
 /**
  * ProDeck 前台项目工作空间目录页（/p）
  *
- * 成员无需感知后台管理框架，登录后即可在此一站式浏览、检索、打开、新建、编辑元信息、
- * 上传发布新版本与生成分享链接，仅展示当前会话有权限访问的项目。
+ * - 超级管理员（Seven）：拥有全部管理入口，可一键进入后台角色/设备/审计治理
+ * - 协作编辑者：管理项目元信息、版本历史、受限分享设置与安全防护
+ * - 观察员（如 Mo1Z~Mo4Y）：严格只读视图，仅可见显式授权项目，展示已绑定设备状态
  */
 
 header('Cache-Control: private, no-store, no-cache, must-revalidate');
@@ -13,17 +14,27 @@ header('Vary: Cookie, Accept');
 header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai');
 
 $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
+$isSuperAdmin = pd_is_super_admin();
+$isObserverUser = is_logged_in() && pd_is_observer_account();
+$canManage = pd_can_manage() && !$isObserverUser;
 $projects = pd_accessible_projects();
-$canManage = pd_can_manage();
-$isSuperAdmin = is_logged_in() && (($_SESSION['admin_role'] ?? '') === 'admin');
+
 $actorName = is_logged_in()
     ? (string)($_SESSION['admin_name'] ?? ($_SESSION['admin_user'] ?? '成员'))
     : (!empty($_SESSION['member_id'])
         ? (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])))
         : '访客');
 $actorUser = is_logged_in() ? (string)($_SESSION['admin_user'] ?? '') : '';
-$roleBadge = $isSuperAdmin ? '管理员' : ($canManage ? '可编辑' : ($isAuthed ? '协作成员' : '只读浏览'));
+$roleBadge = $isSuperAdmin ? '超级管理员' : ($isObserverUser ? '观察员（高密只读）' : ($canManage ? '协作编辑者' : ($isAuthed ? '协作成员' : '只读浏览')));
+$boundDevLabel = '';
+if ($isObserverUser && $actorUser !== '') {
+    $bRow = pd_device_binding_get($actorUser);
+    if ($bRow && !empty($bRow['device_name'])) {
+        $boundDevLabel = (string)$bRow['device_name'] . ' · ' . (string)$bRow['browser_name'];
+    }
+}
 $totalBytes = $canManage ? rh_total_bytes() : 0;
+$quotaMb = (int)round(RH_QUOTA_BYTES / (1024 * 1024));
 $csrf = $canManage ? csrf_token() : '';
 $initialManage = $canManage ? strtolower(trim((string)($_GET['manage'] ?? ''))) : '';
 $portalLoginUrl = '/login/?redirect=' . rawurlencode(of_safe_redirect((string)($_SERVER['REQUEST_URI'] ?? '/p')) ?: '/p');
@@ -42,6 +53,7 @@ $bootData = [
     'csrf' => $csrf,
     'canManage' => $canManage,
     'isAdmin' => $isSuperAdmin,
+    'isObserver' => $isObserverUser,
     'initialManage' => $initialManage,
     'projects' => $projects,
 ];
@@ -67,15 +79,18 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-sub{font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap}
 .pd-user{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#f1f5f9;font-size:12.5px;color:var(--fg)}
 .pd-user em{font-style:normal;color:var(--accent);font-weight:600}
+.pd-user.obs em{color:#b91c1c}
 .pd-btn{border:1px solid var(--border);background:var(--surface);color:var(--fg);padding:6px 12px;border-radius:8px;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:500}
 .pd-btn:hover{background:#f1f5f9}
 .pd-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .pd-btn.primary:hover{filter:brightness(.95)}
+.pd-btn.danger{color:var(--danger);border-color:#fecaca}
 .pd-btn.sm{padding:4px 10px;font-size:12px}
 .pd-wrap{max-width:1240px;margin:0 auto;padding:24px 20px 64px}
 .pd-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .pd-hero h1{margin:0;font-size:24px;letter-spacing:-.3px}
 .pd-hero p{margin:6px 0 0;font-size:13.5px;color:var(--muted)}
+.pd-notice{margin-bottom:16px;padding:10px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;line-height:1.55}
 .pd-toolbar{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
 .pd-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pd-chip{padding:5px 12px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--fg);font-size:12.5px;cursor:pointer;transition:.15s}
@@ -91,7 +106,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .pd-badge{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:var(--muted);font-weight:500}
 .pd-badge.role{background:var(--accent-soft);color:var(--accent)}
-.pd-badge.cmt{background:var(--danger-soft);color:var(--danger)}
+.pd-badge.ok{background:var(--ok-soft);color:var(--ok)}
+.pd-badge.cmt,.pd-badge.sec{background:var(--danger-soft);color:var(--danger)}
 .pd-title{margin:0;font-size:15.5px;font-weight:700;line-height:1.4}
 .pd-title a{color:inherit;text-decoration:none}
 .pd-title a:hover{color:var(--accent)}
@@ -106,22 +122,24 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-mask{position:fixed;inset:0;background:rgba(15,23,42,.38);z-index:50;display:none;justify-content:flex-end}
 .pd-mask.open{display:flex}
 .pd-mask.center{justify-content:center;align-items:center;padding:16px}
-.pd-drawer{width:460px;max-width:100vw;height:100%;background:var(--surface);box-shadow:-8px 0 28px rgba(15,23,42,.15);display:flex;flex-direction:column}
+.pd-drawer{width:540px;max-width:100vw;height:100%;background:var(--surface);box-shadow:-8px 0 28px rgba(15,23,42,.15);display:flex;flex-direction:column}
 .pd-modal{width:500px;max-width:100%;max-height:92vh;overflow:auto;background:var(--surface);border-radius:16px;box-shadow:0 20px 50px rgba(15,23,42,.22);display:flex;flex-direction:column}
 .pd-dh{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px}
 .pd-dh h2{margin:0;font-size:16px}
 .pd-db{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:16px}
 .pd-sec{border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
-.pd-sec h3{margin:0;font-size:14px}
+.pd-sec h3{margin:0;font-size:14px;display:flex;justify-content:space-between;align-items:center}
 .pd-fld{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
-.pd-in,.pd-sel{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;color:var(--fg);background:#fff}
+.pd-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pd-chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg);cursor:pointer}
+.pd-in,.pd-sel{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;font-family:inherit;color:var(--fg);background:#fff}
 .pd-in:focus,.pd-sel:focus{outline:none;border-color:var(--accent)}
-.pd-list-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px}
+.pd-list-item{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px}
 .pd-share-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#1e293b;word-break:break-all}
 .pd-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
 .pd-toast.show{opacity:1}
 .pd-toast.err{background:#b91c1c}
-@media (max-width:640px){.pd-sub{display:none}.pd-search{min-width:100%;margin-left:0}}
+@media (max-width:640px){.pd-sub{display:none}.pd-search{min-width:100%;margin-left:0}.pd-grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -131,11 +149,12 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <span class="pd-sub">项目工作空间</span>
   </div>
   <div class="pd-top-r">
-    <span class="pd-user"><?= htmlspecialchars($actorName, ENT_QUOTES, 'UTF-8') ?><?= $actorUser !== '' && $actorUser !== $actorName ? ' (' . htmlspecialchars($actorUser, ENT_QUOTES, 'UTF-8') . ')' : '' ?> · <em><?= htmlspecialchars($roleBadge, ENT_QUOTES, 'UTF-8') ?></em></span>
+    <span class="pd-user <?= $isObserverUser ? 'obs' : '' ?>"><?= htmlspecialchars($actorName, ENT_QUOTES, 'UTF-8') ?><?= $actorUser !== '' && $actorUser !== $actorName ? ' (' . htmlspecialchars($actorUser, ENT_QUOTES, 'UTF-8') . ')' : '' ?> · <em><?= htmlspecialchars($roleBadge, ENT_QUOTES, 'UTF-8') ?></em></span>
     <?php if ($canManage): ?>
     <button type="button" class="pd-btn primary" id="pdNewBtn">+ 新建项目</button>
     <?php endif; ?>
     <?php if ($isSuperAdmin): ?>
+    <a class="pd-btn" href="/prodeck?tab=roles">角色与设备治理</a>
     <a class="pd-btn" href="/prodeck">后台管理</a>
     <?php endif; ?>
     <?php if ($isAuthed): ?>
@@ -147,10 +166,16 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 </header>
 
 <main class="pd-wrap">
+  <?php if ($isObserverUser): ?>
+  <div class="pd-notice">
+    <b>🔒 观察员安全须知：</b>本账号已启用首次登录设备与浏览器绑定<?= $boundDevLabel !== '' ? ('（当前绑定：<b>' . htmlspecialchars($boundDevLabel, ENT_QUOTES, 'UTF-8') . '</b>）') : '' ?>；更换设备或浏览器登录将立即销毁当前登录权限。页面内容禁止导出（PDF / HTML / PNG）、禁止打印、禁止抓取，且转发当前页随机参数链接给其他设备会自动失效。
+  </div>
+  <?php endif; ?>
+
   <div class="pd-hero">
     <div>
-      <h1><?= $isAuthed ? '全部有权限的项目' : 'ProDeck 项目目录' ?></h1>
-      <p>共 <b id="pdCount"><?= count($projects) ?></b> 个<?= $isAuthed ? '可访问项目' : '免登录可浏览项目 · 浏览无限制，登录团队账号后可编辑与管理' ?><?= $canManage ? ' · 已用空间 ' . number_format($totalBytes / (1024 * 1024), 1) . ' MB / 1,024 MB' : '' ?></p>
+      <h1><?= $isObserverUser ? '我的授权日报与观察项目' : ($isAuthed ? '全部有权限的项目' : 'ProDeck 项目目录') ?></h1>
+      <p>共 <b id="pdCount"><?= count($projects) ?></b> 个<?= $isAuthed ? '可访问项目' : '免登录可浏览项目 · 浏览无限制，登录团队账号后可编辑与管理' ?><?= $canManage ? ' · 已用空间 ' . number_format($totalBytes / (1024 * 1024), 1) . ' MB / ' . number_format($quotaMb) . ' MB' : '' ?></p>
     </div>
   </div>
 
@@ -177,7 +202,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
   <div id="pdEmpty" class="pd-empty" hidden>没有匹配的项目。</div>
 </main>
 
-<!-- 编辑 / 发版 / 分享 侧滑抽屉 -->
+<!-- 编辑 / 发版 / 高级分享设置 / 版本历史 / 安全策略 侧滑抽屉 -->
 <div class="pd-mask" id="pdDrawerMask">
   <div class="pd-drawer" role="dialog" aria-modal="true">
     <div class="pd-dh">
@@ -259,8 +284,14 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ el.className = 'pd-toast'; }, 2800);
   }
-  function roleText(r){
-    return {owner:'管理员', editor:'可编辑', commenter:'可评论', viewer:'只读'}[r] || r;
+  function roleText(r, pr){
+    if (pr === 'super_admin') return '超级管理员';
+    return {owner:'项目管理员', editor:'协作编辑', commenter:'可评论', viewer:'只读', observer:'观察员'}[r] || r;
+  }
+  function shareStatusBadge(st){
+    var map = {active:['生效中','ok'], expired:['已过期','sec'], exhausted:['次数已满','sec'], revoked:['已吊销','sec']};
+    var x = map[st] || [st, ''];
+    return '<span class="pd-badge ' + x[1] + '">' + x[0] + '</span>';
   }
   function apiJson(action, payload, slug){
     var body = Object.assign({action: action}, payload || {});
@@ -298,12 +329,15 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     grid.innerHTML = list.map(function(p){
       var tags = (p.tags || '').split(',').map(function(t){ return t.trim(); }).filter(Boolean);
       var url = '/p/' + encodeURIComponent(p.slug);
+      var prot = p.protection || {};
+      var isProtected = !!(prot.no_export || prot.bind_page_device || p.is_observer);
       return '<article class="pd-card">'
         + '<div class="pd-badges">'
         +   '<span class="pd-badge">' + esc(p.kind) + '</span>'
         +   (p.version ? '<span class="pd-badge">v' + esc(p.version) + '</span>' : '')
         +   '<span class="pd-badge">' + esc(p.visibility) + '</span>'
-        +   '<span class="pd-badge role">' + esc(roleText(p.role)) + '</span>'
+        +   '<span class="pd-badge ' + (p.role === 'observer' ? 'sec' : 'role') + '">' + esc(roleText(p.role, p.prodeck_role)) + '</span>'
+        +   (isProtected ? '<span class="pd-badge sec">🔒 防泄漏</span>' : '')
         +   (p.open_comments > 0 ? '<span class="pd-badge cmt">' + esc(p.open_comments) + ' 条待处理</span>' : '')
         + '</div>'
         + '<h3 class="pd-title"><a href="' + url + '">' + esc(p.name) + '</a></h3>'
@@ -315,7 +349,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
         + '</div>'
         + '<div class="pd-foot">'
         +   '<a class="pd-btn primary sm" href="' + url + '">打开项目 →</a>'
-        +   (BOOT.canManage ? '<button type="button" class="pd-btn sm" data-manage="' + esc(p.slug) + '">编辑 / 发版</button>' : '')
+        +   (BOOT.canManage ? '<button type="button" class="pd-btn sm" data-manage="' + esc(p.slug) + '">管理 / 分享 / 版本</button>' : '')
         + '</div>'
         + '</article>';
     }).join('');
@@ -358,18 +392,146 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       });
   }
 
+  function calcExpiry(preset, customVal){
+    if (preset === 'custom') return customVal || '';
+    var hours = Number(preset || 0);
+    if (!hours) return '';
+    var dt = new Date(Date.now() + hours * 3600 * 1000);
+    function pad(n){ return n < 10 ? '0' + n : '' + n; }
+    return dt.getFullYear() + '-' + pad(dt.getMonth()+1) + '-' + pad(dt.getDate()) + ' ' + pad(dt.getHours()) + ':' + pad(dt.getMinutes()) + ':' + pad(dt.getSeconds());
+  }
+
   function renderDrawerContent(d){
     var p = d.project;
+    var prot = p.protection || {};
     var versions = d.versions || [];
     var shares = d.shares || [];
+    var collabs = d.collaborators || [];
     document.getElementById('pdDrawerTitle').textContent = p.name;
     var body = document.getElementById('pdDrawerBody');
 
+    var verOpts = versions.map(function(v){
+      return '<option value="' + v.version + '">v' + v.version + (v.status === 'active' ? '（当前最新）' : '') + ' · ' + esc((v.note || v.created_at || '').slice(0, 24)) + '</option>';
+    }).join('');
+
     var html = '';
-    // 1. 基本信息与浏览/编辑权限
+    // 1. 高级分享设置（版本锁定 / 过期 / 次数 / 设备数 / 跨设备吊销 / 角色 / 防导出）
+    html += '<div class="pd-sec"><h3>对外分享与限制设置</h3>'
+      + '<form id="pdShareForm" style="display:flex;flex-direction:column;gap:8px">'
+      +   '<div class="pd-grid2">'
+      +     '<div class="pd-fld"><label>分享备注</label><input class="pd-in" name="note" placeholder="如：发给合作方评审"></div>'
+      +     '<div class="pd-fld"><label>访问角色</label><select class="pd-sel" name="allowed_role">'
+      +       '<option value="observer">观察员（高密只读/防导出打印）</option>'
+      +       '<option value="viewer" selected>普通查看者（只读）</option>'
+      +       '<option value="commenter">批注协作者（可评论）</option>'
+      +     '</select></div>'
+      +   '</div>'
+      +   '<div class="pd-grid2">'
+      +     '<div class="pd-fld"><label>版本范围</label><select class="pd-sel" name="version_mode" id="pdShareVerMode">'
+      +       '<option value="latest">始终跟随最新版本</option>'
+      +       '<option value="pinned">锁定到指定历史版本</option>'
+      +     '</select></div>'
+      +     '<div class="pd-fld" id="pdSharePinWrap" style="display:none"><label>选择锁定版本</label><select class="pd-sel" name="pinned_version" id="pdSharePinVer">' + verOpts + '</select></div>'
+      +   '</div>'
+      +   '<div class="pd-grid2">'
+      +     '<div class="pd-fld"><label>过期时间</label><select class="pd-sel" name="exp_preset" id="pdShareExpPreset">'
+      +       '<option value="">永不过期</option><option value="1">1 小时后过期</option><option value="24">24 小时后过期</option><option value="168">7 天后过期</option><option value="720">30 天后过期</option><option value="custom">自定义日期时间</option>'
+      +     '</select></div>'
+      +     '<div class="pd-fld" id="pdShareExpCustomWrap" style="display:none"><label>自定义过期时间</label><input class="pd-in" type="datetime-local" name="exp_custom"></div>'
+      +   '</div>'
+      +   '<div class="pd-grid2">'
+      +     '<div class="pd-fld"><label>最大浏览次数（0=不限）</label><input class="pd-in" type="number" min="0" name="max_views" value="0"></div>'
+      +     '<div class="pd-fld"><label>允许绑定设备数（1=单设备锁, 0=不限）</label><input class="pd-in" type="number" min="0" name="max_devices" value="1"></div>'
+      +   '</div>'
+      +   '<div class="pd-grid2">'
+      +     '<div class="pd-fld"><label>独立访问口令（留空不设）</label><input class="pd-in" type="password" name="passcode" placeholder="选填二次口令"></div>'
+      +     '<div class="pd-fld"><label>自定义水印文案（选填）</label><input class="pd-in" name="watermark_text" placeholder="留空则自动带访问者与时间"></div>'
+      +   '</div>'
+      +   '<div style="display:flex;flex-wrap:wrap;gap:10px;padding:4px 0">'
+      +     '<label class="pd-chk"><input type="checkbox" name="revoke_on_device_mismatch" value="1" checked> 跨设备访问立即吊销</label>'
+      +     '<label class="pd-chk"><input type="checkbox" name="require_login" value="1"> 要求登录账号</label>'
+      +     '<label class="pd-chk"><input type="checkbox" name="no_export" value="1" checked> 禁导出 PDF/HTML/PNG</label>'
+      +     '<label class="pd-chk"><input type="checkbox" name="no_print" value="1" checked> 禁打印</label>'
+      +     '<label class="pd-chk"><input type="checkbox" name="no_copy" value="1" checked> 禁复制抓取</label>'
+      +     '<label class="pd-chk"><input type="checkbox" name="watermark_enabled" value="1" checked> 动态水印</label>'
+      +   '</div>'
+      +   '<div><button type="submit" class="pd-btn primary sm">生成受限分享链接</button></div>'
+      + '</form>'
+      + (shares.length
+          ? shares.map(function(s){
+              var verTag = s.version_mode === 'pinned' ? ('锁定 v' + s.pinned_version) : '始终最新';
+              var viewTxt = '浏览 ' + s.view_count + (s.max_views > 0 ? (' / ' + s.max_views) : ' / 不限');
+              var devTxt = '设备 ' + (s.bound_devices ? s.bound_devices.length : 0) + (s.max_devices > 0 ? (' / ' + s.max_devices) : ' / 不限');
+              var devDetails = (s.bound_devices || []).map(function(d){ return esc(d.device_name + ' · ' + d.browser_name); }).join('；');
+              return '<div class="pd-list-item">'
+                + '<div style="min-width:0;flex:1">'
+                +   '<div class="pd-badges" style="margin-bottom:4px">'
+                +     shareStatusBadge(s.status)
+                +     '<span class="pd-badge">' + esc(verTag) + '</span>'
+                +     '<span class="pd-badge">' + esc(viewTxt) + '</span>'
+                +     '<span class="pd-badge">' + esc(devTxt) + '</span>'
+                +     (s.expires_at ? '<span class="pd-badge">止 ' + esc(s.expires_at.slice(0, 16)) + '</span>' : '<span class="pd-badge">永不过期</span>')
+                +     (s.require_login ? '<span class="pd-badge sec">需登录</span>' : '')
+                +     (s.has_passcode ? '<span class="pd-badge sec">口令</span>' : '')
+                +   '</div>'
+                +   '<div class="pd-share-url">' + esc(s.url) + '</div>'
+                +   (s.note ? '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">备注：' + esc(s.note) + '</div>' : '')
+                +   (devDetails ? '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">已绑设备：' + devDetails + '</div>' : '')
+                +   (s.revoked_reason ? '<div style="font-size:11.5px;color:var(--danger);margin-top:2px">失效原因：' + esc(s.revoked_reason) + '</div>' : '')
+                + '</div>'
+                + '<div style="display:flex;flex-direction:column;gap:4px">'
+                +   '<button type="button" class="pd-btn sm" data-copy="' + esc(s.url) + '">复制</button>'
+                +   (s.status === 'active' ? '<button type="button" class="pd-btn sm danger" data-revoke-share="' + s.id + '">吊销</button>' : '')
+                + '</div>'
+                + '</div>';
+            }).join('')
+          : '<div style="font-size:12.5px;color:var(--muted)">暂无分享链接</div>')
+      + '</div>';
+
+    // 2. 版本历史（支持预览、回滚与一键锁定分享该版本）
+    if (versions.length) {
+      html += '<div class="pd-sec"><h3>版本历史（共 ' + versions.length + ' 版）</h3>'
+        + versions.slice(0, 20).map(function(v){
+            return '<div class="pd-list-item">'
+              + '<div><b>v' + esc(v.version) + '</b> '
+              +   (v.status === 'active' ? '<span class="pd-badge role">当前生效</span> ' : '')
+              +   (v.pinned_shares > 0 ? '<span class="pd-badge ok">' + v.pinned_shares + ' 条分享锁定</span> ' : '')
+              +   '<span style="color:var(--muted)">' + esc(v.note || v.entry) + '</span>'
+              +   '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + esc(v.file_count) + ' 文件 · ' + fmtKb(v.bytes) + ' · ' + esc(v.created_by) + ' · ' + esc(v.created_at) + '</div>'
+              + '</div>'
+              + '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">'
+              +   '<a class="pd-btn sm" href="/p/' + encodeURIComponent(p.slug) + '/v' + v.version + '" target="_blank">预览</a>'
+              +   '<button type="button" class="pd-btn sm" data-pin-share="' + v.version + '">分享此版</button>'
+              +   (v.status !== 'active' ? '<button type="button" class="pd-btn sm" data-act-ver="' + esc(v.version) + '">设为当前</button>' : '')
+              + '</div>'
+              + '</div>';
+          }).join('')
+        + '</div>';
+    }
+
+    // 3. 项目级安全与内容防泄漏策略（超管/项目管理员）
+    if (BOOT.isAdmin) {
+      html += '<form class="pd-sec" id="pdProtForm"><h3>项目安全与内容防泄漏策略</h3>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:10px">'
+        +   '<label class="pd-chk"><input type="checkbox" name="no_export" value="1"' + (prot.no_export ? ' checked' : '') + '> 禁止导出 PDF/HTML/PNG</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="no_print" value="1"' + (prot.no_print ? ' checked' : '') + '> 禁止打印</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="no_copy" value="1"' + (prot.no_copy ? ' checked' : '') + '> 禁止复制与右键</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="anti_scrape" value="1"' + (prot.anti_scrape ? ' checked' : '') + '> 禁止爬虫与抓取</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="bind_page_device" value="1"' + (prot.bind_page_device ? ' checked' : '') + '> 随机参数链接跨设备失效</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="watermark" value="1"' + (prot.watermark ? ' checked' : '') + '> 强制动态水印</label>'
+        +   '<label class="pd-chk"><input type="checkbox" name="restrict_observers" value="1"' + (prot.restrict_observers ? ' checked' : '') + '> 仅显式授权成员可看</label>'
+        + '</div>'
+        + '<div class="pd-grid2">'
+        +   '<div class="pd-fld"><label>历史版本保留上限（0=不限，建议日报 30）</label><input class="pd-in" type="number" min="0" max="365" name="max_keep_versions" value="' + esc(prot.max_keep_versions || 0) + '"></div>'
+        +   '<div class="pd-fld"><label>默认水印文案（留空自动含账号与时间）</label><input class="pd-in" name="watermark_text" value="' + esc(prot.watermark_text || '') + '"></div>'
+        + '</div>'
+        + '<div><button type="submit" class="pd-btn primary sm">保存安全策略</button></div>'
+        + '</form>';
+    }
+
+    // 4. 基本信息与浏览权限
     html += '<form class="pd-sec" id="pdEditMetaForm">'
       + '<h3>项目信息与浏览/编辑权限</h3>'
-      + '<div style="font-size:12px;color:var(--muted)">编辑权限固定仅限已登录且具编辑权的成员；下方控制浏览访问门槛。</div>'
       + '<div class="pd-fld"><label>项目名称</label><input class="pd-in" name="name" value="' + esc(p.name) + '" required></div>'
       + '<div class="pd-fld"><label>标签（逗号分隔）</label><input class="pd-in" name="tags" value="' + esc(p.tags) + '"></div>'
       + '<div class="pd-fld"><label>简介</label><input class="pd-in" name="description" value="' + esc(p.description) + '"></div>'
@@ -383,7 +545,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       + '<div><button type="submit" class="pd-btn primary sm">保存修改</button></div>'
       + '</form>';
 
-    // 2. 发布新版本（静态/ZIP）或引导进入在线编辑（动态）
+    // 5. 发布新版本
     if (p.kind !== 'dynamic') {
       html += '<form class="pd-sec" id="pdPublishForm">'
         + '<h3>发布新版本</h3>'
@@ -392,49 +554,101 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
         + '<div class="pd-fld"><label>版本说明</label><input class="pd-in" name="note" placeholder="本次更新要点"></div>'
         + '<div><button type="submit" class="pd-btn primary sm">上传并发布</button></div>'
         + '</form>';
-    } else {
-      html += '<div class="pd-sec"><h3>在线内容编辑</h3>'
-        + '<div style="font-size:13px;color:var(--muted)">动态协作项目支持在项目页右上角点击「✏️ 编辑模式」直接在线编辑模块与看板。</div>'
-        + '<div><a class="pd-btn primary sm" href="/p/' + encodeURIComponent(p.slug) + '">进入协作编辑 →</a></div></div>';
-    }
-
-    // 3. 分享链接
-    html += '<div class="pd-sec"><h3>对外分享链接</h3>'
-      + '<form id="pdShareForm" style="display:flex;gap:8px">'
-      +   '<input class="pd-in" name="note" placeholder="备注（如：发给客户评审）">'
-      +   '<button type="submit" class="pd-btn sm">生成链接</button>'
-      + '</form>'
-      + (shares.length
-          ? shares.map(function(s){
-              return '<div class="pd-list-item">'
-                + '<div style="min-width:0"><div class="pd-share-url">' + esc(s.url) + '</div>'
-                + (s.note ? '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + esc(s.note) + '</div>' : '')
-                + '</div>'
-                + '<button type="button" class="pd-btn sm" data-copy="' + esc(s.url) + '">复制</button>'
-                + '</div>';
-            }).join('')
-          : '<div style="font-size:12.5px;color:var(--muted)">暂无分享链接</div>')
-      + '</div>';
-
-    // 4. 版本历史
-    if (versions.length) {
-      html += '<div class="pd-sec"><h3>版本历史（' + versions.length + '）</h3>'
-        + versions.slice(0, 12).map(function(v){
-            return '<div class="pd-list-item">'
-              + '<div><b>v' + esc(v.version) + '</b> '
-              +   (v.status === 'active' ? '<span class="pd-badge role">当前</span> ' : '')
-              +   '<span style="color:var(--muted)">' + esc(v.note || v.entry) + '</span>'
-              +   '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + esc(v.file_count) + ' 文件 · ' + fmtKb(v.bytes) + ' · ' + esc(v.created_by) + ' · ' + esc(v.created_at) + '</div>'
-              + '</div>'
-              + (v.status !== 'active' ? '<button type="button" class="pd-btn sm" data-act-ver="' + esc(v.version) + '">切换</button>' : '')
-              + '</div>';
-          }).join('')
-        + '</div>';
     }
 
     body.innerHTML = html;
 
-    // 绑定事件
+    // 绑定分享版本模式与过期下拉联动
+    var vmSel = document.getElementById('pdShareVerMode');
+    if (vmSel) vmSel.addEventListener('change', function(){
+      document.getElementById('pdSharePinWrap').style.display = this.value === 'pinned' ? '' : 'none';
+    });
+    var epSel = document.getElementById('pdShareExpPreset');
+    if (epSel) epSel.addEventListener('change', function(){
+      document.getElementById('pdShareExpCustomWrap').style.display = this.value === 'custom' ? '' : 'none';
+    });
+
+    // 版本历史「分享此版」快捷填充
+    body.querySelectorAll('[data-pin-share]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var v = b.getAttribute('data-pin-share');
+        if (vmSel) { vmSel.value = 'pinned'; vmSel.dispatchEvent(new Event('change')); }
+        var pv = document.getElementById('pdSharePinVer');
+        if (pv) pv.value = v;
+        document.getElementById('pdShareForm').scrollIntoView({behavior:'smooth'});
+        toast('已选中锁定 v' + v + '，设置限制后点「生成受限分享链接」');
+      });
+    });
+
+    // 生成增强分享链接
+    var shareForm = document.getElementById('pdShareForm');
+    if (shareForm) {
+      shareForm.addEventListener('submit', function(e){
+        e.preventDefault();
+        var fd = new FormData(shareForm);
+        var exp = calcExpiry(fd.get('exp_preset'), fd.get('exp_custom'));
+        apiJson('share_create', {
+          note: fd.get('note'),
+          allowed_role: fd.get('allowed_role'),
+          version_mode: fd.get('version_mode'),
+          pinned_version: Number(fd.get('pinned_version') || 0),
+          expires_at: exp,
+          max_views: Number(fd.get('max_views') || 0),
+          max_devices: Number(fd.get('max_devices') || 0),
+          revoke_on_device_mismatch: fd.get('revoke_on_device_mismatch') ? 1 : 0,
+          require_login: fd.get('require_login') ? 1 : 0,
+          passcode: fd.get('passcode'),
+          allow_export: fd.get('no_export') ? -1 : 1,
+          allow_print: fd.get('no_print') ? -1 : 1,
+          allow_copy: fd.get('no_copy') ? -1 : 1,
+          watermark_enabled: fd.get('watermark_enabled') ? 1 : 0,
+          watermark_text: fd.get('watermark_text')
+        }, p.slug).then(function(r){
+          if (r && r.ok) {
+            if (navigator.clipboard && r.url) navigator.clipboard.writeText(r.url).catch(function(){});
+            toast('受限分享链接已生成并复制');
+            openDrawer(p.slug);
+          } else {
+            toast((r && r.error) || '生成失败', true);
+          }
+        });
+      });
+    }
+
+    body.querySelectorAll('[data-revoke-share]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var sid = Number(b.getAttribute('data-revoke-share') || 0);
+        apiJson('share_revoke', {share_id: sid}, p.slug).then(function(r){
+          if (r && r.ok) { toast('已吊销该分享链接'); openDrawer(p.slug); }
+          else toast((r && r.error) || '吊销失败', true);
+        });
+      });
+    });
+
+    var protForm = document.getElementById('pdProtForm');
+    if (protForm) {
+      protForm.addEventListener('submit', function(e){
+        e.preventDefault();
+        var fd = new FormData(protForm);
+        apiJson('protection_update', {
+          protection: {
+            no_export: !!fd.get('no_export'),
+            no_print: !!fd.get('no_print'),
+            no_copy: !!fd.get('no_copy'),
+            anti_scrape: !!fd.get('anti_scrape'),
+            bind_page_device: !!fd.get('bind_page_device'),
+            watermark: !!fd.get('watermark'),
+            restrict_observers: !!fd.get('restrict_observers'),
+            max_keep_versions: Number(fd.get('max_keep_versions') || 0),
+            watermark_text: fd.get('watermark_text') || ''
+          }
+        }, p.slug).then(function(r){
+          if (r && r.ok) { toast('安全策略已保存'); reloadProjects(); openDrawer(p.slug); }
+          else toast((r && r.error) || '保存失败', true);
+        });
+      });
+    }
+
     var metaForm = document.getElementById('pdEditMetaForm');
     if (metaForm) {
       metaForm.addEventListener('submit', function(e){
@@ -447,13 +661,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
           visibility: fd.get('visibility'),
           password: fd.get('password')
         }, p.slug).then(function(r){
-          if (r && r.ok) {
-            toast('项目信息已保存');
-            reloadProjects();
-            openDrawer(p.slug);
-          } else {
-            toast((r && r.error) || '保存失败', true);
-          }
+          if (r && r.ok) { toast('项目信息已保存'); reloadProjects(); openDrawer(p.slug); }
+          else toast((r && r.error) || '保存失败', true);
         });
       });
     }
@@ -472,34 +681,12 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
           .then(function(r){ return r.json(); })
           .then(function(r){
             btn.disabled = false; btn.textContent = '上传并发布';
-            if (r && r.ok) {
-              toast('已发布 v' + r.version);
-              reloadProjects();
-              openDrawer(p.slug);
-            } else {
-              toast((r && r.error) || '发布失败', true);
-            }
+            if (r && r.ok) { toast('已发布 v' + r.version); reloadProjects(); openDrawer(p.slug); }
+            else toast((r && r.error) || '发布失败', true);
           }).catch(function(){
             btn.disabled = false; btn.textContent = '上传并发布';
             toast('上传失败，请检查文件大小与网络', true);
           });
-      });
-    }
-
-    var shareForm = document.getElementById('pdShareForm');
-    if (shareForm) {
-      shareForm.addEventListener('submit', function(e){
-        e.preventDefault();
-        var fd = new FormData(shareForm);
-        apiJson('share_create', {note: fd.get('note')}, p.slug).then(function(r){
-          if (r && r.ok) {
-            if (navigator.clipboard && r.url) navigator.clipboard.writeText(r.url).catch(function(){});
-            toast('分享链接已生成并复制');
-            openDrawer(p.slug);
-          } else {
-            toast((r && r.error) || '生成失败', true);
-          }
-        });
       });
     }
 
@@ -515,19 +702,13 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       b.addEventListener('click', function(){
         var ver = Number(b.getAttribute('data-act-ver') || 0);
         apiJson('project_activate', {version: ver}, p.slug).then(function(r){
-          if (r && r.ok) {
-            toast('已切换至 v' + ver);
-            reloadProjects();
-            openDrawer(p.slug);
-          } else {
-            toast((r && r.error) || '切换失败', true);
-          }
+          if (r && r.ok) { toast('已切换至 v' + ver); reloadProjects(); openDrawer(p.slug); }
+          else toast((r && r.error) || '切换失败', true);
         });
       });
     });
   }
 
-  // 顶部筛选与搜索绑定
   document.querySelectorAll('[data-kind]').forEach(function(b){
     b.addEventListener('click', function(){
       document.querySelectorAll('[data-kind]').forEach(function(x){ x.classList.remove('on'); });
@@ -546,17 +727,13 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
   });
   document.getElementById('pdSearch').addEventListener('input', renderGrid);
 
-  // 抽屉关闭
   var drawerMask = document.getElementById('pdDrawerMask');
   document.getElementById('pdDrawerClose').addEventListener('click', function(){ drawerMask.classList.remove('open'); });
   drawerMask.addEventListener('click', function(e){ if (e.target === drawerMask) drawerMask.classList.remove('open'); });
 
-  // 新建项目弹窗
   var createMask = document.getElementById('pdCreateMask');
   var newBtn = document.getElementById('pdNewBtn');
-  if (newBtn) {
-    newBtn.addEventListener('click', function(){ createMask.classList.add('open'); });
-  }
+  if (newBtn) newBtn.addEventListener('click', function(){ createMask.classList.add('open'); });
   ['pdCreateClose', 'pdCreateCancel'].forEach(function(id){
     document.getElementById(id).addEventListener('click', function(){ createMask.classList.remove('open'); });
   });
@@ -581,11 +758,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       if (r && r.ok) {
         createMask.classList.remove('open');
         toast('项目已创建');
-        if (kind === 'dynamic') {
-          location.href = '/p/' + encodeURIComponent(slug);
-        } else {
-          reloadProjects(function(){ openDrawer(slug); });
-        }
+        if (kind === 'dynamic') location.href = '/p/' + encodeURIComponent(slug);
+        else reloadProjects(function(){ openDrawer(slug); });
       } else {
         toast((r && r.error) || '创建失败', true);
       }

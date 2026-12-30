@@ -132,16 +132,16 @@ dedup_ok(str_contains($lp, "\$defaultView = isset(\$_GET['edit']) ? 'aggregate' 
     && !str_contains(dedup_section($lp, '$defaultView =', "\n"), "\$_POST['save']"),
     'landing-pages 默认视图只由 ?edit 决定，保存后不再跳回 aggregate');
 $lpTabs = dedup_section($lp, '<?= admin_tab_nav([', "], ['provider' => 'websflow-builder'");
-dedup_ok(substr_count($lpTabs, "'href' => '/landing-pages?view=") === 6
-    && !str_contains($lpTabs, 'view=conversion')
-    && !str_contains($lpTabs, 'view=aggregate'),
-    'landing-pages 主标签为 6 个（studio/templates/synced/site/ab/config），不含 conversion / aggregate');
+dedup_ok(substr_count($lpTabs, "'href' => '/landing-pages?tab=") === 6
+    && !str_contains($lpTabs, 'tab=conversion')
+    && !str_contains($lpTabs, 'tab=aggregate'),
+    'landing-pages 主标签为 6 个（studio/templates/synced/site/ab/config），统一使用 ?tab=，不含 conversion / aggregate');
 dedup_ok(str_contains($lp, "if (\$view === 'site' || \$view === 'conversion')")
     && str_contains($lp, '<div id="conversion"')
-    && str_contains($lp, 'href="/landing-pages?view=aggregate"'),
+    && str_contains($lp, 'href="/landing-pages?tab=aggregate"'),
     'conversion 合并进 site（保留 ?view=conversion 与 #conversion 锚点），旧聚合页从 site 卡片可达');
 $hero = dedup_section($lp, "'title' => '魔块 WebsFlow'", '<?= admin_tab_nav');
-dedup_ok(str_contains($hero, '＋ 新建落地页') && str_contains($hero, '/landing-pages?view=templates')
+dedup_ok(str_contains($hero, '＋ 新建落地页') && str_contains($hero, '/landing-pages?tab=templates')
     && !str_contains($hero, 'href="/conversion"') && !str_contains($hero, '/pages?page=index'),
     'hero 移除重复的 /conversion 与 /pages?page=index 入口，改为「新建落地页」');
 $landItem = null;

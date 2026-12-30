@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['evolution', 'settings'], 'evolution');
 
 header('Content-Type: text/html; charset=utf-8');
 

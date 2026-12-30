@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ConversionGoal.php';
 require_login();
-require_perm('landing');
+require_any_perm(['landing', 'conversion', 'pages'], 'landing');
 
 $pages = get_landing_pages();
 $allTags = get_tags();
@@ -47,13 +47,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['wf_action'])) {
             foreach ($pages as &$p) { if ($p['id'] === $id) { $p = array_merge($p, $data); break; } }
         }
         save_landing_pages($pages);
+        if (function_exists('admin_workspace_prg')) {
+            admin_workspace_prg('success', '聚合页已保存');
+        }
         $message = '聚合页已保存';
     }
     if (isset($_POST['delete'])) {
         $pages = array_values(array_filter($pages, fn($p) => $p['id'] !== $_POST['delete']));
         save_landing_pages($pages);
-        $message = '聚合页已删除';
-        header('Location: /landing-pages');
+        if (function_exists('flash')) {
+            flash('success', '聚合页已删除');
+        }
+        header('Location: /landing-pages', true, 303);
         exit;
     }
     $pages = get_landing_pages();
@@ -119,7 +124,8 @@ require_once dirname(__DIR__) . '/lib/WebsFlowWorkspace.php';
 $wfPostRes = websflow_handle_post();
 $wfPagesCount = count(wf_list_pages(200));
 $defaultView = isset($_GET['edit']) ? 'aggregate' : 'studio';
-$view = (string)($_GET['view'] ?? $_GET['tab'] ?? $_GET['sub'] ?? $defaultView);
+// 统一 URL 参数（D1）：顶级页签 canonical 为 ?tab=，历史 ?view= / ?sub= 永久保留为别名兼容
+$view = (string)($_GET['tab'] ?? $_GET['view'] ?? $_GET['sub'] ?? $defaultView);
 if (!in_array($view, ['studio', 'templates', 'synced', 'conversion', 'site', 'ab', 'aggregate', 'config'], true)) {
     $view = $defaultView;
 }
@@ -137,17 +143,17 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
         'tagline' => '落地页、站点与转化组件的一站式工场。',
         'help' => ['title' => 'WebsFlow 工场', 'text' => '13 套场景模板 · 44 个成品区块 · 单文件 H5 导出 · 转化组件与转化目标 · 站点基础页与模块工厂统一在这里管理。'],
         'actions' => [
-            ['label' => '＋ 新建落地页', 'href' => '/landing-pages?view=templates', 'class' => 'btn btn-primary btn-sm'],
+            ['label' => '＋ 新建落地页', 'href' => '/landing-pages?tab=templates', 'class' => 'btn btn-primary btn-sm'],
         ],
     ]) ?>
 
     <?= admin_tab_nav([
-      ['label' => '魔块工场', 'href' => '/landing-pages?view=studio', 'on' => $navView === 'studio'],
-      ['label' => '模板库', 'href' => '/landing-pages?view=templates', 'on' => $navView === 'templates'],
-      ['label' => '落地页与 H5 (' . (int)$wfPagesCount . ')', 'href' => '/landing-pages?view=synced', 'on' => $navView === 'synced'],
-      ['label' => '站点与转化 (' . count($allGoals) . ')', 'href' => '/landing-pages?view=site', 'on' => $navView === 'site'],
-      ['label' => 'A/B z 检验', 'href' => '/landing-pages?view=ab', 'on' => $navView === 'ab'],
-      ['label' => '密钥与配置', 'href' => '/landing-pages?view=config', 'on' => $navView === 'config'],
+      ['label' => '魔块工场', 'href' => '/landing-pages?tab=studio', 'on' => $navView === 'studio'],
+      ['label' => '模板库', 'href' => '/landing-pages?tab=templates', 'on' => $navView === 'templates'],
+      ['label' => '落地页与 H5 (' . (int)$wfPagesCount . ')', 'href' => '/landing-pages?tab=synced', 'on' => $navView === 'synced'],
+      ['label' => '站点与转化 (' . count($allGoals) . ')', 'href' => '/landing-pages?tab=site', 'on' => $navView === 'site'],
+      ['label' => 'A/B z 检验', 'href' => '/landing-pages?tab=ab', 'on' => $navView === 'ab'],
+      ['label' => '密钥与配置', 'href' => '/landing-pages?tab=config', 'on' => $navView === 'config'],
     ], ['provider' => 'websflow-builder', 'aria' => '魔块 WebsFlow 功能']) ?>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'touch', 'page' => 'landing-pages']); ?>
@@ -163,19 +169,21 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
             <?=admin_help('站点建造说明', '所有页面建造能力已统一归口至魔块 WebsFlow：支持可视化站点页、主题 Cluster、自定义模块定义、组合模板与单文件 H5 导出。')?>
           </div>
           <div class="of-entry-grid">
-            <a class="of-entry-card" href="/pages?page=index"><strong>🏠 站点页面编辑</strong><span>编辑首页、关于页、产品页等基础页面</span></a>
-            <a class="of-entry-card" href="/cluster"><strong>🕸️ Cluster 支柱页管理</strong><span>SEO 支柱页 × 子话题集群拓扑构建</span></a>
-            <a class="of-entry-card" href="/modules"><strong>🧩 模块工厂</strong><span>可视化定义模块 Schema、样式与渲染</span></a>
-            <a class="of-entry-card" href="/block-templates"><strong>📦 组合模板</strong><span>成套多区块组合保存与一键复用</span></a>
-            <a class="of-entry-card" href="/landing-pages?view=synced"><strong>📱 H5 单文件导出与托管</strong><span>移动端 H5 预览与单文件 HTML 导出</span></a>
+            <?php if (has_perm('pages')): ?><a class="of-entry-card" href="/pages?page=index"><strong>🏠 站点页面编辑</strong><span>编辑首页、关于页、产品页等基础页面</span></a><?php endif; ?>
+            <?php if (has_any_perm(['landing', 'pages', 'content-hub', 'settings'])): ?><a class="of-entry-card" href="/cluster"><strong>🕸️ Cluster 支柱页管理</strong><span>SEO 支柱页 × 子话题集群拓扑构建</span></a><?php endif; ?>
+            <?php if (has_perm('pages')): ?><a class="of-entry-card" href="/modules"><strong>🧩 模块工厂</strong><span>可视化定义模块 Schema、样式与渲染</span></a><?php endif; ?>
+            <?php if (has_perm('pages')): ?><a class="of-entry-card" href="/block-templates"><strong>📦 组合模板</strong><span>成套多区块组合保存与一键复用</span></a><?php endif; ?>
+            <a class="of-entry-card" href="/landing-pages?tab=synced"><strong>📱 H5 单文件导出与托管</strong><span>移动端 H5 预览与单文件 HTML 导出</span></a>
           </div>
+          <?php if (has_perm('pages')): ?>
           <details class="of-entry-more">
             <summary>兼容工具（历史页面构建器 / 旧文章聚合页）</summary>
             <div class="of-entry-links">
               <a class="btn btn-ghost btn-sm" href="/page-builder">🕰️ 历史页面构建器（兼容）</a>
-              <a class="btn btn-ghost btn-sm" href="/landing-pages?view=aggregate">📚 旧文章聚合页（兼容 · <?=count($pages)?>）</a>
+              <a class="btn btn-ghost btn-sm" href="/landing-pages?tab=aggregate">📚 旧文章聚合页（兼容 · <?=count($pages)?>）</a>
             </div>
           </details>
+          <?php endif; ?>
         </section>
 
         <section class="card of-entry-panel">
@@ -215,7 +223,7 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
       <?php
       websflow_render_workspace([
           'base_url'    => '/landing-pages',
-          'sub_param'   => 'view',
+          'sub_param'   => 'tab',
           'sub'         => $view,
           'embedded'    => true,
           'render_tabs' => false,
@@ -231,7 +239,7 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
           <span class="badge badge-green">魔块 WebsFlow</span>
           <strong style="margin-left:6px">已同步魔块 WebsFlow 落地页（<?=htmlspecialchars($landingProvider)?> · <?=count($externalLandings)?>）</strong>
         </div>
-        <a href="/landing-pages?view=studio" class="btn btn-primary btn-sm">前往魔块 WebsFlow 工场 →</a>
+        <a href="/landing-pages?tab=studio" class="btn btn-primary btn-sm">前往魔块 WebsFlow 工场 →</a>
       </div>
       <table>
         <thead><tr><th>Slug</th><th>标题</th><th>模板</th><th>托管地址</th><th>同步时间</th></tr></thead>
@@ -254,7 +262,7 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
       <table>
         <thead><tr><th>标题</th><th>URL</th><th>聚合方式</th><th>匹配文章</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
-          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', '用页面构建器建一个', '/page-builder', '用模板创建一个投放落地页并挂上留资表单')?></td></tr><?php endif; ?>
+          <?php if (empty($pages)): ?><tr><td colspan="6"><?=empty_state('还没有聚合页', '聚合页把同一主题的内容、工具、表单收在一页里，适合做导航页与转化页。', has_perm('pages') ? '用页面构建器建一个' : '', has_perm('pages') ? '/page-builder' : '', '用模板创建一个投放落地页并挂上留资表单')?></td></tr><?php endif; ?>
           <?php foreach ($pages as $p):
             $matchCount = $aggregateCounts[$p['id']] ?? 0;
             $pmode = $p['aggregate_mode'] ?? 'tag';
@@ -383,7 +391,7 @@ admin_header('魔块 WebsFlow · 落地页、转化组件与 H5 工场');
 
         <div class="flex gap-4">
           <button type="submit" class="btn btn-primary">保存聚合页</button>
-          <a href="/landing-pages?view=aggregate" class="btn btn-ghost">取消</a>
+          <a href="/landing-pages?tab=aggregate" class="btn btn-ghost">取消</a>
         </div>
       </form>
     </div>

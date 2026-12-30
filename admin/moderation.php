@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ModerationSystem.php';
 require_login();
-require_perm('moderation');
+require_any_perm(['moderation', 'community-mod', 'content-hub', 'settings'], 'moderation');
 
 $rules = mod_rules();
 $queue = mod_queue();

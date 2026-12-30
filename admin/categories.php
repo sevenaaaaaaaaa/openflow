@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('categories');
+require_any_perm(['categories', 'content-hub', 'settings'], 'categories');
 
 $type = $_GET['type'] ?? 'article';
 $allowedTypes = ['article', 'download', 'course'];

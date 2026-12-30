@@ -76,6 +76,10 @@ function learnflow_handle_post(): array {
         $msg = '已生成带学员水印的防盗签名链接。';
     }
 
+    if (function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($msgType, $msg, is_array($signedDemo) ? ['signed_demo' => $signedDemo] : []);
+    }
+
     return ['msg' => $msg, 'type' => $msgType, 'signed_demo' => $signedDemo];
 }
 
@@ -110,7 +114,8 @@ function learnflow_render_workspace(array $opts = []): void {
         : learnflow_handle_post();
     $msg = (string)($postRes['msg'] ?? '');
     $msgType = (string)($postRes['type'] ?? 'success');
-    $signedDemo = is_array($postRes['signed_demo'] ?? null) ? $postRes['signed_demo'] : null;
+    $signedDemoRaw = $postRes['signed_demo'] ?? (function_exists('flash_extra') ? flash_extra('signed_demo') : null);
+    $signedDemo = is_array($signedDemoRaw) ? $signedDemoRaw : null;
 
     $cfg = FamilyBridge::config($PID);
     $tab = (string)($opts['tab'] ?? $_GET[$tabParam] ?? 'enrollments');

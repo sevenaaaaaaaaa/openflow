@@ -8,7 +8,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/QuoteSystem.php';
 require_login();
-require_perm('quotes');
+require_any_perm(['quotes', 'ecoflow', 'settings'], 'quotes');
 
 $message = ''; $error = ''; $newLink = '';
 

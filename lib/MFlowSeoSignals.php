@@ -74,6 +74,7 @@ if (!function_exists('mflow_seo_subs')) {
         csrf_verify();
         $act = (string)$_POST['seo_act'];
         $op = (string)($_SESSION['admin_user'] ?? 'admin');
+        $targetReportId = '';
         if ($act === 'generate_weekly' || $act === 'generate_monthly') {
             $gen = seo_report_generate($act === 'generate_monthly' ? 'monthly' : 'weekly', [
                 'anchor_date'   => trim((string)($_POST['anchor_date'] ?? '')),
@@ -81,6 +82,7 @@ if (!function_exists('mflow_seo_subs')) {
             ]);
             if (!empty($gen['ok'])) {
                 $out['report'] = $gen['report'];
+                $targetReportId = (string)($gen['report']['id'] ?? '');
                 $out['msg'] = '已生成 ' . (string)$gen['report']['title'] . '（RULES-10 强制环比校验通过），已同步到 inFlow Glance。';
             } else {
                 $out['type'] = 'error';
@@ -91,6 +93,7 @@ if (!function_exists('mflow_seo_subs')) {
             if ($loaded && !empty($loaded['decay_pages'])) {
                 $enq = seo_report_enqueue_decay_tasks((array)$loaded['decay_pages'], (string)($loaded['period_key'] ?? date('Y-m')));
                 $out['report'] = $loaded;
+                $targetReportId = (string)$_POST['report_id'];
                 $out['msg'] = '已将 ' . count($enq) . ' 个衰减页面推入 MFlow decay_rework 改稿队列。';
             }
         } elseif ($act === 'publish_prodeck') {
@@ -98,7 +101,10 @@ if (!function_exists('mflow_seo_subs')) {
             $pd = inflow_publish_seo_report_to_prodeck($rid, $op);
             if (!empty($pd['ok'])) {
                 $out['msg'] = '已发布至 ProDeck 交互式报表（v' . (int)$pd['version'] . '）：' . (string)$pd['url'] . '（支持历史版本对比、团队批注与分享）。';
-                if ($rid !== '') $out['report'] = seo_report_get($rid);
+                if ($rid !== '') {
+                    $out['report'] = seo_report_get($rid);
+                    $targetReportId = $rid;
+                }
             } else {
                 $out['type'] = 'error';
                 $out['msg'] = '同步 ProDeck 失败：' . (string)($pd['error'] ?? '未知错误');
@@ -111,6 +117,19 @@ if (!function_exists('mflow_seo_subs')) {
                 $out['type'] = 'error';
                 $out['msg'] = '同步失败：' . (string)($pd['error'] ?? '未知错误');
             }
+        }
+        if (function_exists('admin_workspace_prg')) {
+            $prgUrl = null;
+            if ($out['type'] !== 'error' && $out['msg'] !== '' && $targetReportId !== '') {
+                $path = parse_url((string)($_SERVER['REQUEST_URI'] ?? '/content-hub'), PHP_URL_PATH);
+                $path = is_string($path) && $path !== '' ? $path : '/content-hub';
+                $q = $_GET;
+                $q['tab'] = 'seo';
+                $q['sub'] = 'reports';
+                $q['report_id'] = $targetReportId;
+                $prgUrl = $path . '?' . http_build_query($q);
+            }
+            admin_workspace_prg($out['type'], $out['msg'], [], $prgUrl);
         }
         return $out;
     }
@@ -128,7 +147,7 @@ if (!function_exists('mflow_seo_subs')) {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div>
             <h2 style="margin:0 0 4px">SEO 周报 / 月报强制环比（RULES-10）</h2>
-            <p class="text-sm text-muted" style="margin:0">所有维度强制输出上期 vs 本期绝对变化、百分比及不等长窗口日均值，每节产出「问题 / 根源 / 缓解」三段洞察；衰减页一键回流 MFlow 改稿。最新报告自动同步到 <a href="/insights?tab=glance">inFlow Glance</a>。</p>
+            <p class="text-sm text-muted" style="margin:0">所有维度强制输出上期 vs 本期绝对变化、百分比及不等长窗口日均值，每节产出「问题 / 根源 / 缓解」三段洞察；衰减页一键回流 MFlow 改稿。最新报告自动同步到 <?php if (function_exists('admin_workspace_can') && admin_workspace_can('insights')): ?><a href="/insights?tab=glance">inFlow Glance</a><?php else: ?>inFlow Glance<?php endif; ?>。</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <?php foreach ([['generate_weekly', '生成本周 SEO 环比周报', 'btn-primary'], ['generate_monthly', '生成本月 SEO 环比月报', 'btn-ghost'], ['publish_insights_prodeck', '📊 同步情报看板到 ProDeck', 'btn-ghost']] as [$act, $label, $cls]): ?>

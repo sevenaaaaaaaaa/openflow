@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['navigation', 'ecoflow', 'settings'], 'navigation');
 
 $navFile = DATA_DIR . '/navigation.json';
 $nav = json_read($navFile);

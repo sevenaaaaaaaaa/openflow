@@ -87,7 +87,7 @@ if (!function_exists('dd_inbox')) {
                         'created_at'    => (string)($g['created_at'] ?? ''),
                         'approve_label' => '放行外发',
                         'reject_label'  => '拦截退回',
-                        'link'          => '/content-hub?tab=mflow&mftab=multilang',
+                        'link'          => '/content-hub?tab=mflow&sub=multilang',
                     ];
                 }
             } catch (\Throwable $e) {}

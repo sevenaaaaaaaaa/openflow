@@ -9,7 +9,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CommerceSystem.php';
 require_once __DIR__ . '/../lib/PetMarket.php';
 require_login();
-require_perm('marketplace');
+require_any_perm(['marketplace', 'ecoflow', 'settings'], 'marketplace');
 
 // 预览图 / 下载原包检查（只读，管理员可看待审核的投稿）
 if (isset($_GET['preview']) || isset($_GET['file'])) {

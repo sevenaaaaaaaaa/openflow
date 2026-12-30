@@ -8,10 +8,12 @@ $tmpData = sys_get_temp_dir() . '/of_inflow_prodeck_litmus_' . bin2hex(random_by
 mkdir($tmpData . '/articles', 0755, true);
 mkdir($tmpData . '/knowledge', 0755, true);
 mkdir($tmpData . '/inflow', 0755, true);
+mkdir($tmpData . '/plugins/insight-flow', 0755, true);
 mkdir($tmpData . '/profiles/alpha/docs', 0755, true);
 file_put_contents($tmpData . '/articles/index.json', '[]');
 file_put_contents($tmpData . '/knowledge/index.json', '[]');
-file_put_contents($tmpData . '/inflow/verifications.json', json_encode([
+// 验证项真源：与 InFlowWorkspace / insight-flow 插件的写入路径一致
+file_put_contents($tmpData . '/plugins/insight-flow/verifications.json', json_encode([
     ['id' => 'v1', 'title' => '落地页首屏改版验证', 'status' => 'pending'],
     ['id' => 'v2', 'title' => '老客复购券实验', 'status' => 'verified_win'],
 ], JSON_UNESCAPED_UNICODE));
@@ -76,6 +78,8 @@ ok(!empty($pdIns['ok']) && $pdIns['slug'] === 'inflow-insights-digest', 'inFlow 
 $insState = rh_get_state('inflow-insights-digest');
 $insTypes = array_unique(array_map(static fn($b) => (string)($b['type'] ?? ''), (array)($insState['blocks'] ?? [])));
 ok(in_array('board', $insTypes, true) && in_array('kpi', $insTypes, true), '情报 ProDeck 报表包含三列协作看板与 KPI');
+$insJson = json_encode($insState, JSON_UNESCAPED_UNICODE);
+ok(str_contains((string)$insJson, '落地页首屏改版验证') && str_contains((string)$insJson, '老客复购券实验'), '验证项从真源路径读入看板（不再读空的 data/inflow 路径）');
 
 $inflowDecks = inflow_prodeck_list_decks();
 ok(count($inflowDecks) === 3, 'inflow_prodeck_list_decks() 汇总全部 3 套 inFlow ProDeck 报表');

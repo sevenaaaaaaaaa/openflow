@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('media');
+require_any_perm(['media', 'content-hub', 'settings'], 'media');
 
 $subdirs = ['all' => '所有文件', 'logo' => 'Logo', 'qrcode' => '二维码', 'cases' => '案例', 'experts' => '专家头像', 'logos' => '客户 Logo', 'articles' => '文章封面', 'thumbs' => '缩略图', 'general' => '通用'];
 $currentDir = $_GET['dir'] ?? 'all';

@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/review-lib.php';
 require_login();
-require_perm('reviews');
+require_any_perm(['reviews', 'content-hub', 'settings'], 'reviews');
 
 $queue = review_get_queue();
 $message = '';

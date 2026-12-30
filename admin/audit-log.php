@@ -41,7 +41,7 @@ if (!defined('OF_EMBED')) admin_header('审计日志');
 <?php
 // B3：浅 CRUD 页归并为本页的子 tab
 require_once __DIR__ . '/_subtabs.php';
-$SUBTABS = ['self' => ['审计日志', '', 'users'],
+$SUBTABS = ['self' => ['审计日志', '', 'settings'],
             'act'  => ['活动记录', 'activity.php', 'activity'],
             'usage' => ['使用分析', 'page-usage.php', 'settings']];
 $__sub = of_subtab_begin($SUBTABS);

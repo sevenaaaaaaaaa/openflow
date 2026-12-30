@@ -9,7 +9,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/AiBudget.php';
 require_once __DIR__ . '/../lib/AiSchedule.php';
 require_login();
-require_perm('ai-config');
+require_any_perm(['ai-config', 'settings'], 'ai-config');
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -11,7 +11,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('plugins');
+require_any_perm(['plugins', 'ecoflow', 'settings'], 'plugins');
 
 require_once __DIR__ . '/../lib/PluginSystem.php';
 require_once __DIR__ . '/../lib/FamilyBridge.php';
@@ -343,7 +343,7 @@ admin_header('Flow 家族与定制版');
             <?php if ((string)($p['capability_slot'] ?? '') !== ''): ?>
             <span class="ff-chip">能力槽 <code><?=h((string)$p['capability_slot'])?></code></span>
             <?php endif; ?>
-            <a class="btn btn-ghost btn-sm" href="<?=h((string)$p['entry'])?>">打开工作台 →</a>
+            <?php if (admin_path_can_open((string)$p['entry'])): ?><a class="btn btn-ghost btn-sm" href="<?=h((string)$p['entry'])?>">打开工作台 →</a><?php endif; ?>
           </div>
 
           <div class="ff-layer">

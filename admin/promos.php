@@ -8,7 +8,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/PromoSystem.php';
 require_login();
-require_perm('promos');
+require_any_perm(['promos', 'content-hub', 'settings'], 'promos');
 
 $message = ''; $error = '';
 $types = promo_types();

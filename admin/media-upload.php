@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('media');
+require_any_perm(['media', 'content-hub', 'settings'], 'media');
 
 header('Content-Type: application/json; charset=utf-8');
 

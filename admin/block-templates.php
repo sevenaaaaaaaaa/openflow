@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/BlockTemplate.php';
 require_once __DIR__ . '/../lib/BuilderPages.php';
 require_login();
-require_perm('pages');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

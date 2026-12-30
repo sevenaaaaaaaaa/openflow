@@ -10,7 +10,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CollabAccess.php';
 require_once __DIR__ . '/../lib/CollabReview.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $message = ''; $error = ''; $freshToken = ''; $freshGrant = [];
 

@@ -9,7 +9,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CommerceSystem.php';
 require_once __DIR__ . '/../lib/PayFlowWorkspace.php';
 require_login();
-require_perm('settings');
+require_any_perm(['commerce', 'ecoflow', 'settings'], 'commerce');
 
 // 与 content-hub 相同的嵌入约定：下方旧页面（orders/mall/membership/distribution/ecom-reports）
 // 统一走 OF_EMBED 守卫，跳过各自的外壳与 GET 重定向，只输出正文。
@@ -44,6 +44,7 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
     else {
         $r = CommerceSystem::publishSkill($skillId, ['mode' => $mode, 'price' => $price, 'period' => $period], $author, $rate);
         $message = "Skill「{$r['title']}」已发布为商品";
+        if (function_exists('admin_workspace_prg')) admin_workspace_prg('success', $message, [], '/commerce?tab=products');
         $products = CommerceSystem::products();
     }
 }
@@ -62,6 +63,7 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
         'stock' => (int)($_POST['stock'] ?? -1),
     ]);
     $message = '商品已更新';
+    if (function_exists('admin_workspace_prg')) admin_workspace_prg('success', $message, [], '/commerce?tab=products');
     $products = CommerceSystem::products();
 }
 
@@ -69,7 +71,8 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
 if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stock_only'])) {
     csrf_verify();
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['stock' => (int)($_POST['stock'] ?? -1)]);
-    header('Location: /commerce?tab=products');
+    flash('success', '库存已更新');
+    header('Location: /commerce?tab=products', true, 303);
     exit;
 }
 
@@ -80,13 +83,15 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
     if (!empty($_POST['promo_start'])) $promo['start'] = $_POST['promo_start'];
     if (!empty($_POST['promo_end'])) $promo['end'] = $_POST['promo_end'];
     CommerceSystem::updateProduct($_POST['product_id'] ?? '', ['promo' => $promo]);
-    header('Location: /commerce?tab=products');
+    flash('success', '限时折扣已更新');
+    header('Location: /commerce?tab=products', true, 303);
     exit;
 }
 // 清除限时折扣
 if (isset($_GET['clear_promo'])) {
     CommerceSystem::updateProduct($_GET['clear_promo'], ['promo' => null]);
-    header('Location: /commerce?tab=products');
+    flash('success', '限时折扣已清除');
+    header('Location: /commerce?tab=products', true, 303);
     exit;
 }
 
@@ -96,6 +101,7 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
     $productPosted = true;
     CommerceSystem::deleteProduct($_POST['product_id'] ?? '');
     $message = '商品已删除';
+    if (function_exists('admin_workspace_prg')) admin_workspace_prg('success', $message, [], '/commerce?tab=products');
     $products = CommerceSystem::products();
 }
 
@@ -113,6 +119,7 @@ if (!$isLegacyEmbeddedTab && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
         'status' => 'published',
     ]);
     $message = "API 套餐「{$prod['title']}」已创建";
+    if (function_exists('admin_workspace_prg')) admin_workspace_prg('success', $message, [], '/commerce?tab=products');
     $products = CommerceSystem::products();
 }
 
@@ -142,22 +149,22 @@ admin_header('统一交易中心');
 <div class="admin-layout">
   <?php admin_sidebar('commerce'); ?>
   <div class="main">
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1 style="margin:0">统一交易中心</h1>
-          <?php if ($pfEnabled): ?><span class="of-flow-banner-tag">芭乐 Pay · PayFlow</span><?php endif; ?>
-        </div>
-        <p class="sub" style="margin:4px 0 0">统一财务看板 · 四通道收款与异常核账 · 订单退款 · 实体商城与积分 · 会员订阅 · 佣金分销 · 电商报表</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a href="/marketplace" class="btn btn-ghost btn-sm">生态市场</a>
-        <a href="/partner" target="_blank" class="btn btn-ghost btn-sm">/partner 业绩页 ↗</a>
-        <?php if ($pfEnabled): ?>
-          <a href="/plugin-admin/payflow-commerce" class="btn btn-ghost btn-sm">通道密钥与验收 ⚙</a>
-        <?php endif; ?>
-      </div>
-    </div>
+    <?php
+    $commerceHeadActions = [
+        ['label' => '生态市场', 'href' => '/marketplace'],
+        ['label' => '/partner 业绩页 ↗', 'href' => '/partner', 'attrs' => ['target' => '_blank', 'rel' => 'noopener']],
+    ];
+    if ($pfEnabled) {
+        $commerceHeadActions[] = ['label' => '通道密钥与验收 ⚙', 'href' => '/plugin-admin/payflow-commerce'];
+    }
+    ?>
+    <?= admin_page_head([
+        'title' => '统一交易中心',
+        'tag' => $pfEnabled ? '芭乐 Pay · PayFlow' : '',
+        'tagline' => '统一财务看板 · 四通道收款与异常核账 · 订单退款 · 实体商城与积分 · 会员订阅 · 佣金分销 · 电商报表',
+        'help' => ['title' => '统一交易中心', 'text' => '日常经营全部在本页原生完成：财务看板、四通道订单、异常订单中心、统一订阅与重试、数字商品与套餐、优惠券、佣金与提现、虚拟货发货与电商报表。'],
+        'actions' => $commerceHeadActions,
+    ]) ?>
 
     <?php
     $commerceTabItems = [];

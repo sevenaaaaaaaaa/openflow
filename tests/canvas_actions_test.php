@@ -60,6 +60,87 @@ echo "\n── 6. 无匹配客户时打标不炸 ──\n";
 canvas_action_tag(['tag'=>'x'], ['email'=>'nobody@t.com']);
 check('无 CDP 客户仍安全(未新增 CDP 标)', count(array_filter($GLOBALS['TAGS'], fn($t)=>strpos($t,'x')!==false)) === 0);
 
+echo "\n── 7. 延时：到点前不推进，到点后从断点续跑 ──\n";
+$flow = [
+    'id' => 'cf_delay', 'name' => '延时测试', 'enabled' => true,
+    'nodes' => [
+        ['id' => 'n_trigger', 'type' => 'trigger', 'trigger' => 'form_submit'],
+        ['id' => 'n_delay',   'type' => 'delay', 'delay_minutes' => 60],
+        ['id' => 'n_tag',     'type' => 'tag', 'tag' => '延时后打标'],
+    ],
+    'edges' => [
+        ['from' => 'n_trigger', 'to' => 'n_delay'],
+        ['from' => 'n_delay',   'to' => 'n_tag'],
+    ],
+];
+canvas_save([$flow]);
+$GLOBALS['TAGS'] = [];
+canvas_trigger('form_submit', $ctx);
+check('命中延时后不再立刻推进', count($GLOBALS['TAGS']) === 0);
+$queue = json_read(DATA_DIR . '/automation-queue.json');
+check('写入一条画布延时队列项', count($queue) === 1 && ($queue[0]['kind'] ?? '') === 'canvas' && ($queue[0]['flow_id'] ?? '') === 'cf_delay');
+check('队列项带断点信息', ($queue[0]['next_ids'][0] ?? '') === 'n_tag' && ($queue[0]['node_id'] ?? '') === 'n_delay');
+
+canvas_process_queue();
+check('未到点不续跑', count($GLOBALS['TAGS']) === 0 && count(json_read(DATA_DIR . '/automation-queue.json')) === 1);
+
+$queue[0]['run_at'] = date('Y-m-d H:i:s', time() - 10);
+json_write(DATA_DIR . '/automation-queue.json', $queue);
+canvas_process_queue();
+check('到点后从断点续跑并打标', in_array('c1:延时后打标', $GLOBALS['TAGS'], true));
+check('队列项已消费', count(json_read(DATA_DIR . '/automation-queue.json')) === 0);
+
+echo "\n── 8. 流程不存在 / 已停用：丢弃并留痕，不无限重试 ──\n";
+json_write(DATA_DIR . '/automation-queue.json', [[
+    'id' => 'cq_x', 'kind' => 'canvas', 'flow_id' => 'cf_missing', 'node_id' => 'n_delay',
+    'next_ids' => ['n_tag'], 'context' => $ctx,
+    'run_at' => date('Y-m-d H:i:s', time() - 10), 'created_at' => date('Y-m-d H:i:s'),
+]]);
+$GLOBALS['TAGS'] = [];
+canvas_process_queue();
+check('流程不存在时不动作且队列清空', count($GLOBALS['TAGS']) === 0 && count(json_read(DATA_DIR . '/automation-queue.json')) === 0);
+check('丢弃留痕', count(json_read(DATA_DIR . '/canvas-delay-log.json')) === 1);
+
+echo "\n── 9. 自动化队列不受影响（kind=canvas 的项原样保留）──\n";
+json_write(DATA_DIR . '/automation-queue.json', [[
+    'id' => 'aq_1', 'kind' => 'canvas', 'flow_id' => 'cf_delay', 'next_ids' => [], 'context' => $ctx,
+    'run_at' => date('Y-m-d H:i:s', time() - 10), 'created_at' => date('Y-m-d H:i:s'),
+]]);
+canvas_process_queue();
+check('无断点的画布项被消费且不报错', count(json_read(DATA_DIR . '/automation-queue.json')) === 0);
+
+echo "\n── 10. 延时链：续跑中新追加的队列项不得被覆盖写丢 ──\n";
+$chain = [
+    'id' => 'cf_chain', 'name' => '延时链', 'enabled' => true,
+    'nodes' => [
+        ['id' => 'n_trigger', 'type' => 'trigger', 'trigger' => 'form_submit'],
+        ['id' => 'n_d1',      'type' => 'delay', 'delay_minutes' => 0],
+        ['id' => 'n_d2',      'type' => 'delay', 'delay_minutes' => 0],
+        ['id' => 'n_tag',     'type' => 'tag', 'tag' => '链尾打标'],
+    ],
+    'edges' => [
+        ['from' => 'n_trigger', 'to' => 'n_d1'],
+        ['from' => 'n_d1',      'to' => 'n_d2'],
+        ['from' => 'n_d2',      'to' => 'n_tag'],
+    ],
+];
+canvas_save([$chain]);
+$GLOBALS['TAGS'] = [];
+canvas_trigger('form_submit', $ctx);
+$qc = json_read(DATA_DIR . '/automation-queue.json');
+check('首个延时入队', count($qc) === 1);
+$qc[0]['run_at'] = date('Y-m-d H:i:s', time() - 10);
+json_write(DATA_DIR . '/automation-queue.json', $qc);
+canvas_process_queue();
+$qc2 = json_read(DATA_DIR . '/automation-queue.json');
+check('续跑中新追加的延时项保留（不被覆盖写丢）', count($qc2) === 1 && ($qc2[0]['node_id'] ?? '') === 'n_d2');
+check('链尾动作尚未执行', count($GLOBALS['TAGS']) === 0);
+$qc2[0]['run_at'] = date('Y-m-d H:i:s', time() - 10);
+json_write(DATA_DIR . '/automation-queue.json', $qc2);
+canvas_process_queue();
+check('第二段续跑后打标', in_array('c1:链尾打标', $GLOBALS['TAGS'], true));
+check('队列清空', count(json_read(DATA_DIR . '/automation-queue.json')) === 0);
+
 echo "\n";
 echo $fail===0 ? "✅ 全部通过（{$pass}）\n" : "❌ 失败 {$fail} / 通过 {$pass}\n";
 @rmdir(DATA_DIR);

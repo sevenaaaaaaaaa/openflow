@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/EmailDeliverability.php';
 require_login();
-require_perm('email');
+require_any_perm(['email', 'automation', 'settings'], 'email');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();

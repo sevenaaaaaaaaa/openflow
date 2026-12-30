@@ -8,7 +8,7 @@
   "area": "touch",
   "capability_slot": "landing",
   "plugin_id": "websflow-builder",
-  "entry": "/landing-pages?view=studio",
+  "entry": "/landing-pages?tab=studio",
   "description": "面向投放的落地页工场：模板出页、区块编辑、故事线质检、A/B 与交付包。",
   "ui": {
     "shell": "lib/WebsFlowWorkspace.php",

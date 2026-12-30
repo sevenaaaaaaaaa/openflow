@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['ai-config', 'settings'], 'ai-config');
 
 $aiFile = DATA_DIR . '/ai-config.json';
 $ai = json_read($aiFile);

@@ -67,6 +67,7 @@ class CdpInsight {
         if (!AiCenter::isConfigured()) {
             $rule['ai'] = false;
             self::saveCache($cacheFile, $rule);
+            self::persist($rule);
             return $rule;
         }
 
@@ -93,13 +94,90 @@ class CdpInsight {
                     'raw' => $r['raw'],
                 ];
                 self::saveCache($cacheFile, $result);
+                self::persist($result);
                 return $result;
             }
         } catch (Exception $e) {}
 
         $rule['ai'] = false;
         self::saveCache($cacheFile, $rule);
+        self::persist($rule);
         return $rule;
+    }
+
+    /**
+     * 把本次生成的洞察落进 insights 表（本地数据也能产出一等洞察卡，可被 promote 成 14 天验证项）。
+     *
+     * 幂等：insight_id 由 kind+title 派生，重复运行只更新不重复插入。
+     * 只在真正重新计算时落库（缓存命中不重复写）；落库失败不影响洞察返回。
+     */
+    private static function persist(array $result): void {
+        try {
+            if (!is_file(__DIR__ . '/InsightStore.php')) return;
+            require_once __DIR__ . '/InsightStore.php';
+            if (!function_exists('insight_store_upsert')) return;
+
+            $actions = [];
+            foreach ((array)($result['actions'] ?? []) as $a) {
+                if (!is_array($a)) continue;
+                $t = trim((string)($a['title'] ?? ''));
+                if ($t === '') continue;
+                $actions[] = [
+                    'title'    => $t,
+                    'detail'   => (string)($a['detail'] ?? ''),
+                    'priority' => (string)($a['priority'] ?? ''),
+                ];
+                if (count($actions) >= 3) break;
+            }
+            $summary = (string)($result['summary'] ?? '');
+            $conf = static fn(string $c): float => $c === 'high' ? 0.9 : ($c === 'medium' ? 0.6 : 0.3);
+
+            $rows = [];
+            foreach ((array)($result['insights'] ?? []) as $i) {
+                if (!is_array($i)) continue;
+                $title = trim((string)($i['title'] ?? ''));
+                if ($title === '') continue;
+                $metric = trim((string)($i['metric'] ?? ''));
+                $rows[] = [
+                    'insight_id' => 'cdp-local:i:' . substr(sha1($title), 0, 16),
+                    'type'       => 'insight',
+                    'title'      => $title,
+                    'claim'      => (string)($i['detail'] ?? ''),
+                    'summary'    => $summary,
+                    'severity'   => 'low',
+                    'confidence' => $conf((string)($i['confidence'] ?? '')),
+                    'evidence'   => $metric !== '' ? [['metric' => $metric]] : [],
+                    'actions'    => [],
+                    'stage_tags' => ['Insight'],
+                    'status'     => 'new',
+                ];
+            }
+            foreach ((array)($result['anomalies'] ?? []) as $a) {
+                if (!is_array($a)) continue;
+                $title = trim((string)($a['title'] ?? ''));
+                if ($title === '') continue;
+                $sev = strtolower(trim((string)($a['severity'] ?? 'medium')));
+                if (!in_array($sev, ['high', 'medium', 'low'], true)) $sev = 'medium';
+                $rows[] = [
+                    'insight_id' => 'cdp-local:a:' . substr(sha1($title), 0, 16),
+                    'type'       => 'anomaly',
+                    'title'      => $title,
+                    'claim'      => (string)($a['detail'] ?? ''),
+                    'summary'    => $summary,
+                    'severity'   => $sev,
+                    'confidence' => 0.6,
+                    'evidence'   => [],
+                    'actions'    => $actions,   // 异常才需要建议动作；洞察本身只陈述事实
+                    'stage_tags' => ['Insight'],
+                    'status'     => 'new',
+                ];
+            }
+            foreach ($rows as $row) {
+                insight_store_upsert($row, 'cdp-local');
+            }
+        } catch (\Throwable $e) {
+            // 落库失败不影响洞察返回
+        }
     }
 
     /** 写洞察缓存（带时间戳） */

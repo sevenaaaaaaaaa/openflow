@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['channels', 'content-hub', 'settings'], 'channels');
 
 $channelsFile = DATA_DIR . '/channels.json';
 $channels = json_read($channelsFile);

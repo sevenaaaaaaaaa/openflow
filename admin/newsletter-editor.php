@@ -10,7 +10,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MailCampaign.php';
 require_once __DIR__ . '/../lib/BillionMail.php';
 require_login();
-require_perm('email');
+require_any_perm(['email', 'automation', 'settings'], 'email');
 
 $bmFile = DATA_DIR . '/billionmail.json';
 $bmConfig = json_read($bmFile);

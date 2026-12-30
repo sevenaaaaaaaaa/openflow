@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('downloads');
+require_any_perm(['downloads', 'content-hub', 'settings'], 'downloads');
 
 $downloadsFile = DATA_DIR . '/downloads.json';
 $downloads = json_read($downloadsFile);

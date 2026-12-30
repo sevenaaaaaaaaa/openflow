@@ -5,9 +5,9 @@ declare(strict_types=1);
  *
  * 两种模式：
  * 1) 项目根路径（无子文件且无 ?raw=1）：呈现 ProDeck 通用协作壳
- *    - static / archive：全高 <iframe sandbox> 承载静态项目 + 顶栏版本切换 + 右侧评论/批注抽屉 + 纯净全屏开关
+ *    - static / archive：全高 <iframe sandbox> 承载静态项目 + 顶栏版本切换 + 右侧评论/批注抽屉 + 安全防护护盾
  *    - dynamic         ：前台可交互、可协作动态工作区（8 种块 + 在线编辑 + 乐观锁 + 准实时同步）
- * 2) 子文件或 ?raw=1：严格 realpath 防穿越安全出流，HTML/SVG 强制 CSP sandbox 隔离
+ * 2) 子文件或 ?raw=1：严格 realpath 防穿越安全出流，HTML/SVG 强制 CSP sandbox 隔离 + 按策略注入防导出/防打印/防抓取护盾与参数透传
  */
 
 $root = __DIR__;
@@ -15,7 +15,8 @@ require_once $root . '/admin/config.php';
 require_once $root . '/lib/ProDeck.php';
 
 $pdRobotsHeader = 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai';
-if (pd_is_crawler_ua((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
+$ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+if (pd_is_crawler_ua($ua)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
     header('X-Robots-Tag: ' . $pdRobotsHeader);
@@ -25,6 +26,15 @@ header('X-Robots-Tag: ' . $pdRobotsHeader);
 header('CDN-Cache-Control: no-store');
 header('Cloudflare-CDN-Cache-Control: no-store');
 
+// 校验已登录用户的设备绑定在线会话（若因换设备权限已销毁，立刻清空会话并提示）
+$devSessionErr = '';
+if (is_logged_in()) {
+    $devAlive = pd_enforce_active_device_session();
+    if (empty($devAlive['ok'])) {
+        $devSessionErr = (string)($devAlive['error'] ?? '当前登录权限已失效');
+    }
+}
+
 $uri = (string)($_SERVER['REQUEST_URI'] ?? '/');
 $path = (string)parse_url($uri, PHP_URL_PATH);
 $prefix = str_starts_with($path, '/r/') || $path === '/r' ? '/r/' : '/p/';
@@ -33,6 +43,10 @@ $rest = trim((string)$rest, '/');
 
 // /p（或 /p/）：独立前台 ProDeck 项目工作空间目录页
 if ($rest === '') {
+    if ($devSessionErr !== '') {
+        header('Location: /login/?pd_revoked=1', true, 302);
+        exit;
+    }
     require $root . '/includes/prodeck-portal.php';
     exit;
 }
@@ -46,7 +60,10 @@ if (!$project) {
     exit;
 }
 
+$pid = (int)$project['id'];
 $kind = (string)($project['kind'] ?: 'static');
+$vis = (string)$project['visibility'];
+$projProt = pd_project_protection($project);
 $wantsHtml = str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'text/html');
 $sendNoCache = static function (): void {
     header('Cache-Control: private, no-store, no-cache, must-revalidate');
@@ -58,16 +75,48 @@ $buildLoginUrl = static function (bool $stripInvalidToken = false) use ($uri, $p
     if ($stripInvalidToken) {
         $p = (string)(parse_url($uri, PHP_URL_PATH) ?: ($prefix . rawurlencode($slug)));
         $q = $_GET;
-        unset($q['t']);
+        unset($q['t'], $q['_pdv']);
         $target = $p . ($q ? ('?' . http_build_query($q)) : '');
     }
     $safe = of_safe_redirect($target);
     if ($safe === '') $safe = $prefix . rawurlencode($slug);
     return '/login/?redirect=' . rawurlencode($safe);
 };
+$renderDenied = static function (int $code, string $heading, string $message, string $actionHref = '', string $actionLabel = '') use ($sendNoCache, $pdRobotsHeader): void {
+    $sendNoCache();
+    http_response_code($code);
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Robots-Tag: ' . $pdRobotsHeader);
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+       . '<title>' . htmlspecialchars($heading, ENT_QUOTES, 'UTF-8') . ' · ProDeck</title>'
+       . '<div style="font:15px -apple-system,system-ui;max-width:440px;margin:16vh auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;box-shadow:0 4px 20px rgba(15,23,42,.06)">'
+       . '<h2 style="margin:0 0 10px;font-size:18px;color:#0f172a">' . htmlspecialchars($heading, ENT_QUOTES, 'UTF-8') . '</h2>'
+       . '<p style="margin:0 0 18px;color:#64748b;line-height:1.65">' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p>'
+       . ($actionHref !== '' ? '<a href="' . htmlspecialchars($actionHref, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:14px">' . htmlspecialchars($actionLabel, ENT_QUOTES, 'UTF-8') . '</a>' : '')
+       . '</div>';
+    exit;
+};
 
-// ── 版本：/p/slug/v3/... 显式指定，否则用 active ──
-$versionRow = rh_active_version((int)$project['id']);
+// 受保护项目（开启防抓取）直接拦截命令行/无头抓取工具
+if (!empty($projProt['anti_scrape']) && !pd_is_super_admin() && pd_is_scraper_ua($ua)) {
+    pd_log_security_event('scraper_blocked', 'warning', (string)($_SESSION['admin_user'] ?? 'guest'), $slug, 0, '拦截抓取工具 UA：' . mb_substr($ua, 0, 120));
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden: Automated scraping is disabled for this protected project.');
+}
+
+// 若会话刚被设备锁销毁，立即提示并跳回登录页
+if ($devSessionErr !== '') {
+    $sendNoCache();
+    if ($wantsHtml && empty($_GET['raw'])) {
+        header('Location: /login/?pd_revoked=1', true, 302);
+        exit;
+    }
+    $renderDenied(403, '登录权限已销毁', $devSessionErr, '/login/?pd_revoked=1', '返回登录页');
+}
+
+// ── 显式版本段：/p/slug/v3/... ──
+$versionRow = rh_active_version($pid);
 $explicitVer = 0;
 if ($segments && preg_match('/^v(\d+)$/', $segments[0], $m)) {
     if (!pd_can_manage()) {
@@ -80,33 +129,80 @@ if ($segments && preg_match('/^v(\d+)$/', $segments[0], $m)) {
         http_response_code(403);
         exit('指定版本需要 ProDeck 管理权限');
     }
-    $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [(int)$project['id'], (int)$m[1]]);
+    $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [$pid, (int)$m[1]]);
     if (!$vr) { http_response_code(404); exit('版本不存在'); }
     $versionRow = $vr[0];
     $explicitVer = (int)$m[1];
     array_shift($segments);
 }
-if (!$versionRow) {
-    http_response_code(404);
-    echo '<h1>还没有发布内容</h1>';
-    exit;
-}
 
-// ── 鉴权与角色解析 ──
-$vis = (string)$project['visibility'];
+$isRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && !empty($segments));
+
+// ── 分享链接评估（支持版本锁定、过期、次数上限、登录要求、独立口令、设备绑定上限与跨设备吊销）──
 $token = (string)($_GET['t'] ?? '');
 $tokenFromQuery = $token !== '';
 if ($token === '' && !empty($_SESSION['rh_share'][$slug])) {
     $token = (string)$_SESSION['rh_share'][$slug];
 }
-$share = rh_share_valid($token);
-if ($share && (int)$share['project_id'] !== (int)$project['id']) {
-    $share = null;
+
+// 若提交了分享独立口令，先核验
+if ($token !== '' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['share_passcode'])) {
+    $sRows = Database::query("SELECT * FROM rh_shares WHERE token = ? AND project_id = ?", [$token, $pid]);
+    if ($sRows && !empty($sRows[0]['passcode_hash']) && password_verify((string)$_POST['share_passcode'], (string)$sRows[0]['passcode_hash'])) {
+        $_SESSION['pd_share_unlock'][(int)$sRows[0]['id']] = true;
+    }
 }
-if ($share) {
-    $_SESSION['rh_share'][$slug] = (string)$share['token'];
-} elseif (!$tokenFromQuery && isset($_SESSION['rh_share'][$slug])) {
-    unset($_SESSION['rh_share'][$slug]);
+
+$share = null;
+$shareErr = '';
+$shareEval = null;
+if ($token !== '') {
+    $shareEval = rh_evaluate_share($token, $pid, !$isRaw, $slug);
+    if (!empty($shareEval['ok']) && !empty($shareEval['share'])) {
+        $share = $shareEval['share'];
+        $_SESSION['rh_share'][$slug] = (string)$share['token'];
+        // 若分享链接锁定了版本，强制使用锁定版本（且不允许外部自行切换）
+        $pinnedVer = (int)($shareEval['target_version'] ?? 0);
+        if ($pinnedVer > 0 && $explicitVer === 0) {
+            $vr = Database::query("SELECT * FROM rh_versions WHERE project_id = ? AND version = ?", [$pid, $pinnedVer]);
+            if ($vr) $versionRow = $vr[0];
+        }
+    } else {
+        $shareErr = (string)($shareEval['error'] ?? '');
+        if (!$tokenFromQuery && isset($_SESSION['rh_share'][$slug])) {
+            unset($_SESSION['rh_share'][$slug]);
+        }
+        // 处理分享独立口令 / 需登录 / 设备被拒等显式错误（仅当用户带 ?t= 显式访问且不是已登录管理员时）
+        if ($tokenFromQuery && !pd_can_manage()) {
+            if (!empty($shareEval['need_passcode'])) {
+                $sendNoCache();
+                http_response_code(401);
+                header('Content-Type: text/html; charset=utf-8');
+                echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>分享口令 · ProDeck</title>'
+                   . '<div style="font:15px -apple-system,system-ui;max-width:380px;margin:18vh auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px">'
+                   . '<h2 style="margin:0 0 8px;font-size:18px">' . htmlspecialchars((string)$project['name']) . '</h2>'
+                   . '<p style="color:#64748b;margin:0 0 12px">此分享链接受独立口令保护，请输入口令继续浏览。</p>'
+                   . '<form method="post"><input name="share_passcode" type="password" placeholder="输入分享口令" autofocus required '
+                   . 'style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:10px;box-sizing:border-box">'
+                   . '<button style="padding:9px 16px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;width:100%">验证并打开</button></form></div>';
+                exit;
+            }
+            if (!empty($shareEval['need_login']) && !is_logged_in() && !$isRaw && $wantsHtml) {
+                $sendNoCache();
+                header('Location: ' . $buildLoginUrl(false), true, 302);
+                exit;
+            }
+            if (!empty($shareEval['device_blocked'])) {
+                $renderDenied(403, '分享链接已失效', $shareErr);
+            }
+        }
+    }
+}
+
+if (!$versionRow) {
+    http_response_code(404);
+    echo '<h1>还没有发布内容</h1>';
+    exit;
 }
 
 if ($vis === 'password' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pw'])) {
@@ -115,7 +211,6 @@ if ($vis === 'password' && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST
     }
 }
 
-$isRaw = !empty($_GET['raw']) || ($kind !== 'dynamic' && !empty($segments));
 $actorCtx = pd_resolve_actor($project, $share);
 if (!$actorCtx['allowed']) {
     $sendNoCache();
@@ -134,26 +229,124 @@ if (!$actorCtx['allowed']) {
            . '</div>';
         exit;
     }
-    // 浏览器访问项目页且未登录后台账号：直接 302 跳转登录并携带安全 redirect，登录后自动回到本页
-    // 非 HTML / CLI / 子资源请求保持 403，确保自动化验收与静态子资源安全隔离不变
-    if (!is_logged_in() && !$isRaw && $wantsHtml) {
+    $shareRealDenied = $tokenFromQuery && is_array($shareEval) && empty($shareEval['not_found']) && $shareErr !== '';
+    if (!is_logged_in() && !$isRaw && $wantsHtml && !$shareRealDenied) {
         header('Location: ' . $loginUrl, true, 302);
         exit;
     }
-    http_response_code(403);
-    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需要登录 · ProDeck</title>'
-       . '<div style="font:15px -apple-system,system-ui;max-width:400px;margin:18vh auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px">'
-       . '<h2 style="margin:0 0 8px;font-size:18px">' . htmlspecialchars((string)$project['name']) . '</h2>'
-       . '<p style="margin:0 0 16px;color:#64748b;line-height:1.6">无权访问该项目。请使用有效分享链接，或登录后查看。</p>'
-       . (!is_logged_in()
-           ? '<a href="' . htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-size:14px">登录并打开项目 →</a>'
-           : '<a href="/prodeck" style="display:inline-block;padding:9px 16px;border-radius:8px;background:#0f172a;color:#fff;text-decoration:none;font-size:14px">返回 ProDeck 项目空间</a>')
-       . '</div>';
-    exit;
+    $denyMsg = $shareErr !== '' ? $shareErr : '无权访问该项目。请使用有效分享链接，或登录后查看。';
+    $renderDenied(
+        403,
+        (string)$project['name'],
+        $denyMsg,
+        !is_logged_in() ? $loginUrl : '/p',
+        !is_logged_in() ? '登录并打开项目 →' : '返回 ProDeck 项目空间'
+    );
 }
 
-$pid = (int)$project['id'];
 $verNum = (int)$versionRow['version'];
+$policy = pd_effective_protection($project, $actorCtx, $share);
+$clientInfo = pd_detect_client_info();
+
+// 若最终生效策略开启防抓取（例如通过 observer 分享链接进入），拦截抓取器
+if (!empty($policy['anti_scrape']) && pd_is_scraper_ua($ua)) {
+    pd_log_security_event('scraper_blocked', 'warning', $actorCtx['actor'], $slug, (int)($share['id'] ?? 0), '生效防护策略拦截抓取器 UA：' . mb_substr($ua, 0, 120), $clientInfo);
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Forbidden');
+}
+
+// ── 随机参数页面链接设备绑定（?_pdv=）：转发当前页随机参数链接给另一台设备即失效 ──
+$pageToken = trim((string)($_GET['_pdv'] ?? ''));
+$currentUser = is_logged_in() ? (string)($_SESSION['admin_user'] ?? '') : '';
+$currentSessNonce = (string)($_SESSION['pd_session_nonce'] ?? '');
+$currentDevRaw = '';
+if ($currentUser !== '' && !empty($_SESSION['pd_session_nonce'])) {
+    $currentDevRaw = pd_read_device_cookie($currentUser);
+} elseif ($share !== null && (int)($share['max_devices'] ?? 0) > 0) {
+    $currentDevRaw = pd_read_share_device_cookie((int)$share['id']);
+}
+if ($currentDevRaw === '') {
+    $currentDevRaw = pd_ensure_generic_device_cookie();
+}
+
+if (!empty($policy['bind_page_device'])) {
+    $shareIdForTok = (int)($share['id'] ?? 0);
+    if (!$isRaw) {
+        if ($pageToken === '') {
+            // 自动签发设备绑定随机参数令牌并 302 写入 URL，后续转发此 URL 给另一设备立即失效
+            $issued = pd_issue_page_token(
+                $pid,
+                $currentUser,
+                $currentSessNonce,
+                $currentDevRaw,
+                $clientInfo['ua_hash'],
+                $shareIdForTok,
+                $verNum
+            );
+            $q = $_GET;
+            $q['_pdv'] = $issued;
+            $sendNoCache();
+            header('Location: ' . $path . '?' . http_build_query($q), true, 302);
+            exit;
+        }
+        $vtok = pd_verify_page_token(
+            $pageToken,
+            $pid,
+            $currentUser,
+            $currentSessNonce,
+            $currentDevRaw,
+            $clientInfo['ua_hash'],
+            $shareIdForTok
+        );
+        if (empty($vtok['ok'])) {
+            pd_log_security_event(
+                'page_link_device_mismatch',
+                'warning',
+                $actorCtx['actor'],
+                $slug,
+                $shareIdForTok,
+                '随机参数页面链接跨设备或失效被拒（reason=' . (string)($vtok['reason'] ?? 'invalid') . '）',
+                $clientInfo
+            );
+            $renderDenied(
+                403,
+                '页面链接已失效',
+                '该页面的随机参数链接已绑定原访问设备与会话，在当前设备或已过期环境下已自动失效。请在本设备重新打开项目入口。',
+                is_logged_in() ? '/p' : '/login/',
+                is_logged_in() ? '返回我的项目目录' : '前往登录'
+            );
+        }
+    } else {
+        // Mode B（iframe 与子资源）：必须携带有效的设备绑定随机令牌，禁止脱离外壳直接抓包/直链打开
+        $vtok = pd_verify_page_token(
+            $pageToken,
+            $pid,
+            $currentUser,
+            $currentSessNonce,
+            $currentDevRaw,
+            $clientInfo['ua_hash'],
+            $shareIdForTok
+        );
+        if (empty($vtok['ok'])) {
+            pd_log_security_event(
+                'raw_asset_token_blocked',
+                'warning',
+                $actorCtx['actor'],
+                $slug,
+                $shareIdForTok,
+                '受保护子资源缺少或跨设备使用 _pdv 令牌被拒（reason=' . (string)($vtok['reason'] ?? 'invalid') . '）',
+                $clientInfo
+            );
+            $renderDenied(403, '访问受限', '该内容链接已绑定原设备与页面会话，禁止跨设备打开或直接抓取。');
+        }
+    }
+}
+
+$shieldMeta = [
+    'actor' => $actorCtx['actor'],
+    'device' => $clientInfo['device_name'] . ' / ' . $clientInfo['browser_name'],
+];
 
 // ═══════════════════════════════════════════════════════════════════════
 // 模式 A：ProDeck 通用协作壳（项目根路径，static/archive/dynamic 统一协作体验）
@@ -172,12 +365,15 @@ if (!$isRaw) {
     $verSeg = $explicitVer > 0 ? "v{$explicitVer}/" : '';
     $qsParts = ['raw=1'];
     if ($token !== '') $qsParts[] = 't=' . rawurlencode($token);
+    if ($pageToken !== '') $qsParts[] = '_pdv=' . rawurlencode($pageToken);
     $rawUrl = $prefix . rawurlencode($slug) . '/' . $verSeg . $entryEncoded . '?' . implode('&', $qsParts);
 
     $rank = pd_role_rank($actorCtx['role']);
-    $canManage = pd_can_manage();
+    $canManage = pd_can_manage() && empty($actorCtx['is_observer']);
+    $isObserver = !empty($actorCtx['is_observer']);
+    $isSuper = !empty($actorCtx['is_super_admin']);
     $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
-    $canSeeCollab = $isAuthed || $share !== null;
+    $canSeeCollab = !$isObserver && ($isAuthed || $share !== null);
     $versions = ($rank >= 4 || $canManage) ? rh_versions($pid) : [];
     $manageUrl = '/p?manage=' . rawurlencode($slug);
     $collabsSafe = array_map(static function (array $c) use ($rank): array {
@@ -191,17 +387,28 @@ if (!$isRaw) {
         'kind' => $kind,
         'version' => $verNum,
         'token' => $token,
-        'me' => ['actor' => $actorCtx['actor'], 'role' => $actorCtx['role']],
+        'me' => [
+            'actor' => $actorCtx['actor'],
+            'role' => $actorCtx['role'],
+            'prodeck_role' => $actorCtx['prodeck_role'],
+            'is_observer' => $isObserver,
+            'is_super_admin' => $isSuper,
+        ],
         'state' => $state,
         'comments' => $canSeeCollab ? pd_comments($pid) : [],
-        'records' => $rank >= 2 ? pd_records($pid, '', 100) : [],
+        'records' => (!$isObserver && $rank >= 2) ? pd_records($pid, '', 100) : [],
         'collaborators' => $canSeeCollab ? $collabsSafe : [],
     ];
     $bootJson = json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     $title = htmlspecialchars((string)$project['name'], ENT_QUOTES, 'UTF-8');
+    $iframeSandbox = !empty($policy['no_export'])
+        ? 'allow-scripts allow-same-origin'
+        : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+    $shellShield = pd_protection_shield_html($policy, $shieldMeta);
 
     header('Content-Type: text/html; charset=utf-8');
     header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
     header('X-Robots-Tag: ' . $pdRobotsHeader);
     header('Cache-Control: private, no-store, no-cache, must-revalidate');
     header('Pragma: no-cache');
@@ -223,6 +430,8 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-brand{font-weight:800;font-size:13px;padding:3px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);letter-spacing:.3px;flex-shrink:0}
 .pd-name{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pd-badge{font-size:11.5px;padding:2px 7px;border-radius:999px;background:#f1f5f9;color:var(--muted);flex-shrink:0}
+.pd-badge.sec{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.pd-badge.adm{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
 .pd-btn{border:1px solid var(--border);background:var(--surface);color:var(--fg);padding:5px 11px;border-radius:7px;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .pd-btn:hover{background:#f1f5f9}
 .pd-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -306,6 +515,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 .pd-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
 .pd-toast.show{opacity:1}.pd-toast.err{background:#b91c1c}
 </style>
+<?= $shellShield ?>
 </head>
 <body>
 <header class="pd-bar">
@@ -314,6 +524,11 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <a class="pd-btn sm" href="/p" title="返回全部项目">← 目录</a>
     <span class="pd-name" title="<?= $title ?>"><?= $title ?></span>
     <span class="pd-badge"><?= htmlspecialchars($kind) ?> · v<?= $verNum ?></span>
+    <?php if ($isSuper): ?>
+    <span class="pd-badge adm">超级管理员</span>
+    <?php elseif ($isObserver || !empty($policy['no_export'])): ?>
+    <span class="pd-badge sec">🔒 <?= $isObserver ? '观察员只读' : '受保护只读' ?> · 禁导出/打印/转发</span>
+    <?php endif; ?>
     <span class="pd-live" id="pdLiveNote" hidden></span>
   </div>
   <div class="pd-bar-r">
@@ -328,17 +543,21 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
       <?php endforeach; ?>
     </select>
     <?php endif; ?>
-    <?php if ($kind === 'dynamic' && $rank >= 3): ?>
+    <?php if ($kind === 'dynamic' && $rank >= 3 && !$isObserver): ?>
     <button type="button" class="pd-btn primary" id="pdEditToggle">✏️ 编辑模式</button>
     <?php endif; ?>
+    <?php if (!$isObserver): ?>
     <button type="button" class="pd-btn" id="pdDrawerToggle">💬 协作 <span class="pd-dot" id="pdOpenCount" hidden></span></button>
-    <?php if ($kind !== 'dynamic'): ?>
+    <?php endif; ?>
+    <?php if ($kind !== 'dynamic' && !empty($policy['allow_raw_open'])): ?>
     <a class="pd-btn" href="<?= htmlspecialchars($rawUrl) ?>" target="_blank" rel="noopener">⛶ 纯净全屏</a>
     <?php endif; ?>
     <?php if ($rank >= 4 || $canManage): ?>
-    <a class="pd-btn" href="<?= htmlspecialchars($manageUrl, ENT_QUOTES, 'UTF-8') ?>">⚙ 编辑 / 发版</a>
+    <a class="pd-btn" href="<?= htmlspecialchars($manageUrl, ENT_QUOTES, 'UTF-8') ?>">⚙ 编辑 / 分享 / 版本</a>
     <?php elseif (!$isAuthed): ?>
     <a class="pd-btn primary" href="<?= htmlspecialchars($buildLoginUrl(false), ENT_QUOTES, 'UTF-8') ?>">登录以编辑</a>
+    <?php elseif ($isObserver): ?>
+    <a class="pd-btn sm" href="/logout">退出</a>
     <?php endif; ?>
   </div>
 </header>
@@ -348,18 +567,19 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     <?php if ($kind === 'dynamic'): ?>
     <div class="pd-dyn-wrap"><div id="pdDynamicRoot"></div></div>
     <?php else: ?>
-    <iframe class="pd-iframe" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+    <iframe class="pd-iframe" sandbox="<?= $iframeSandbox ?>"
             src="<?= htmlspecialchars($rawUrl) ?>" title="<?= $title ?>"></iframe>
     <?php endif; ?>
   </div>
 
+  <?php if (!$isObserver): ?>
   <aside class="pd-drawer" id="pdDrawer">
     <div class="pd-drawer-h">
       <span>协作与批注</span>
       <button type="button" class="pd-link-btn" id="pdDrawerClose">收起</button>
     </div>
     <div style="padding:8px 14px;border-bottom:1px solid var(--border)">
-      <div class="pd-muted" style="margin-bottom:4px">项目协作者（你的角色：<b><?= htmlspecialchars($actorCtx['role']) ?></b>）</div>
+      <div class="pd-muted" style="margin-bottom:4px">项目协作者（你的角色：<b><?= htmlspecialchars($actorCtx['prodeck_role']) ?></b>）</div>
       <div id="pdCollabList"></div>
     </div>
     <div class="pd-drawer-tabs">
@@ -383,6 +603,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
     </div>
     <?php endif; ?>
   </aside>
+  <?php endif; ?>
 </div>
 
 <div class="pd-toast" id="pdToast"></div>
@@ -395,7 +616,7 @@ body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// 模式 B：原始文件安全出流（子资源或 ?raw=1，严格防穿越 + CSP sandbox）
+// 模式 B：原始文件安全出流（子资源或 ?raw=1，严格防穿越 + CSP sandbox + 内容防泄漏注入）
 // ═══════════════════════════════════════════════════════════════════════
 $base = rh_root() . '/' . $slug . '/' . $verNum;
 $baseReal = realpath($base);
@@ -429,21 +650,54 @@ if ($file === false || !$inBase($file, $baseReal) || is_dir($file)) {
     }
 }
 
+$ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+
+// 受保护内容禁止在浏览器顶级标签直接打开/另存 raw HTML 或下载 CSV/PDF
+if ((!empty($policy['no_export']) || !empty($policy['anti_scrape'])) && empty($actorCtx['is_super_admin'])) {
+    $secDest = strtolower((string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? ''));
+    if (in_array($ext, ['html', 'htm'], true) && $secDest === 'document') {
+        $renderDenied(403, '禁止直接打开原始页面', '受保护项目仅允许在 ProDeck 安全视图内浏览，禁止直接打开或下载原始 HTML。', $prefix . rawurlencode($slug), '返回安全视图');
+    }
+    if (in_array($ext, ['pdf', 'csv', 'docx', 'xlsx', 'pptx', 'zip'], true) && !empty($policy['no_export'])) {
+        $renderDenied(403, '禁止导出下载', '当前安全策略禁止导出或下载此文件类型（' . strtoupper($ext) . '）。');
+    }
+}
+
 rh_log_view($pid, $verNum, '/' . $relNorm);
 
-$ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 header('Content-Type: ' . rh_mime($file));
+header('Content-Disposition: inline');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: same-origin');
 header('X-Robots-Tag: ' . $pdRobotsHeader);
 if (in_array($ext, ['html', 'htm', 'svg'], true)) {
-    header('Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
+    $cspSandbox = !empty($policy['no_export'])
+        ? 'sandbox allow-scripts allow-same-origin'
+        : 'sandbox allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+    header('Content-Security-Policy: ' . $cspSandbox);
 }
-if ($vis === 'public') {
+if ($vis === 'public' && empty($policy['no_export']) && empty($policy['bind_page_device']) && $share === null) {
     header($ext === 'html' || $ext === 'htm' ? 'Cache-Control: public, max-age=300' : 'Cache-Control: public, max-age=86400');
 } else {
     header('Cache-Control: private, no-store, no-cache, must-revalidate');
     header('Pragma: no-cache');
     header('Vary: Cookie');
 }
+
+// HTML 文件按需注入导航参数透传脚本 + 防导出/防打印/防复制/防抓取/水印护盾
+$needHtmlTransform = in_array($ext, ['html', 'htm'], true) && (
+    $token !== '' || $pageToken !== '' || !empty($policy['no_export']) || !empty($policy['no_print'])
+    || !empty($policy['no_copy']) || !empty($policy['anti_scrape']) || !empty($policy['watermark'])
+);
+if ($needHtmlTransform) {
+    $rawHtml = (string)file_get_contents($file);
+    $inject = pd_nav_bridge_html($token, $pageToken) . pd_protection_shield_html($policy, $shieldMeta);
+    $outHtml = pd_inject_html_response($rawHtml, $inject, $token, $pageToken);
+    header('Content-Length: ' . (string)strlen($outHtml));
+    echo $outHtml;
+    exit;
+}
+
 header('Content-Length: ' . (string)filesize($file));
 readfile($file);

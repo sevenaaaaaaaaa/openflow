@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('redirects');
+require_any_perm(['redirects', 'content-hub', 'settings'], 'redirects');
 
 $message = '';
 $redirects = get_redirects();

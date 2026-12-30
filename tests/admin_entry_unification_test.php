@@ -78,11 +78,15 @@ $cases = [
     ['content-hub', 'tab=assets', 'dam'],
     ['content-hub', 'tab=seo', 'seo-center'],
     ['content-hub', 'tab=io', 'ingest'],
+    ['landing-pages', 'tab=studio', 'landing-pages'],
+    ['landing-pages', 'tab=synced', 'websflow-h5'],
+    ['landing-pages', 'tab=site', 'pages'],
     ['landing-pages', 'view=studio', 'landing-pages'],
     ['landing-pages', 'view=synced', 'websflow-h5'],
     ['landing-pages', 'tab=conversion', 'pages'],
     ['landing-pages', 'view=site', 'pages'],
     ['landing-pages', 'view=ab', 'websflow-ab'],
+    ['landing-pages', 'tab=aggregate', 'pages'],
     ['landing-pages', 'view=aggregate', 'pages'],
     ['insights', 'tab=glance', 'insights'],
     ['insights', 'tab=insight', 'analytics'],
@@ -116,7 +120,7 @@ ok($bad === [], '顶级工作台 ' . count($cases) . ' 组 tab/view 定位全部
 
 echo "\n── 5. 入口兼容与隐藏工具可见性 ──\n";
 $lpSrc = (string)file_get_contents($root . '/admin/landing-pages.php');
-ok(str_contains($lpSrc, "\$_GET['view'] ?? \$_GET['tab'] ?? \$_GET['sub']"), 'landing-pages 兼容 ?tab= 作为 ?view= 的别名');
+ok(str_contains($lpSrc, "\$_GET['tab'] ?? \$_GET['view'] ?? \$_GET['sub']"), 'landing-pages 以 ?tab= 为规范参数，同时兼容历史 ?view= / ?sub=');
 $auSrc = (string)file_get_contents($root . '/admin/automation.php');
 ok(str_contains($auSrc, '$auMoreActive') && str_contains($auSrc, "? ' open' : ''"), 'automation 处于隐藏工具页签时自动展开「更多工具」');
 ok(str_contains($auSrc, "class=\"on\" aria-current=\"page\""), 'automation「更多工具」内当前项高亮');

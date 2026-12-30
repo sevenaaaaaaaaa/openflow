@@ -368,7 +368,7 @@
     var plan = initData.plan || {};
     var state = {
       intent: plan.intent || '',
-      flowName: plan.flow_name || 'Studio Flow',
+      flowName: plan.flow_name || '编排记录',
       nodes: (plan.canvas_nodes || []).map(function (n) { return n.id; }),
       selected: (plan.canvas_nodes && plan.canvas_nodes[0]) ? plan.canvas_nodes[0].id : '',
       configs: {},
@@ -484,7 +484,7 @@
           + '<div class="icw-insp-grid">' + fHtml + '</div>'
           + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
           + '<button type="button" class="btn btn-primary btn-sm" data-icw-exec="' + esc(cur.id) + '">▶ 在画布内执行</button>'
-          + '<span class="icw-hint" title="执行真实后台能力，完成后可继续下一节点或保存 Flow">?</span>'
+          + '<span class="icw-hint" title="执行真实后台能力，完成后可继续下一节点或保存为编排记录">?</span>'
           + '</div>' + resHtml;
       }
 
@@ -514,7 +514,7 @@
         if (!d.ok) { showNotice('err', esc(d.error || '编排失败')); return; }
         state.nodes = (d.canvas_nodes || []).map(function (n) { return n.id; });
         state.selected = state.nodes[0] || '';
-        state.flowName = d.flow_name || 'Studio Flow';
+        state.flowName = d.flow_name || '编排记录';
         if (flowNameEl) flowNameEl.value = state.flowName;
         if (summaryEl) summaryEl.textContent = d.summary || '';
         if (noticeEl) noticeEl.hidden = true;
@@ -655,8 +655,10 @@
           if (!d.ok) { showNotice('err', esc(d.error || '保存失败')); return; }
           var links = '<a class="btn btn-ghost btn-sm" href="' + esc(d.flow_url) + '">在 Flow 工作台查看 →</a> '
             + '<a class="btn btn-ghost btn-sm" href="' + esc(d.canvas_url) + '">在画布编辑器精调 →</a>'
-            + (d.loop_url ? ' <a class="btn btn-ghost btn-sm" href="' + esc(d.loop_url) + '">在 Loop 工作台运行 →</a>' : '');
-          showNotice('ok', '<strong>✅ 已保存为 ' + (saveMode === 'loop' ? '持续 Loop + Flow' : 'Flow') + '（' + esc(d.flow_id) + '）</strong><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + links + '</div>');
+            + (d.loop_url ? ' <a class="btn btn-ghost btn-sm" href="' + esc(d.loop_url) + '">查看 Loop 定义 →</a>' : '');
+          showNotice('ok', '<strong>✅ 已保存为编排记录（' + esc(d.flow_id) + '）</strong>'
+            + '<div class="text-sm text-muted" style="margin-top:4px">不会自动运行；要让它自己跑，请在「自动化流程」里确认创建并启用。</div>'
+            + '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + links + '</div>');
         }).catch(function () { btn.disabled = false; showNotice('err', '保存请求失败'); });
       });
     });

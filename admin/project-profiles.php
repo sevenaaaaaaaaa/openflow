@@ -14,6 +14,7 @@ require_once __DIR__ . '/../lib/ProjectProfiles.php';
 require_once __DIR__ . '/../lib/SanityBridge.php';
 require_once __DIR__ . '/../lib/MFlowFactory.php';
 require_login();
+require_perm('settings');
 
 // 顶栏快速切换项目（GET ?switch={project_id}&back=/content-hub?tab=mflow）
 if (isset($_GET['switch']) && is_string($_GET['switch']) && $_GET['switch'] !== '') {
@@ -179,7 +180,7 @@ admin_header('项目档案 · ' . (string)$active['name']);
         <p class="sub">每个项目拥有完全隔离的配置、凭据、项目文档与内容队列（全部落盘于运行时目录 <code>data/profiles/</code>，不进代码仓库）；切换档案即切换项目。</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="btn btn-primary btn-sm" href="/content-hub?tab=mflow&amp;mftab=board">打开该项目内容看板 →</a>
+        <a class="btn btn-primary btn-sm" href="/content-hub?tab=mflow&amp;sub=board">打开该项目内容看板 →</a>
       </div>
     </div>
 

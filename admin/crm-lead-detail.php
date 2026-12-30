@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CrmSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['crm', 'leads', 'ecoflow', 'settings'], 'crm');
 
 $crm = crm_get();
 $leads = $crm['leads'] ?? [];
@@ -47,7 +47,7 @@ $profile = null;
 try { $profiles = CdpSystem::allProfiles(); foreach ((array)$profiles as $p) if (mb_strtolower($p['properties']['email'] ?? '') === mb_strtolower($lead['email'] ?? '')) { $profile = $p; break; } } catch (Throwable $e) {}
 $followUps = $lead['follow_ups'] ?? [];
 $tasks = $lead['tasks'] ?? [];
-$daysSince = crm_days_since_activity($lead['email']);
+$daysSince = crm_days_since_activity($lead);
 
 admin_header('线索详情');
 ?>

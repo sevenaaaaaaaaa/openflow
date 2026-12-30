@@ -9,7 +9,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CdpDefaults.php';
 require_login();
-require_perm('segments');
+require_any_perm(['segments', 'insights', 'settings'], 'segments');
 
 function tag_rules_file(): string { return DATA_DIR . '/cdp/tag_rules.json'; }
 function tag_rules_read(): array {

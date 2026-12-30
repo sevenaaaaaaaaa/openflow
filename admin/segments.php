@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CrmSystem.php';
 require_login();
-require_perm('segments');
+require_any_perm(['segments', 'insights', 'settings'], 'segments');
 
 // ─── 分群 → CRM 批量建线索（A3）───
 $importMsg = ''; $importErr = ''; $importStat = null;

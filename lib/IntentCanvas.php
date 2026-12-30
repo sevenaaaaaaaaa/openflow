@@ -8,7 +8,7 @@ declare(strict_types=1);
  *   → AI/规则引擎直接在下方画布编排出当前后台真实的「可执行能力节点链」
  *   → 画布下方同时呈现「备选扩展能力池」（随时一键 ＋ 挂上画布）
  *   → 用户直接在画布节点里完成基础配置并执行真实后台动作
- *   → 一键「保存为 Flow」（CanvasSystem + FlowWorkspace）或「升级为持续 Loop」（LoopLifecycle）
+ *   → 一键「保存为编排记录」（CanvasSystem + FlowWorkspace，不会自动运行）或「另存为 Loop 定义」（LoopLifecycle）
  *   → 需要更传统/更进阶的能力时，任意节点一键直达对应 TIPS 完整工作台精调。
  */
 
@@ -48,7 +48,7 @@ function ic_node_catalog(): array {
             'icon'      => '🚀',
             'title'     => '多平台内容分发',
             'summary'   => '为公众号 / 小红书 / 知乎 / X / LinkedIn 生成对应语调的分发任务并入队',
-            'deep_url'  => '/content-hub?tab=mflow&mftab=distributions',
+            'deep_url'  => '/content-hub?tab=mflow&sub=distributions',
             'deep_label'=> '进 MFlow 分发中心',
             'canvas_type' => 'publish_content',
             'keywords'  => ['分发', '多平台', '公众号', '小红书', '知乎', '推特', '社媒', '同步', '发布', 'distribute', 'social'],
@@ -85,7 +85,7 @@ function ic_node_catalog(): array {
             'icon'      => '🧱',
             'title'     => '创建落地页 / H5',
             'summary'   => '从魔块 WebsFlow 成品模板一键生成高转化落地页，立刻拿到可分享预览链接',
-            'deep_url'  => '/landing-pages?view=studio',
+            'deep_url'  => '/landing-pages?tab=studio',
             'deep_label'=> '进 WebsFlow 三栏工场',
             'canvas_type' => 'publish_content',
             'keywords'  => ['落地页', '活动页', 'h5', '投放', '专题页', '推广页', '获客页', 'landing', 'websflow'],
@@ -104,7 +104,7 @@ function ic_node_catalog(): array {
             'icon'      => '🏠',
             'title'     => '搭建品牌官网首页',
             'summary'   => '快速初始化品牌名称、定位标语与官网展示页，即刻完成独立站基础搭建',
-            'deep_url'  => '/landing-pages?view=site',
+            'deep_url'  => '/landing-pages?tab=site',
             'deep_label'=> '进站点页面编辑',
             'canvas_type' => 'publish_content',
             'keywords'  => ['网站', '官网', '建站', '搭建', '独立站', '主页', '品牌站', 'website', 'site'],
@@ -120,7 +120,7 @@ function ic_node_catalog(): array {
             'icon'      => '🧲',
             'title'     => '创建留资表单 / 转化组件',
             'summary'   => '生成一个可嵌入任意页面的留资/预约/领资料表单，提交后自动进线索库',
-            'deep_url'  => '/landing-pages?view=conversion',
+            'deep_url'  => '/landing-pages?tab=conversion',
             'deep_label'=> '进转化组件与目标',
             'canvas_type' => 'trigger',
             'keywords'  => ['表单', '留资', '线索收集', '预约', '弹窗', '转化', '收集', 'form', 'lead', 'conversion'],
@@ -512,7 +512,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             return [
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => "已为「{$title}」创建 {$ch} 渠道分发任务，进入 MFlow 分发队列。",
-                'artifact_label' => '去 MFlow 查看分发队列', 'artifact_url' => '/content-hub?tab=mflow&mftab=distributions',
+                'artifact_label' => '去 MFlow 查看分发队列', 'artifact_url' => '/content-hub?tab=mflow&sub=distributions',
                 'data' => ['task_id' => $tid, 'dist' => $d['item'] ?? $d],
             ];
         }
@@ -548,7 +548,7 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
                 'ok' => true, 'node_id' => $nodeId,
                 'summary' => "魔块落地页「{$title}」已创建并发布（模板：{$tpl}）。",
                 'artifact_label' => "打开魔块工场编辑 / 预览 ({$pSlug})",
-                'artifact_url' => '/landing-pages?view=studio&slug=' . urlencode($pSlug),
+                'artifact_url' => '/landing-pages?tab=studio&slug=' . urlencode($pSlug),
                 'snippet' => ($siteUrl !== '' ? $siteUrl : '') . '/landing.php?wf=' . urlencode($pSlug),
                 'data' => ['slug' => $pSlug],
             ];
@@ -782,10 +782,10 @@ function ic_save_as_flow(array $in, string $operator = 'admin'): array {
     $intent = trim((string)($in['intent'] ?? ''));
     $nodeIds = array_values(array_filter(array_map('strval', (array)($in['node_ids'] ?? [])), static fn(string $id): bool => isset($catalog[$id])));
     if (!$nodeIds) {
-        return ['ok' => false, 'error' => '画布至少需要 1 个能力节点才能保存为 Flow'];
+        return ['ok' => false, 'error' => '画布至少需要 1 个能力节点才能保存为编排记录'];
     }
     if ($name === '') {
-        $name = 'Studio Flow · ' . ($catalog[$nodeIds[0]]['title'] ?? date('m-d H:i'));
+        $name = '编排记录 · ' . ($catalog[$nodeIds[0]]['title'] ?? date('m-d H:i'));
     }
     $configs = is_array($in['configs'] ?? null) ? $in['configs'] : [];
     $mode = ((string)($in['mode'] ?? 'flow')) === 'loop' ? 'loop' : 'flow';
@@ -856,7 +856,7 @@ function ic_save_as_flow(array $in, string $operator = 'admin'): array {
 
     $auditDetails = ['flow_id' => $canvasId, 'mode' => $mode, 'nodes' => $nodeIds];
     try {
-        audit('保存意图画布 Flow', 'flow', $auditDetails);
+        audit('保存意图画布编排记录', 'flow', $auditDetails);
     } catch (\Throwable $e) {}
 
     return [
@@ -864,6 +864,10 @@ function ic_save_as_flow(array $in, string $operator = 'admin'): array {
         'flow_id'      => $canvasId,
         'flow'         => $flowRecord,
         'loop'         => $loopDef,
+        // 编排记录只保存能力链，不会自动运行；转成自动化必须走正式确认（见 admin 自动化流程）
+        'kind'         => 'playbook',
+        'auto_run'     => false,
+        'notice'       => '编排记录已保存，不会自动运行；要让它自己跑，请在「自动化流程」里确认创建并启用。',
         'canvas_url'   => '/canvas',
         'flow_url'     => '/flow-workspace?id=' . urlencode($canvasId),
         'loop_url'     => $loopDef ? '/loop-workspace' : '',

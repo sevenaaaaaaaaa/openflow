@@ -4,7 +4,7 @@ require_once __DIR__ . '/review-lib.php';
 require_once __DIR__ . '/../lib/MailCampaign.php';
 require_once __DIR__ . '/../lib/Markdown.php';
 require_login();
-require_perm('email');
+require_any_perm(['email', 'automation', 'settings'], 'email');
 
 $bmFile = DATA_DIR . '/billionmail.json';
 $mauticFile = DATA_DIR . '/mautic.json';

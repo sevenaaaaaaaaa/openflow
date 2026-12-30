@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/../lib/ProDeck.php';
 
 $redirect = of_safe_redirect((string)($_POST['redirect'] ?? $_GET['redirect'] ?? ''));
 if ($redirect === '' && !empty($_SESSION['pending_2fa']['redirect'])) {
@@ -9,22 +10,31 @@ if ($redirect === '' && !empty($_SESSION['pending_2fa']['redirect'])) {
 $defaultHome = static function (): string {
     $role = (string)($_SESSION['admin_role'] ?? '');
     if ($role !== '' && $role !== 'admin') {
+        if ($role === 'prodeck_observer') return '/p';
         $perms = role_perms()[$role] ?? [];
-        if (in_array('prodeck', $perms, true) && array_diff($perms, ['prodeck', 'security']) === []) {
+        if ((in_array('prodeck', $perms, true) || in_array('prodeck_observe', $perms, true))
+            && array_diff($perms, ['prodeck', 'prodeck_observe', 'security']) === []) {
             return '/p';
         }
     }
     $ob = json_read(DATA_DIR . '/onboarding.json');
-    return empty($ob['completed']) ? '/onboarding' : '/studio';
+    $home = empty($ob['completed']) ? '/onboarding' : '/studio';
+    if ($home === '/studio' && function_exists('admin_workspace_can') && !admin_workspace_can('studio')) {
+        $home = function_exists('admin_default_home_path') ? admin_default_home_path() : '/workspace';
+    }
+    return $home;
 };
 
 if (is_logged_in()) {
-    if ($redirect !== '') {
-        header("Location: " . $redirect);
+    $devAlive = pd_enforce_active_device_session();
+    if (!empty($devAlive['ok'])) {
+        if ($redirect !== '') {
+            header("Location: " . $redirect);
+            exit;
+        }
+        header("Location: " . $defaultHome());
         exit;
     }
-    header("Location: " . $defaultHome());
-    exit;
 }
 
 // ── CAPTCHA generation ──
@@ -36,7 +46,7 @@ if (!isset($_SESSION['captcha_answer'])) {
 }
 $captchaText = $_SESSION['captcha_text'];
 
-$error = '';
+$error = !empty($_GET['pd_revoked']) ? '检测到设备变更或权限已被销毁，当前账号无法继续登录。请联系超级管理员重置设备绑定。' : '';
 $need2fa = false;   // 是否渲染「第二步：两步验证码」表单
 
 require_once __DIR__ . '/../lib/Totp.php';
@@ -53,8 +63,17 @@ if ($now - $ipAttempts['last'] > 900) {
     $ipAttempts = ['count' => 0, 'last' => $now];
 }
 
-// 完成登录的公共收尾
-$finishLogin = function (array $users, string $username, string $targetRedirect = '') use (&$rateData, $ip, $rateFile, $defaultHome) {
+$deviceHint = trim((string)($_POST['pd_device_hint'] ?? ($_SESSION['pending_2fa']['device_hint'] ?? '')));
+$browserHint = trim((string)($_POST['pd_browser_hint'] ?? ($_SESSION['pending_2fa']['browser_hint'] ?? '')));
+$clientFp = trim((string)($_POST['pd_client_fp'] ?? ($_SESSION['pending_2fa']['client_fp'] ?? '')));
+
+// 完成登录的公共收尾（含首登设备/浏览器绑定与换设备自动销毁权限校验）
+$finishLogin = function (array $users, string $username, string $targetRedirect = '') use (&$rateData, $ip, $rateFile, $defaultHome, $deviceHint, $browserHint, $clientFp, &$error): bool {
+    $devCheck = pd_device_check_and_bind($username, $users[$username], $deviceHint, $browserHint, $clientFp);
+    if (empty($devCheck['ok'])) {
+        $error = (string)($devCheck['error'] ?? '设备校验未通过，登录权限已被销毁。');
+        return false;
+    }
     unset($rateData[$ip]);
     json_write($rateFile, $rateData);
     session_regenerate_id(true);
@@ -62,9 +81,14 @@ $finishLogin = function (array $users, string $username, string $targetRedirect 
     $_SESSION['admin_user'] = $username;
     $_SESSION['admin_role'] = $users[$username]['role'];
     $_SESSION['admin_name'] = $users[$username]['name'];
+    if (!empty($devCheck['session_nonce'])) {
+        $_SESSION['pd_session_nonce'] = (string)$devCheck['session_nonce'];
+        $_SESSION['pd_device_name'] = (string)($devCheck['device_name'] ?? '');
+        $_SESSION['pd_browser_name'] = (string)($devCheck['browser_name'] ?? '');
+    }
     // 种开发标记 cookie：管理员之后访问前台的行为不计入用户统计（见 TrafficFilter）
     setcookie('of_dev', '1', time() + 86400 * 30, '/', '', !empty($_SERVER['HTTPS']), false);
-    audit('登录成功', 'auth', ['user' => $username, 'two_factor' => !empty($users[$username]['totp_secret'])]);
+    audit('登录成功', 'auth', ['user' => $username, 'two_factor' => !empty($users[$username]['totp_secret']), 'device_locked' => !empty($devCheck['locked'])]);
     session_write_close();
     $safe = of_safe_redirect($targetRedirect);
     if ($safe !== '') {
@@ -171,10 +195,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($users[$username]) && password_verify($password, $users[$username]['password_hash'])) {
                 if (!empty($users[$username]['totp_secret'])) {
                     // 开了两步验证 → 进第二步，不在此刻建立登录态
-                    $_SESSION['pending_2fa'] = ['user' => $username, 'ts' => $now, 'redirect' => $redirect];
+                    $_SESSION['pending_2fa'] = [
+                        'user' => $username,
+                        'ts' => $now,
+                        'redirect' => $redirect,
+                        'device_hint' => $deviceHint,
+                        'browser_hint' => $browserHint,
+                        'client_fp' => $clientFp,
+                    ];
                     $need2fa = true;
                 } else {
-                    $finishLogin($users, $username, $redirect);
+                    if (!$finishLogin($users, $username, $redirect)) {
+                        $a = random_int(2, 9); $b = random_int(2, 9);
+                        $_SESSION['captcha_answer'] = $a + $b;
+                        $_SESSION['captcha_text'] = "$a + $b = ?";
+                        $captchaText = $_SESSION['captcha_text'];
+                    }
                 }
             } elseif (($wsUser = workspace_authenticate_owner($username, $password)) !== null) {
                 // V5：受邀者 / 工作空间主人用邮箱 + 密码登录，自动进入自己的隔离 tenant
@@ -272,8 +308,11 @@ admin_header('登录');
       <a href="/login/<?= $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '' ?>" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">← 返回登录</a>
     </form>
     <?php else: ?>
-    <form method="post">
+    <form method="post" id="ofLoginForm">
       <?= csrf_field() ?>
+      <input type="hidden" name="pd_device_hint" id="pdDeviceHint" value="">
+      <input type="hidden" name="pd_browser_hint" id="pdBrowserHint" value="">
+      <input type="hidden" name="pd_client_fp" id="pdClientFp" value="">
       <?php if ($redirect !== ''): ?><input type="hidden" name="redirect" value="<?=htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8')?>"><?php endif; ?>
       <div class="fld">
         <label>用户名</label>
@@ -290,6 +329,27 @@ admin_header('登录');
       <button type="submit" class="btn primary" style="width:100%;margin-top:8px">登录</button>
       <a href="/login?forgot=1" class="sub" style="display:block;text-align:center;margin-top:10px;font-size:13px">忘记密码？</a>
     </form>
+    <script>
+    (function(){
+      try {
+        var devEl = document.getElementById('pdDeviceHint');
+        var brEl = document.getElementById('pdBrowserHint');
+        var fpEl = document.getElementById('pdClientFp');
+        var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        var mobile = (navigator.userAgentData && navigator.userAgentData.mobile) ? 'Mobile' : 'Desktop';
+        var scr = (window.screen ? (screen.width + 'x' + screen.height) : '');
+        var tz = '';
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){}
+        if (devEl) devEl.value = [plat, mobile, scr].filter(Boolean).join(' · ').slice(0, 90);
+        if (navigator.userAgentData && Array.isArray(navigator.userAgentData.brands)) {
+          var b = navigator.userAgentData.brands.find(function(x){ return x.brand && !/Not.?A/i.test(x.brand) && !/Chromium/i.test(x.brand); })
+            || navigator.userAgentData.brands[0];
+          if (b && brEl) brEl.value = (b.brand + ' ' + (b.version || '')).trim().slice(0, 60);
+        }
+        if (fpEl) fpEl.value = [plat, mobile, scr, navigator.hardwareConcurrency || '', navigator.language || '', tz].join('|');
+      } catch(e){}
+    })();
+    </script>
     <?php endif; ?>
   </div>
 </div>

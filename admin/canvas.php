@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CanvasSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['canvas', 'settings'], 'canvas');
 
 $flows = canvas_get();
 $forms = json_read(DATA_DIR . '/forms/index.json');

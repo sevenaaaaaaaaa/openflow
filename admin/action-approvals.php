@@ -5,7 +5,7 @@ require_once __DIR__.'/../lib/GrowthSignal.php';
 require_once __DIR__.'/../lib/ActionApprovalView.php';
 require_once __DIR__.'/../lib/DemoGrowthWorkspace.php';
 require_login();
-require_perm('brain');
+require_any_perm(['brain', 'settings'], 'brain');
 $view=action_approval_view(evidence_project_current());
 $labels=['proposed'=>'待提交审批','approved'=>'已批准待执行','executing'=>'执行中','completed'=>'执行已结束','evaluated'=>'业务结果已评估','rejected'=>'已拒绝'];
 $demo=demo_growth_read(); $demoSim=demo_loop_state($demo['data']); $demoPhase=$demoSim['loop_run']['status']??'not_started';

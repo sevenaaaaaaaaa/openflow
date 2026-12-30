@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/AutomationSystem.php';
 require_once __DIR__ . '/../lib/AiBudget.php';
 require_once __DIR__ . '/../lib/OpsDigest.php';
 require_login();
-require_perm('automation');
+require_any_perm(['automation', 'email', 'wechat-mp', 'forms', 'social', 'settings'], 'automation');
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -100,7 +100,7 @@ admin_header('⚡ 运行与 Token 统计');
   <!-- 每小时 token -->
   <h2 style="font-size:16px;margin:26px 0 8px">今日 token 消耗（每小时）</h2>
   <?php if (!$hourly): ?>
-    <div class="empty" style="padding:18px;font-size:13px;color:var(--text-3)">今天还没有 AI 调用记录。AI 被调用（创作台、助手、Agent、自动化）后会自动记账；若一直为空，先到 <a href="/ai-config">AI 配置</a> 确认已接入模型。</div>
+    <div class="empty" style="padding:18px;font-size:13px;color:var(--text-3)">今天还没有 AI 调用记录。AI 被调用（创作台、助手、Agent、自动化）后会自动记账；若一直为空，先到 <?php if (has_any_perm(['ai-config', 'settings'])): ?><a href="/ai-config">AI 配置</a><?php else: ?> AI 配置<?php endif; ?> 确认已接入模型。</div>
   <?php else: ?>
     <div style="display:flex;align-items:flex-end;gap:6px;height:130px;margin:10px 0 4px">
       <?php foreach ($hourly as $r): $tk = (int)$r['in_tokens'] + (int)$r['out_tokens'];

@@ -311,31 +311,31 @@ function admin_nav_build(bool $includeSystem): array {
         ['id' => 'studio', 'label' => 'Studio 驾驶舱', 'short' => 'Studio', 'icon' => $I['ai'], 'desc' => '超级驾驶舱 · 目标战役 · 统一拍板 · 今日主线 · 编排底座', 'groups' => [
             ['label' => '驾驶舱 · Cockpit', 'items' => [
                 ['label' => '超级驾驶舱', 'hint' => '今日主线 · 目标指挥 · 经营总览 · 编排入口', 'subs' => [
-                    ['id' => 'studio',            'label' => '🚀 超级驾驶舱',   'href' => '/studio'],
+                    ['id' => 'studio',            'label' => '🚀 超级驾驶舱',   'href' => '/studio', 'perm' => ['studio', 'settings']],
                     ['id' => 'command',           'label' => '🎯 战役与指挥',   'href' => '/command'],
                     ['id' => 'today',             'label' => '📋 今日主线',     'href' => '/today'],
-                    ['id' => 'dashboard',         'label' => '📊 经营总览',     'href' => '/dashboard'],
+                    ['id' => 'dashboard',         'label' => '📊 经营总览',     'href' => '/dashboard', 'perm' => ['dashboard', 'settings']],
                     ['id' => 'prodeck',           'label' => '📐 ProDeck 项目', 'href' => '/prodeck', 'perm' => 'prodeck'],
                 ]],
             ]],
             ['label' => '编排与 AI 底座', 'items' => [
                 ['label' => '流程与编排底座', 'hint' => '画布 · Flow · Loop · 增长大脑 · 体检', 'subs' => [
-                    ['id' => 'canvas',           'label' => '画布编排',     'href' => '/canvas',           'perm' => 'canvas'],
-                    ['id' => 'flow-workspace',   'label' => 'Flow 工作台',  'href' => '/flow-workspace'],
-                    ['id' => 'loop-workspace',   'label' => 'Loop 工作台',  'href' => '/loop-workspace'],
-                    ['id' => 'brain',            'label' => '增长大脑',     'href' => '/brain'],
-                    ['id' => 'driver',           'label' => '规则增长引擎', 'href' => '/driver'],
-                    ['id' => 'evolution',        'label' => '系统体检',     'href' => '/evolution'],
-                    ['id' => 'action-approvals', 'label' => '行动审批审计', 'href' => '/action-approvals'],
+                    ['id' => 'canvas',           'label' => '画布编排',     'href' => '/canvas',           'perm' => ['canvas', 'settings']],
+                    ['id' => 'flow-workspace',   'label' => 'Flow 工作台',  'href' => '/flow-workspace',   'perm' => ['flow', 'canvas', 'settings']],
+                    ['id' => 'loop-workspace',   'label' => 'Loop 工作台',  'href' => '/loop-workspace',   'perm' => 'dashboard'],
+                    ['id' => 'brain',            'label' => '增长大脑',     'href' => '/brain',            'perm' => 'brain'],
+                    ['id' => 'driver',           'label' => '规则增长引擎', 'href' => '/driver',           'perm' => 'flow'],
+                    ['id' => 'evolution',        'label' => '系统体检',     'href' => '/evolution',        'perm' => ['evolution', 'settings']],
+                    ['id' => 'action-approvals', 'label' => '行动审批审计', 'href' => '/action-approvals', 'perm' => 'brain'],
                     ['id' => 'workspace',        'label' => '工作台脉搏',   'href' => '/workspace'],
                 ]],
                 ['label' => 'AI 与数字员工', 'hint' => 'Agent 运行时 · AI 岗位 · 模型 · 知识库', 'subs' => [
-                    ['id' => 'agent',          'label' => 'Agent 运行时', 'href' => '/agent'],
-                    ['id' => 'agent-posts',    'label' => 'AI 岗位',      'href' => '/agent-posts'],
-                    ['id' => 'ai-config',      'label' => '模型与 AI',    'href' => '/ai-config'],
-                    ['id' => 'ai-usage',       'label' => 'AI 用量',      'href' => '/ai-usage'],
-                    ['id' => 'knowledge',      'label' => '知识库',       'href' => '/knowledge'],
-                    ['id' => 'decision-trace', 'label' => '决策轨道',     'href' => '/decision-trace'],
+                    ['id' => 'agent',          'label' => 'Agent 运行时', 'href' => '/agent',          'perm' => ['studio', 'settings']],
+                    ['id' => 'agent-posts',    'label' => 'AI 岗位',      'href' => '/agent-posts',    'perm' => ['studio', 'settings']],
+                    ['id' => 'ai-config',      'label' => '模型与 AI',    'href' => '/ai-config',      'perm' => ['ai-config', 'settings']],
+                    ['id' => 'ai-usage',       'label' => 'AI 用量',      'href' => '/ai-usage',       'perm' => ['ai-config', 'settings']],
+                    ['id' => 'knowledge',      'label' => '知识库',       'href' => '/knowledge',      'perm' => ['knowledge', 'settings']],
+                    ['id' => 'decision-trace', 'label' => '决策轨道',     'href' => '/decision-trace', 'perm' => 'brain'],
                 ]],
             ]],
         ]],
@@ -344,19 +344,19 @@ function admin_nav_build(bool $includeSystem): array {
         ['id' => 'touch', 'label' => '触达 Touch', 'short' => '触达', 'icon' => $I['touch'], 'desc' => '风媒 MFlow（全量内容产线） · 魔块 WebsFlow（全量落地页与转化）', 'groups' => [
             ['label' => '触达引擎 · Touch', 'items' => [
                 ['label' => '风媒 MFlow', 'hint' => '内容生产 · 日历 · 结构 · 素材库 · SEO/GEO · 数据进出 · ConFlow', 'subs' => [
-                    ['id' => 'content-hub',       'label' => '生产看板 · MFlow',   'href' => '/content-hub?tab=mflow',     'perm' => 'pages'],
-                    ['id' => 'content-library',   'label' => '内容库',             'href' => '/content-hub?tab=articles',  'perm' => 'articles'],
-                    ['id' => 'content-calendar',  'label' => '内容日历与创作',      'href' => '/content-hub?tab=calendar',  'perm' => 'tasks'],
-                    ['id' => 'content-structure', 'label' => '结构与多语言',        'href' => '/content-hub?tab=structure', 'perm' => ['community-config', 'articles']],
-                    ['id' => 'dam',               'label' => '素材库 DAM',         'href' => '/content-hub?tab=assets',    'perm' => ['dam', 'media']],
-                    ['id' => 'seo-center',        'label' => 'SEO 与 GEO',         'href' => '/content-hub?tab=seo',       'perm' => ['seo', 'seo-tools', 'redirects']],
-                    ['id' => 'ingest',            'label' => '数据进出 · ConFlow', 'href' => '/content-hub?tab=io',        'perm' => 'ingest'],
+                    ['id' => 'content-hub',       'label' => '生产看板 · MFlow',   'href' => '/content-hub?tab=mflow',     'perm' => ['content-hub', 'pages', 'articles']],
+                    ['id' => 'content-library',   'label' => '内容库',             'href' => '/content-hub?tab=articles',  'perm' => ['content-hub', 'articles']],
+                    ['id' => 'content-calendar',  'label' => '内容日历与创作',      'href' => '/content-hub?tab=calendar',  'perm' => ['content-hub', 'tasks']],
+                    ['id' => 'content-structure', 'label' => '结构与多语言',        'href' => '/content-hub?tab=structure', 'perm' => ['content-hub', 'community-config', 'articles']],
+                    ['id' => 'dam',               'label' => '素材库 DAM',         'href' => '/content-hub?tab=assets',    'perm' => ['content-hub', 'dam', 'media']],
+                    ['id' => 'seo-center',        'label' => 'SEO 与 GEO',         'href' => '/content-hub?tab=seo',       'perm' => ['content-hub', 'seo', 'seo-tools', 'redirects']],
+                    ['id' => 'ingest',            'label' => '数据进出 · ConFlow', 'href' => '/content-hub?tab=io',        'perm' => ['content-hub', 'ingest']],
                 ]],
                 ['label' => '魔块 WebsFlow', 'hint' => '落地页工场 · 站点与转化 · H5 · A/B', 'subs' => [
-                    ['id' => 'landing-pages', 'label' => '魔块工场 · WebsFlow', 'href' => '/landing-pages?view=studio', 'perm' => ['landing', 'conversion']],
-                    ['id' => 'websflow-h5',   'label' => '落地页与 H5',         'href' => '/landing-pages?view=synced', 'perm' => ['landing', 'conversion']],
-                    ['id' => 'pages',         'label' => '站点与转化',           'href' => '/landing-pages?view=site',   'perm' => ['pages', 'landing', 'conversion']],
-                    ['id' => 'websflow-ab',   'label' => 'A/B 与聚合页',        'href' => '/landing-pages?view=ab',     'perm' => ['landing', 'conversion']],
+                    ['id' => 'landing-pages', 'label' => '魔块工场 · WebsFlow', 'href' => '/landing-pages?tab=studio', 'perm' => ['landing', 'conversion']],
+                    ['id' => 'websflow-h5',   'label' => '落地页与 H5',         'href' => '/landing-pages?tab=synced', 'perm' => ['landing', 'conversion']],
+                    ['id' => 'pages',         'label' => '站点与转化',           'href' => '/landing-pages?tab=site',   'perm' => ['pages', 'landing', 'conversion']],
+                    ['id' => 'websflow-ab',   'label' => 'A/B 与聚合页',        'href' => '/landing-pages?tab=ab',     'perm' => ['landing', 'conversion']],
                 ]],
             ]],
         ]],
@@ -388,10 +388,10 @@ function admin_nav_build(bool $includeSystem): array {
         ['id' => 'sales', 'label' => '销售与生态 EcoFlow', 'short' => '销售', 'icon' => $I['sales'], 'desc' => 'EcoFlow：PayFlow 交易 · LearnFlow 学院活动 · CRM 商机 · 生态市场与 AI 插件入驻', 'groups' => [
             ['label' => 'EcoFlow 生态与商业', 'items' => [
                 ['label' => 'EcoFlow 生态中枢', 'hint' => '商业总览 · TIPS 插件生态 · AI 自适应上架 · 生态市场', 'subs' => [
-                    ['id' => 'ecoflow',      'label' => '🌐 EcoFlow 总览',     'href' => '/ecoflow?tab=overview'],
-                    ['id' => 'ecoflow-eco',  'label' => '🧩 插件生态 & AI 入驻', 'href' => '/ecoflow?tab=ecosystem'],
+                    ['id' => 'ecoflow',      'label' => '🌐 EcoFlow 总览',     'href' => '/ecoflow?tab=overview',    'perm' => ['ecoflow', 'commerce', 'marketplace', 'crm', 'courses', 'plugins', 'events', 'live', 'consultation', 'leads', 'quotes', 'shop-settings', 'navigation', 'settings']],
+                    ['id' => 'ecoflow-eco',  'label' => '🧩 插件生态 & AI 入驻', 'href' => '/ecoflow?tab=ecosystem',   'perm' => ['ecoflow', 'plugins', 'settings']],
                     ['id' => 'marketplace',  'label' => '🏪 生态市场',          'href' => '/manage-marketplace', 'perm' => 'marketplace'],
-                    ['id' => 'ecosystem',    'label' => '🤖 生态适配审核',      'href' => '/ecosystem',          'perm' => 'plugins'],
+                    ['id' => 'ecosystem',    'label' => '🤖 生态适配审核',      'href' => '/ecosystem',          'perm' => ['plugins', 'ecoflow', 'settings']],
                     ['id' => 'platform-ops', 'label' => '🏛️ 平台运营',          'href' => '/platform-ops',       'perm' => 'commerce'],
                 ]],
                 ['label' => '芭乐 Pay · PayFlow', 'hint' => '统一交易中心：财务 · 订单退款 · 商城 · 会员 · 分销 · 报表', 'subs' => [
@@ -427,8 +427,8 @@ function admin_nav_build(bool $includeSystem): array {
                 ['id' => 'launch-center',    'label' => '公测与落地中心', 'perm' => 'settings', 'hint' => '5 类人群包 · 邀请开通 · 双环境体检 · 激活漏斗周报'],
                 ['id' => 'users',            'label' => '后台用户',       'perm' => 'users'],
                 ['id' => 'roles',            'label' => '角色与权限',     'perm' => 'users'],
-                ['id' => 'security',         'label' => '账号安全（2FA）', 'perm' => ['themes', 'plugins', 'users', 'settings']],
-                ['id' => 'api-permissions',  'label' => 'API 权限矩阵',   'perm' => ['themes', 'plugins', 'users', 'settings']],
+                ['id' => 'security',         'label' => '账号安全（2FA）', 'perm' => ['security', 'themes', 'plugins', 'users', 'settings']],
+                ['id' => 'api-permissions',  'label' => 'API 权限矩阵',   'perm' => 'security'],
             ]],
             ['label' => '接口与集成', 'items' => [
                 ['id' => 'connections',     'label' => '连接',           'perm' => 'settings'],
@@ -454,7 +454,7 @@ function admin_nav_build(bool $includeSystem): array {
 
     $tree = [];
     foreach ($all as $area) {
-        if (!$includeSystem && ($area['id'] ?? '') === 'system') continue;
+        if (!$includeSystem && $area['id'] === 'system') continue;
         $groups = [];
         foreach ($area['groups'] as $g) {
             $items = [];
@@ -471,8 +471,8 @@ function admin_nav_build(bool $includeSystem): array {
                     $it['id']   = $subs[0]['id'];
                     $it['href'] = $subs[0]['href'];
                 } else {
-                    if (!admin_nav_allowed($it['perm'] ?? null)) continue;
-                    $it['href'] = $it['href'] ?? admin_route_for((string)$it['id']);
+                    if (!admin_nav_allowed($it['perm'])) continue;
+                    $it['href'] = admin_route_for((string)$it['id']);
                     $it['subs'] = [];
                 }
                 $items[] = $it;
@@ -617,13 +617,16 @@ function admin_nav_render(string $current, string $script = ''): void {
     <div id="sbMatrixBox" style="display:none;margin-bottom:10px" data-current="<?=htmlspecialchars($current)?>">
       <div class="sb-group">Studio + TIPS 五大引擎</div>
       <?php foreach ([
-          ['id' => 'studio',        'href' => '/studio',        'label' => '🚀 OpenFlow Studio', 'hint' => '默认驾驶舱 · 指挥 · 拍板 · 主线'],
-          ['id' => 'content-hub',   'href' => '/content-hub',   'label' => '✍️ 风媒 MFlow',       'hint' => '触达 · 全量内容/日历/SEO/ConFlow'],
-          ['id' => 'landing-pages', 'href' => '/landing-pages', 'label' => '🧱 魔块 WebsFlow',    'hint' => '触达 · 落地页/转化组件/H5'],
-          ['id' => 'insights',      'href' => '/insights',      'label' => '📡 洞澜 inFlow',      'hint' => '洞察 · Glance/CDP/归因/报表'],
-          ['id' => 'automation',    'href' => '/automation',    'label' => '🔄 触级 UserLoop',    'hint' => '个性化 · 旅程/自动化/LinkTo 触达'],
-          ['id' => 'ecoflow',       'href' => '/ecoflow',       'label' => '🌐 生态 EcoFlow',     'hint' => '销售 · PayFlow/LearnFlow/CRM/市场'],
-      ] as $__mi): $mAct = ($loc['item'] === $__mi['id']); ?>
+          ['id' => 'studio',        'href' => '/studio',        'label' => '🚀 OpenFlow Studio', 'hint' => '默认驾驶舱 · 指挥 · 拍板 · 主线', 'perm' => ['studio', 'settings']],
+          ['id' => 'content-hub',   'href' => '/content-hub',   'label' => '✍️ 风媒 MFlow',       'hint' => '触达 · 全量内容/日历/SEO/ConFlow', 'perm' => ['content-hub', 'pages', 'articles', 'tasks', 'community-config', 'dam', 'media', 'seo', 'seo-tools', 'redirects', 'ingest', 'downloads', 'podcasts', 'settings']],
+          ['id' => 'landing-pages', 'href' => '/landing-pages', 'label' => '🧱 魔块 WebsFlow',    'hint' => '触达 · 落地页/转化组件/H5', 'perm' => ['landing', 'conversion', 'pages']],
+          ['id' => 'insights',      'href' => '/insights',      'label' => '📡 洞澜 inFlow',      'hint' => '洞察 · Glance/CDP/归因/报表', 'perm' => ['insights', 'analytics', 'cdp', 'segments', 'abtests', 'tracking', 'settings']],
+          ['id' => 'automation',    'href' => '/automation',    'label' => '🔄 触级 UserLoop',    'hint' => '个性化 · 旅程/自动化/LinkTo 触达', 'perm' => ['automation', 'email', 'wechat-mp', 'forms', 'social', 'settings']],
+          ['id' => 'ecoflow',       'href' => '/ecoflow',       'label' => '🌐 生态 EcoFlow',     'hint' => '销售 · PayFlow/LearnFlow/CRM/市场', 'perm' => ['ecoflow', 'commerce', 'marketplace', 'crm', 'courses', 'plugins', 'events', 'live', 'consultation', 'leads', 'quotes', 'shop-settings', 'navigation', 'settings']],
+      ] as $__mi):
+          if (!admin_nav_allowed($__mi['perm'])) continue;
+          $mAct = ($loc['item'] === $__mi['id']);
+      ?>
       <a href="<?=htmlspecialchars($__mi['href'])?>" class="sb-link<?=$mAct ? ' active' : ''?>"><span><?=htmlspecialchars($__mi['label'])?></span><small><?=htmlspecialchars($__mi['hint'])?></small></a>
       <?php endforeach; ?>
       <div style="margin-top:8px;padding:6px 8px;border-radius:8px;background:var(--surface-2);font-size:11px;color:var(--text-2);display:flex;justify-content:space-between;align-items:center">

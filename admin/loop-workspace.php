@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/FlowWorkspace.php';
 require_once __DIR__ . '/../lib/AutomationSystem.php';
 require_once __DIR__ . '/../lib/CanvasSystem.php';
 require_login();
-require_perm('dashboard');
+require_any_perm(['dashboard', 'settings'], 'dashboard');
 $command=(string)($_POST['command']??'');
 if($_SERVER['REQUEST_METHOD']==='POST'){csrf_verify();
   if($command==='start_sandbox'){

@@ -64,6 +64,11 @@ foreach (get_articles() as $a) {
 
 // 处理自动化延迟队列
 automation_process_queue();
+// 画布延时续跑（kind=canvas 的队列项）
+try {
+    if (!function_exists('canvas_process_queue')) require_once __DIR__ . '/../lib/CanvasSystem.php';
+    if (function_exists('canvas_process_queue')) canvas_process_queue();
+} catch (\Throwable $e) {}
 // ④ 定时 newsletter 发送（Revue 式定时）
 try { require_once __DIR__ . '/../lib/MailCampaign.php'; require_once __DIR__ . '/../lib/BillionMail.php'; nl_process_schedule(); } catch (\Throwable $e) {}
 

@@ -3,9 +3,14 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_once __DIR__ . '/../lib/Cache.php';
 require_login();
-require_perm('leads');
+require_any_perm(['cdp', 'leads', 'analytics', 'settings'], 'cdp');
 
 $tab = $_GET['tab'] ?? 'overview';
+$ifPostRes = null;
+if ($tab === 'inflow' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    require_once dirname(__DIR__) . '/lib/InFlowWorkspace.php';
+    $ifPostRes = inflow_handle_post();
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['if_act'])) {
     csrf_verify();
@@ -926,6 +931,7 @@ admin_header('CDP 客户数据中台');
           'fixed_query' => ['tab' => 'inflow'],
           'embedded'    => true,
           'render_tabs' => true,
+          'post_result' => $ifPostRes,
       ]);
       ?>
     <?php endif; ?>

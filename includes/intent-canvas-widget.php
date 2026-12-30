@@ -81,11 +81,12 @@ function render_intent_canvas_widget(array $opts = []): void {
     <div class="icw-bar">
       <div class="icw-summary" data-icw-summary role="status" aria-live="polite"><?=htmlspecialchars((string)($initialPlan['summary'] ?? ''))?></div>
       <div class="icw-save-row">
-        <label class="icw-sr" for="<?=htmlspecialchars($uid)?>-flowname">Flow 名称</label>
-        <input id="<?=htmlspecialchars($uid)?>-flowname" type="text" class="icw-flow-name" data-icw-flow-name value="<?=htmlspecialchars((string)($initialPlan['flow_name'] ?? 'Studio Flow'))?>" placeholder="为这条 Flow 命名">
-        <button type="button" class="btn btn-primary btn-sm" data-icw-save="flow">保存为 Flow</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-icw-save="loop">升级为 Loop</button>
+        <label class="icw-sr" for="<?=htmlspecialchars($uid)?>-flowname">编排记录名称</label>
+        <input id="<?=htmlspecialchars($uid)?>-flowname" type="text" class="icw-flow-name" data-icw-flow-name value="<?=htmlspecialchars((string)($initialPlan['flow_name'] ?? '编排记录'))?>" placeholder="为这条编排记录命名">
+        <button type="button" class="btn btn-primary btn-sm" data-icw-save="flow">保存为编排记录</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-icw-save="loop">另存为 Loop 定义</button>
       </div>
+      <p class="text-sm text-muted" style="margin:6px 0 0">编排记录只保存这条能力链，<strong>不会自动运行</strong>；要让它自己跑，请在「自动化流程」里确认创建并启用。</p>
     </div>
 
     <div class="icw-notice" data-icw-notice role="status" aria-live="polite" hidden></div>
@@ -94,7 +95,7 @@ function render_intent_canvas_widget(array $opts = []): void {
     <div class="icw-canvas-wrap">
       <div class="icw-canvas-head">
         <span class="icw-canvas-label">① 工作流</span>
-        <span class="icw-hint" title="点击节点在画布内配置并执行，完成后可继续下一节点或保存为 Flow">?</span>
+        <span class="icw-hint" title="点击节点在画布内配置并执行，完成后可继续下一节点或保存为编排记录">?</span>
       </div>
       <div class="icw-track" data-icw-track></div>
     </div>

@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MessageSystem.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['messages', 'settings'], 'messages');
 
 $message = '';
 $all = inbox_all();

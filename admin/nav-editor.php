@@ -12,7 +12,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../includes/site-nav.php';
 require_login();
-require_perm('site-builder');
+require_any_perm(['site-builder', 'settings'], 'site-builder');
 
 $file = DATA_DIR . '/nav.json';
 $nav  = json_read($file);

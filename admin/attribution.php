@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/QrTrack.php';
 require_once __DIR__ . '/../lib/Database.php';
 
 require_login();
-if (!has_perm('analytics') && !has_perm('dashboard')) { http_response_code(403); exit('无权限'); }
+if (!has_any_perm(['analytics', 'dashboard', 'insights', 'settings'])) { http_response_code(403); exit('无权限'); }
 
 $tab = $_GET['tab'] ?? 'utm';
 

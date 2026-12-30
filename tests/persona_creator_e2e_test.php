@@ -38,6 +38,10 @@ require_once $root . '/lib/LearnFlowAcademy.php';
 require_once $root . '/lib/ConsultationSystem.php';
 require_once $root . '/lib/LaunchTelemetry.php';
 
+// E2E：模拟邮件通道已配置、真实发出（ae_deliver_message 优先使用 of_mail_deliver 注入点）。
+// 不注入时邮件只会落入发件队列，按新口径不得计为触达。
+function of_mail_deliver(string $to, string $subject, string $body): bool { return true; }
+
 $fanEmail = 'fan-e2e@fansite.cn';
 $oldStudent = 'old.student@fansite.cn';
 

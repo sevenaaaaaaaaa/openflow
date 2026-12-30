@@ -7,7 +7,7 @@ require_once __DIR__ . '/../lib/LiveSystem.php';
 require_once __DIR__ . '/../lib/MessageSystem.php';
 require_once __DIR__ . '/../lib/LiveInteractions.php';
 require_login();
-require_perm('live');
+require_any_perm(['live', 'ecoflow', 'settings'], 'live');
 
 $rooms = live_rooms();
 $settings = live_settings();

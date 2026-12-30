@@ -516,6 +516,24 @@ if (!function_exists('ulo_ensure')) {
         $mid = (string)($u['member_id'] ?? '');
         $key = (string)($u['key'] ?? '');
         $name = (string)($u['name'] ?? '');
+
+        // 触达护栏（2026-12-30 接入）：抑制名单与频控此前只接在 AutomationSystem / UserLoopTouch 旧路径上，
+        // Growth Loop 直调 ae_execute 时没有任何护栏。被跳过的人既不算失败、也不算触达。
+        $freqKey = $mid !== '' ? $mid : $key;
+        if ($type === 'send_email' || $type === 'send_coupon') {
+            if ($email !== '' && is_file(__DIR__ . '/EmailDeliverability.php')) {
+                require_once __DIR__ . '/EmailDeliverability.php';
+                if (function_exists('email_is_suppressed') && email_is_suppressed($email)) {
+                    return ['ok' => false, 'skipped' => true, 'mode' => 'suppressed', 'error' => 'suppressed'];
+                }
+            }
+            if ($freqKey !== '' && is_file(__DIR__ . '/FrequencyCap.php')) {
+                require_once __DIR__ . '/FrequencyCap.php';
+                if (function_exists('freq_can_send') && !freq_can_send($freqKey, 'email')) {
+                    return ['ok' => false, 'skipped' => true, 'mode' => 'freq_capped', 'error' => 'freq_capped'];
+                }
+            }
+        }
         $vars = [
             '{name}'  => $name !== '' ? $name : ($email !== '' ? $email : $key),
             '{email}' => $email,
@@ -547,10 +565,15 @@ if (!function_exists('ulo_ensure')) {
                 'params'      => ['to' => $email, 'subject' => $subject, 'body' => $body],
             ]);
             $mode = (string)($res['execution']['execution']['delivery_mode'] ?? '');
+            $reached = $mode === 'mail_sent';   // 只有真的发出才算触达；outbox_queued 不算
+            if ($reached && $freqKey !== '' && function_exists('freq_log')) {
+                try { freq_log($freqKey, 'email', $subject); } catch (\Throwable $e) {}
+            }
             return [
-                'ok'           => !empty($res['ok']),
+                'ok'           => !empty($res['ok']) && $reached,
                 'mode'         => $mode !== '' ? $mode : 'queued',
-                'error'        => (string)($res['error'] ?? ''),
+                'delivered'    => $reached,
+                'error'        => $reached ? (string)($res['error'] ?? '') : ('not_delivered:' . ($mode !== '' ? $mode : 'unknown')),
                 'execution_id' => (string)($res['execution']['id'] ?? ''),
             ];
         }
@@ -574,10 +597,17 @@ if (!function_exists('ulo_ensure')) {
                     'body'         => $body,
                 ],
             ]);
+            // 券已真实发放，但用户只有收到通知才知道；未真正发出时不得计为触达
+            $mode = (string)($res['execution']['execution']['message']['delivery_mode'] ?? '');
+            $reached = $mode === 'mail_sent';
+            if ($reached && $freqKey !== '' && function_exists('freq_log')) {
+                try { freq_log($freqKey, 'email', $subject); } catch (\Throwable $e) {}
+            }
             return [
-                'ok'           => !empty($res['ok']),
+                'ok'           => !empty($res['ok']) && $reached,
                 'mode'         => 'coupon:' . $code,
-                'error'        => (string)($res['error'] ?? ''),
+                'delivered'    => $reached,
+                'error'        => $reached ? (string)($res['error'] ?? '') : ('not_delivered:' . ($mode !== '' ? $mode : 'unknown')),
                 'execution_id' => (string)($res['execution']['id'] ?? ''),
             ];
         }
@@ -695,6 +725,9 @@ if (!function_exists('ulo_ensure')) {
 
         $touched = [];
         $failed = 0;
+        $notDelivered = 0;   // 动作执行了但消息没真正发出（仅落发件队列）
+        $skipped = 0;        // 被抑制名单 / 频控主动跳过（不算失败，也不算触达）
+        $adminNotified = false;
         $results = [];
         $tagApplied = false;
 
@@ -710,14 +743,8 @@ if (!function_exists('ulo_ensure')) {
                 }
             }
             if ($notified) {
-                foreach ($targets as $u) {
-                    $touched[] = [
-                        'key'        => (string)$u['key'],
-                        'email'      => (string)($u['email'] ?? ''),
-                        'member_id'  => (string)($u['member_id'] ?? ''),
-                        'visitor_id' => (string)($u['visitor_id'] ?? ''),
-                    ];
-                }
+                // notify 只通知管理员，不构成对用户的触达：不得计入 touched（否则触达数虚高）
+                $adminNotified = true;
                 $results[] = ['ok' => true, 'mode' => 'notify', 'error' => ''];
             } else {
                 $failed = count($targets);
@@ -733,8 +760,11 @@ if (!function_exists('ulo_ensure')) {
                         'member_id'  => (string)($u['member_id'] ?? ''),
                         'visitor_id' => (string)($u['visitor_id'] ?? ''),
                     ];
+                } elseif (!empty($r['skipped'])) {
+                    $skipped++;
                 } else {
                     $failed++;
+                    if (str_starts_with((string)($r['error'] ?? ''), 'not_delivered:')) $notDelivered++;
                 }
                 if (count($results) < 12) {
                     $results[] = [
@@ -750,7 +780,17 @@ if (!function_exists('ulo_ensure')) {
 
         $touchedCount = count($touched);
         $status = $touchedCount > 0 ? 'verifying' : 'failed';
-        $note = $status === 'failed' ? '没有任何用户被成功触达（检查人群是否缺少可投递邮箱或动作参数）' : '';
+        if ($status !== 'failed') {
+            $note = '';
+        } elseif ($type === 'notify') {
+            $note = '本轮动作是「通知管理员」，不构成对用户的触达，因此触达数为 0；如需真正触达请改用邮件 / 发券 / 打标签。';
+        } elseif ($skipped > 0) {
+            $note = '本轮 ' . $skipped . ' 人被抑制名单或频控跳过（退订/硬退信/触达上限），按真实触达计 0；这是护栏生效，不是故障。';
+        } elseif ($notDelivered > 0) {
+            $note = '本轮 ' . $notDelivered . ' 人未真正发出（消息仅落入发件队列，未配置可用邮件通道），按真实触达计 0；配置邮件通道后重跑。';
+        } else {
+            $note = '没有任何用户被成功触达（检查人群是否缺少可投递邮箱或动作参数）';
+        }
         $actionResult = [
             'action_type'              => $type,
             'action_label'             => ulo_action_label($action),
@@ -760,6 +800,10 @@ if (!function_exists('ulo_ensure')) {
             'targeted'                 => count($targets),
             'touched'                  => $touchedCount,
             'failed'                   => $failed,
+            'not_delivered'            => $notDelivered,
+            'skipped'                  => $skipped,
+            'admin_notified'           => $adminNotified,
+            'notified_targets'         => $type === 'notify' ? count($targets) : 0,
             'sample'                   => $results,
             'note'                     => $note,
         ];

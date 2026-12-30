@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CommissionPolicy.php';
 require_login();
-require_perm('commerce');
+require_any_perm(['commerce', 'ecoflow', 'settings'], 'commerce');
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

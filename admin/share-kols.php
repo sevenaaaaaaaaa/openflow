@@ -3,7 +3,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ShareTrack.php';
 
 require_login();
-if (!has_perm('analytics') && !has_perm('dashboard')) { http_response_code(403); exit('无权限'); }
+if (!has_any_perm(['analytics', 'dashboard', 'insights', 'settings'])) { http_response_code(403); exit('无权限'); }
 
 $kols = share_track_kols(30);
 $hotArticles = share_track_hot_articles(30);

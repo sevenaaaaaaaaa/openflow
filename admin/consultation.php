@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/MessageSystem.php';
 require_once __DIR__ . '/../lib/NotifyChannels.php';
 require_login();
-require_perm('consultation');
+require_any_perm(['consultation', 'ecoflow', 'settings'], 'consultation');
 
 $mentors = con_mentors();
 $bookings = con_bookings();

@@ -23,7 +23,7 @@ require_once __DIR__ . '/../lib/LoopLifecycle.php';
 require_once __DIR__ . '/../lib/BlockSchema.php';
 require_once __DIR__ . '/../lib/AgentConnect.php';
 require_login();
-require_perm('settings');
+require_workspace('studio');
 
 $operator = (string)($_SESSION['admin_user'] ?? 'admin');
 $studioMsg = '';
@@ -174,47 +174,56 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     </div>
   </div>
 
-  <!-- 1. Studio 核心：Agent 需求入口 → 可执行能力画布 → 备选能力池 → 一键保存为 Flow / Loop -->
+  <!-- 1. Studio 核心：Agent 需求入口 → 可执行能力画布 → 备选能力池 → 一键保存为编排记录 / Loop 定义 -->
   <?php
   require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php';
   render_intent_canvas_widget(['scope' => 'studio', 'expanded' => true]);
   ?>
 
+  <?php
+  // D4：驾驶舱快捷卡片与真实守卫/侧栏可见性一致，无权入口降级为只读卡片，避免点入 403
+  $stOpen = static function (string $class, string $href, array $perms): string {
+      $attrs = $class === 'kpi' ? ' style="text-decoration:none;color:inherit"' : '';
+      return has_any_perm($perms)
+          ? '<a class="' . $class . '" href="' . htmlspecialchars($href, ENT_QUOTES) . '"' . $attrs . '>'
+          : '<div class="' . $class . '"' . $attrs . '>';
+  };
+  ?>
   <!-- 2. 全站实时经营脉搏 KPI（融合原运营总览核心指标） -->
   <div class="kpi-grid" style="margin-bottom:16px">
-    <a class="kpi" href="/dashboard" style="text-decoration:none;color:inherit">
+    <?=$stOpen('kpi', '/dashboard', ['dashboard', 'settings'])?>
       <div class="k-label">近 30 天访客</div>
       <div class="k-val mono"><?=number_format((int)($kpis['uv'] ?? 0))?></div>
       <div class="k-sub">今日 <?=(int)($kpis['today_uv'] ?? 0)?> · PV <?=number_format((int)($kpis['pv'] ?? 0))?></div>
       <div class="st-delta <?=$dUv['cls']?>"><?=$dUv['label']?> vs 上期</div>
-    </a>
-    <a class="kpi" href="/crm" style="text-decoration:none;color:inherit">
+    <?=has_any_perm(['dashboard', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('kpi', '/crm', ['crm', 'leads', 'settings'])?>
       <div class="k-label">累计线索 / 会员</div>
       <div class="k-val mono"><?=number_format((int)($kpis['leads'] ?? 0))?></div>
       <div class="k-sub">注册会员 <?=(int)($kpis['members'] ?? 0)?> · 订阅 <?=(int)($kpis['active_subscribers'] ?? 0)?></div>
       <div class="st-delta <?=$dLead['cls']?>"><?=$dLead['label']?> vs 上期</div>
-    </a>
-    <a class="kpi" href="/commerce?tab=finance" style="text-decoration:none;color:inherit">
+    <?=has_any_perm(['crm', 'leads', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('kpi', '/commerce?tab=finance', ['commerce', 'settings'])?>
       <div class="k-label">累计营收 / 30 天</div>
       <div class="k-val mono" style="color:var(--ok)">¥<?=number_format((float)($kpis['revenue'] ?? 0), 0)?></div>
       <div class="k-sub">近 30 天 ¥<?=number_format((float)($kpis['revenue_30d'] ?? 0), 0)?><?=$revTarget > 0 ? " · 目标 {$revProgress}%" : ''?></div>
       <div class="st-delta <?=$dRev['cls']?>"><?=$dRev['label']?> vs 上期</div>
-    </a>
-    <a class="kpi" href="/command?tab=decisions" style="text-decoration:none;color:inherit">
+    <?=has_any_perm(['commerce', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('kpi', '/command?tab=decisions', [])?>
       <div class="k-label">待拍板决策</div>
       <div class="k-val mono" style="color:<?=(int)$inbox['total'] > 0 ? 'var(--accent)' : 'var(--ok)'?>"><?=(int)$inbox['total']?></div>
       <div class="k-sub">统一拍板台 · 批完即真实执行</div>
-    </a>
-    <a class="kpi" href="/command?tab=campaigns" style="text-decoration:none;color:inherit">
+    <?=has_any_perm([]) ? '</a>' : '</div>'?>
+    <?=$stOpen('kpi', '/command?tab=campaigns', [])?>
       <div class="k-label">战役 / 全品类 Offer</div>
       <div class="k-val mono"><?=$campaignsCount?> / <?=$offersCount?></div>
       <div class="k-sub">目标编排 · 跨 TIPS 归因闭环</div>
-    </a>
-    <a class="kpi" href="/canvas" style="text-decoration:none;color:inherit">
+    <?=has_any_perm([]) ? '</a>' : '</div>'?>
+    <?=$stOpen('kpi', '/canvas', ['canvas', 'settings'])?>
       <div class="k-label">画布 / Flow / Loop</div>
       <div class="k-val mono"><?=$enabledCanvas?>/<?=$canvasCount?></div>
       <div class="k-sub">Flow <?=count($flowDefs)?> · Loop <?=count($loopDefs)?> · 自动化 <?=count($autoStats)?></div>
-    </a>
+    <?=has_any_perm(['canvas', 'settings']) ? '</a>' : '</div>'?>
   </div>
 
   <!-- 3. 今日主线 Top 3 × 统一拍板快审 -->
@@ -304,31 +313,31 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
   <!-- 4. TIPS × EcoFlow 五大核心引擎直达 -->
   <div style="font-size:12px;font-weight:700;color:var(--faint);letter-spacing:.05em;text-transform:uppercase;margin:6px 0 8px">TIPS × EcoFlow 五大核心引擎</div>
   <div class="st-engine-grid">
-    <a class="st-engine" href="/content-hub">
+    <?=$stOpen('st-engine', '/content-hub', admin_workspace_perms('content-hub'))?>
       <span class="tag">T · 触达</span>
       <span class="nm">✍️ 风媒 MFlow</span>
       <span class="ds">内容生产看板 · 日历 · 素材 · SEO/GEO · ConFlow 插件（<?=$articleCount?> 篇文章）</span>
-    </a>
-    <a class="st-engine" href="/landing-pages">
+    <?=has_any_perm(admin_workspace_perms('content-hub')) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-engine', '/landing-pages', ['landing', 'conversion', 'pages'])?>
       <span class="tag">T · 触达</span>
       <span class="nm">🧱 魔块 WebsFlow</span>
       <span class="ds">44 区块工场 · 13 套模板 · 转化组件 · H5 管理（<?=$wfPagesCount?> 个落地页）</span>
-    </a>
-    <a class="st-engine" href="/insights">
+    <?=has_any_perm(['landing', 'conversion', 'pages']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-engine', '/insights', admin_workspace_perms('insights'))?>
       <span class="tag">I · 洞察</span>
       <span class="nm">📡 洞澜 inFlow</span>
       <span class="ds">Glance 经营总览 · 洞察（CDP/归因/人群/A/B）· 自定义报表 · 埋点</span>
-    </a>
-    <a class="st-engine" href="/automation">
+    <?=has_any_perm(admin_workspace_perms('insights')) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-engine', '/automation', admin_workspace_perms('automation'))?>
       <span class="tag">P · 个性化</span>
       <span class="nm">🔄 触级 UserLoop</span>
       <span class="ds">8 阶段旅程 · Loop 验证态机 · 动态 CRO · 全渠道触达与 LinkTo</span>
-    </a>
-    <a class="st-engine" href="/ecoflow">
+    <?=has_any_perm(admin_workspace_perms('automation')) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-engine', '/ecoflow', admin_workspace_perms('ecoflow'))?>
       <span class="tag">S · 销售与生态</span>
       <span class="nm">🌐 生态 EcoFlow</span>
       <span class="ds">PayFlow 交易 · LearnFlow 学院（<?=$courseCount?> 门课）· CRM · AI 自适应插件市场</span>
-    </a>
+    <?=has_any_perm(admin_workspace_perms('ecoflow')) ? '</a>' : '</div>'?>
   </div>
 
   <!-- 5. OpenFlow Studio 编排与 AI 底座入口（集中收纳于此，不再挤占顶部导航栏） -->
@@ -337,16 +346,16 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     <span class="text-xs text-muted">Flow / Loop / 增长大脑 / Agent / 模型与知识库统一收纳于驾驶舱，保持顶部导航极简</span>
   </div>
   <div class="st-studio-grid">
-    <a class="st-studio-card" href="/canvas"><div style="font-size:20px">🔄</div><div style="font-weight:800">画布编排</div><div class="text-xs text-muted">真流程图 · A/B 分流 · 灰度 · 审批闸门</div></a>
-    <a class="st-studio-card" href="/flow-workspace"><div style="font-size:20px">🌊</div><div style="font-weight:800">Flow 工作台</div><div class="text-xs text-muted">确定性流程 · 定义/运行/结果（<?=count($flowDefs)?> 条）</div></a>
-    <a class="st-studio-card" href="/loop-workspace"><div style="font-size:20px">🔁</div><div style="font-weight:800">Loop 工作台</div><div class="text-xs text-muted">TIPS Agent 沙盘 · 受控运行时（<?=count($loopDefs)?> 条）</div></a>
-    <a class="st-studio-card" href="/brain"><div style="font-size:20px">🧬</div><div style="font-weight:800">增长大脑</div><div class="text-xs text-muted">NBA 提议器 · 目标加权 · 自治策略</div></a>
-    <a class="st-studio-card" href="/agent"><div style="font-size:20px">🤖</div><div style="font-weight:800">Agent 运行时</div><div class="text-xs text-muted">受控执行 · MCP 工具编排 · 权限护栏</div></a>
-    <a class="st-studio-card" href="/agent-posts"><div style="font-size:20px">🧑‍💻</div><div style="font-weight:800">AI 岗位</div><div class="text-xs text-muted">常驻数字员工 · 每日自动交班</div></a>
-    <a class="st-studio-card" href="/modules"><div style="font-size:20px">🧩</div><div style="font-weight:800">模块工厂</div><div class="text-xs text-muted">自定义区块与可视化组件（<?=count($modules)?> 个）</div></a>
-    <a class="st-studio-card" href="/ai-config"><div style="font-size:20px">⚙️</div><div style="font-weight:800">模型与 AI 成本</div><div class="text-xs text-muted">多模型供应商 · 额度闸门 · <span style="color:var(--accent)">AI 用量</span></div></a>
-    <a class="st-studio-card" href="/knowledge"><div style="font-size:20px">📚</div><div style="font-weight:800">知识库 & 决策轨道</div><div class="text-xs text-muted">站内知识沉淀 · Agent 决策可解释证据链</div></a>
-    <a class="st-studio-card" href="/evolution"><div style="font-size:20px">🩺</div><div style="font-weight:800">系统体检 & 审计</div><div class="text-xs text-muted">上线体检 · 规则飞轮 · 行动审批审计</div></a>
+    <?=$stOpen('st-studio-card', '/canvas', ['canvas', 'settings'])?><div style="font-size:20px">🔄</div><div style="font-weight:800">画布编排</div><div class="text-xs text-muted">真流程图 · A/B 分流 · 灰度 · 审批闸门</div><?=has_any_perm(['canvas', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/flow-workspace', ['flow', 'canvas', 'settings'])?><div style="font-size:20px">🌊</div><div style="font-weight:800">Flow 工作台</div><div class="text-xs text-muted">确定性流程 · 定义/运行/结果（<?=count($flowDefs)?> 条）</div><?=has_any_perm(['flow', 'canvas', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/loop-workspace', ['dashboard'])?><div style="font-size:20px">🔁</div><div style="font-weight:800">Loop 工作台</div><div class="text-xs text-muted">TIPS Agent 沙盘 · 受控运行时（<?=count($loopDefs)?> 条）</div><?=has_any_perm(['dashboard']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/brain', ['brain'])?><div style="font-size:20px">🧬</div><div style="font-weight:800">增长大脑</div><div class="text-xs text-muted">NBA 提议器 · 目标加权 · 自治策略</div><?=has_any_perm(['brain']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/agent', ['studio', 'settings'])?><div style="font-size:20px">🤖</div><div style="font-weight:800">Agent 运行时</div><div class="text-xs text-muted">受控执行 · MCP 工具编排 · 权限护栏</div><?=has_any_perm(['studio', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/agent-posts', ['studio', 'settings'])?><div style="font-size:20px">🧑‍💻</div><div style="font-weight:800">AI 岗位</div><div class="text-xs text-muted">常驻数字员工 · 每日自动交班</div><?=has_any_perm(['studio', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/modules', ['pages'])?><div style="font-size:20px">🧩</div><div style="font-weight:800">模块工厂</div><div class="text-xs text-muted">自定义区块与可视化组件（<?=count($modules)?> 个）</div><?=has_any_perm(['pages']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/ai-config', ['ai-config', 'settings'])?><div style="font-size:20px">⚙️</div><div style="font-weight:800">模型与 AI 成本</div><div class="text-xs text-muted">多模型供应商 · 额度闸门 · <span style="color:var(--accent)">AI 用量</span></div><?=has_any_perm(['ai-config', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/knowledge', ['knowledge', 'settings'])?><div style="font-size:20px">📚</div><div style="font-weight:800">知识库 & 决策轨道</div><div class="text-xs text-muted">站内知识沉淀 · Agent 决策可解释证据链</div><?=has_any_perm(['knowledge', 'settings']) ? '</a>' : '</div>'?>
+    <?=$stOpen('st-studio-card', '/evolution', ['evolution', 'settings'])?><div style="font-size:20px">🩺</div><div style="font-weight:800">系统体检 & 审计</div><div class="text-xs text-muted">上线体检 · 规则飞轮 · 行动审批审计</div><?=has_any_perm(['evolution', 'settings']) ? '</a>' : '</div>'?>
   </div>
 
   <!-- 6. 运行态速览 -->
@@ -354,7 +363,7 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     <div class="panel">
       <div class="p-head"><h3>画布流程</h3><span class="p-sub mono"><?=$enabledCanvas?> 运行中 / 共 <?=$canvasCount?></span></div>
       <div class="p-body">
-        <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<a href="/canvas">新建第一条</a></div>
+        <?php if (!$canvasFlows): ?><div class="of-empty" style="border:0">还没有画布流程。<?php if (has_any_perm(['canvas', 'settings'])): ?><a href="/canvas">新建第一条</a><?php endif; ?></div>
         <?php else: foreach (array_slice($canvasFlows, 0, 5) as $f): $eds = is_array($f['nodes'] ?? null) ? count($f['nodes']) : 0; ?>
         <div class="todo-row" style="cursor:pointer" onclick="window.ofOpenDrawer&&window.ofOpenDrawer('flow',{id:<?=htmlspecialchars(json_encode((string)($f['id'] ?? '')), ENT_QUOTES)?>})"><span class="t-b"><span class="t-t"><?=htmlspecialchars($f['name'] ?? $f['id'])?></span><span class="t-d"><?=$eds?> 节点 · <?=is_array($f['edges'] ?? null) ? count($f['edges']) : 0?> 连线 · 点击抽屉预览</span></span><span class="st <?=!empty($f['enabled'])?'st-ok':'st-faint'?>"><?=!empty($f['enabled'])?'运行中':'已停'?></span></div>
         <?php endforeach; endif; ?>
@@ -363,7 +372,7 @@ admin_header('OpenFlow Studio · 超级驾驶舱');
     <div class="panel">
       <div class="p-head"><h3>自动化流程漏斗</h3><span class="p-sub mono">进入 · 触达 · 转化</span></div>
       <div class="p-body">
-        <?php if (!$autoStats): ?><div class="of-empty" style="border:0">暂无自动化流程洞察。<a href="/automation">进入 UserLoop</a></div>
+        <?php if (!$autoStats): ?><div class="of-empty" style="border:0">暂无自动化流程洞察。<?php if (admin_workspace_can('automation')): ?><a href="/automation">进入 UserLoop</a><?php endif; ?></div>
         <?php else: foreach (array_slice($autoStats, 0, 5) as $s): ?>
         <div class="todo-row"><span class="t-b"><span class="t-t"><?=htmlspecialchars($s['name'])?></span><span class="t-d">进入 <?=$s['entered']?> · 触达 <?=$s['sent']?></span></span><span class="st st-ok"><?=$s['conversion']?>% 转化</span></div>
         <?php endforeach; endif; ?>

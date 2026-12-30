@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/MessageSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['approvals', 'content-hub', 'settings'], 'approvals');
 
 $members = member_get_all();
 $submissions = json_read(DATA_DIR . '/member-submissions.json');

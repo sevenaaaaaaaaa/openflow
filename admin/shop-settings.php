@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['shop-settings', 'commerce', 'ecoflow', 'settings'], 'shop-settings');
 
 $settings = shop_settings();
 $message = '';

@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('media');
+require_any_perm(['media', 'content-hub', 'settings'], 'media');
 
 $cfgFile = DATA_DIR . '/stock.json';
 $cfg = json_read($cfgFile);

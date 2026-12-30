@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['profiling', 'cdp', 'analytics', 'settings'], 'profiling');
 
 $vid = $_GET['v'] ?? '';
 if ($vid === '') { header('Location: /cdp?tab=profiles'); exit; }

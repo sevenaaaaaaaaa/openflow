@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/PlatformOps.php';
 require_once __DIR__ . '/../lib/CommerceSystem.php';
 require_login();
-require_perm('commerce');
+require_any_perm(['commerce', 'ecoflow', 'settings'], 'commerce');
 
 // 取商品并补上销量/浏览（尽力而为，缺就当 0）
 $products = [];

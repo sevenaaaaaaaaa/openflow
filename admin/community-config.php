@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('community-config');
+require_any_perm(['community-config', 'content-hub', 'settings'], 'community-config');
 
 $configFile = DATA_DIR . '/community.json';
 $config = json_read($configFile);

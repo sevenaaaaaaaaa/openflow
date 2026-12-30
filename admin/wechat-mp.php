@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['wechat-mp', 'automation', 'settings'], 'wechat-mp');
 
 $configFile = DATA_DIR . '/wechat.json';
 $cfg = json_read($configFile);

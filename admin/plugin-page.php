@@ -7,6 +7,23 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
+$canPluginCenter = has_any_perm(['plugins', 'ecoflow', 'settings']);
+$__pluginTargetCan = static function (string $url): bool {
+    $path = (string)(parse_url($url, PHP_URL_PATH) ?? '');
+    if ($path === '' || $path === '/') return true;
+    $map = [
+        '/content-hub'  => admin_workspace_perms('content-hub'),
+        '/landing-pages'=> ['landing', 'conversion', 'pages'],
+        '/automation'   => admin_workspace_perms('automation'),
+        '/insights'     => admin_workspace_perms('insights'),
+        '/ecoflow'      => admin_workspace_perms('ecoflow'),
+        '/studio'       => admin_workspace_perms('studio'),
+    ];
+    foreach ($map as $prefix => $perms) {
+        if ($path === $prefix || str_starts_with($path, $prefix . '/')) return has_any_perm($perms);
+    }
+    return true;
+};
 
 $pluginId = preg_replace('/[^a-z0-9_-]/i', '', (string)($_GET['plugin'] ?? $_GET['id'] ?? ''));
 PluginSystem::load_plugins();
@@ -26,15 +43,15 @@ admin_header(($meta['name'] ?? $pluginId ?: '插件') . ' · 模块配置与诊�
       <span class="of-flow-banner-tag">模块配置与诊断</span>
       <span class="of-flow-banner-title">日常经营已原生融入 <strong><?=htmlspecialchars($mergedTarget['label'])?></strong>（<?=htmlspecialchars($mergedTarget['area'])?>），本页专注密钥、权限与诊断。</span>
       <div class="of-flow-banner-links">
-        <a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($mergedTarget['url'])?>">打开原生工作台 →</a>
-        <a class="btn btn-ghost btn-sm" href="/manage-plugins">插件中心</a>
+        <?php if ($__pluginTargetCan((string)$mergedTarget['url'])): ?><a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($mergedTarget['url'])?>">打开原生工作台 →</a><?php endif; ?>
+        <?php if ($canPluginCenter): ?><a class="btn btn-ghost btn-sm" href="/manage-plugins">插件中心</a><?php endif; ?>
       </div>
     </div>
     <?php endif; ?>
     <?php if (!$meta): ?>
-    <div class="card"><h2>模块不存在</h2><p class="hint">该插件未安装。 <a href="/manage-plugins">返回能力与插件中心 →</a></p></div>
+    <div class="card"><h2>模块不存在</h2><p class="hint">该插件未安装。 <?php if ($canPluginCenter): ?><a href="/manage-plugins">返回能力与插件中心 →</a><?php endif; ?></p></div>
     <?php elseif (empty($meta['enabled'])): ?>
-    <div class="card"><h2><?=htmlspecialchars((string)($meta['name'] ?? $pluginId))?> 已关闭</h2><p class="hint">请先在「能力与插件中心」开启此模块后再访问。 <a href="/manage-plugins">前往开启 →</a></p></div>
+    <div class="card"><h2><?=htmlspecialchars((string)($meta['name'] ?? $pluginId))?> 已关闭</h2><p class="hint">请先在「能力与插件中心」开启此模块后再访问。 <?php if ($canPluginCenter): ?><a href="/manage-plugins">前往开启 →</a><?php endif; ?></p></div>
     <?php elseif (!PluginSystem::render_admin_page($pluginId)): ?>
     <div class="card">
       <h2><?=htmlspecialchars($meta['name'] ?? $pluginId)?></h2>

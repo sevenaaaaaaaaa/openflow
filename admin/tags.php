@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('tags');
+require_any_perm(['tags', 'content-hub', 'settings'], 'tags');
 
 $message = '';
 $tags = get_tags();

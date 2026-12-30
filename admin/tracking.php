@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/Database.php';
 require_login();
-require_perm('settings');
+require_any_perm(['tracking', 'analytics', 'settings'], 'tracking');
 
 $trackFile = DATA_DIR . '/tracking.json';
 $cfg = json_read($trackFile);

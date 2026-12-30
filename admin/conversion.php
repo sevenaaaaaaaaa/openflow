@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['conversion', 'landing', 'pages', 'settings'], 'conversion');
 
 $convFile = DATA_DIR . '/conversion.json';
 $conv = json_read($convFile);

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('featured');
+require_any_perm(['featured', 'content-hub', 'settings'], 'featured');
 admin_header('推荐位管理');
 $positions = FeaturedSystem::positions();
 $allItems = FeaturedSystem::getItems();

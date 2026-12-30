@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('insights');
+require_any_perm(['insights', 'analytics', 'cdp', 'segments', 'abtests', 'tracking', 'settings'], 'insights');
 
 $samples = ['最近30天营收趋势如何？', '哪个来源带来的营收最高？', '线索都卡在哪个阶段？', '最近内容产出节奏怎么样？', '转化漏斗哪一步流失最多？', '现在有多少会员和线索？'];
 admin_header('问数据 · BI');

@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MailChannel.php';
 require_login();
-require_perm('settings');
+require_any_perm(['email', 'automation', 'settings'], 'email');
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

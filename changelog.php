@@ -120,6 +120,7 @@ $entries = [
             <p><?=htmlspecialchars($e['body'])?></p>
             <div class="cta-row">
               <?php foreach ($e['links'] as $l): ?>
+              <?php if ($l['href'] === '/launch-center' && function_exists('is_logged_in') && is_logged_in() && !has_perm('settings')) continue; ?>
               <a class="btn ghost" href="<?=htmlspecialchars($l['href'])?>"><?=htmlspecialchars($l['label'])?></a>
               <?php endforeach; ?>
             </div>

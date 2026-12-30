@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('seo');
+require_any_perm(['seo', 'content-hub', 'settings'], 'seo');
 
 $seoFile = DATA_DIR . '/seo.json';
 $seo = json_read($seoFile);

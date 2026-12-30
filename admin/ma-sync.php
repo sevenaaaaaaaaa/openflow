@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/ma-sync-lib.php';
 require_login();
-require_perm('settings');
+require_any_perm(['ma-sync', 'automation', 'settings'], 'automation');
 
 $cfgFile = DATA_DIR . '/ma-sync.json';
 $cfg = json_read($cfgFile);

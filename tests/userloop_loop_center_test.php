@@ -6,7 +6,7 @@ declare(strict_types=1);
  */
 
 $tmpData = sys_get_temp_dir() . '/of_ulo_center_' . bin2hex(random_bytes(4));
-foreach (['userloop', 'cdp', 'cache', 'members', 'shop', 'reports', 'inflow', 'submissions', 'forms', 'mail'] as $d) {
+foreach (['userloop', 'cdp', 'cache', 'members', 'shop', 'reports', 'inflow', 'submissions', 'forms', 'mail', 'email'] as $d) {
     @mkdir($tmpData . '/' . $d, 0755, true);
 }
 define('DATA_DIR', $tmpData);
@@ -26,6 +26,8 @@ require_once dirname(__DIR__) . '/lib/UserLoopEngine.php';
 require_once dirname(__DIR__) . '/lib/PayFlowCommerce.php';
 require_once dirname(__DIR__) . '/lib/McpTools.php';
 require_once dirname(__DIR__) . '/lib/McpGuard.php';
+require_once dirname(__DIR__) . '/lib/EmailDeliverability.php';
+require_once dirname(__DIR__) . '/lib/FrequencyCap.php';
 
 $pass = 0;
 $fail = 0;
@@ -36,6 +38,16 @@ function ok(bool $cond, string $label): void {
 }
 
 echo "=== UserLoop 增长 Loop 中心契约测试 ===\n";
+
+// 真实投递注入点（ae_deliver_message 优先使用 of_mail_deliver）：
+// 默认模拟"未配置邮件通道"，用 $GLOBALS['OF_TEST_MAIL_OK'] 切换成"真的发出"。
+$GLOBALS['OF_TEST_MAIL_OK'] = false;
+$GLOBALS['OF_TEST_MAIL_SENT'] = [];
+function of_mail_deliver(string $to, string $subject, string $body): bool {
+    if (empty($GLOBALS['OF_TEST_MAIL_OK'])) return false;
+    $GLOBALS['OF_TEST_MAIL_SENT'][] = ['to' => $to, 'subject' => $subject];
+    return true;
+}
 
 $now = time();
 $fmt = static fn(int $daysAgo): string => date('Y-m-d H:i:s', $now - $daysAgo * 86400);
@@ -143,6 +155,72 @@ $d2 = ulo_draft_from_text('给已付费老客打上「复购重点」标签');
 ok(($d2['draft']['audience']['type'] ?? '') === 'purchased' && ($d2['draft']['action']['type'] ?? '') === 'add_tag' && ($d2['draft']['action']['tag'] ?? '') === '复购重点', '草稿识别已付费人群 + 打标签动作');
 ok(empty(ulo_draft_from_text('')['ok']), '空白输入返回失败');
 
+// ── 3.5 数字真实性：未真正发出不得计为触达；notify 不得计为触达 ──
+$cHonest = ulo_loop_create([
+    'name'        => '未配置邮件通道的邮件 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '活跃潜客'],
+    'action'      => ['type' => 'send_email', 'subject' => '测试 {name}', 'body' => '你好 {name}'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'tester');
+$runHonest = ulo_loop_run_round((string)$cHonest['loop']['id'], ['now_ts' => $now, 'operator' => 'tester']);
+$rh = (array)($runHonest['round'] ?? []);
+ok(empty($runHonest['ok']) && (int)($rh['touched_count'] ?? -1) === 0 && ($rh['status'] ?? '') === 'failed', '未真正发出时触达数为 0 且轮次判失败（不再报假成功）');
+ok((int)($rh['action_result']['not_delivered'] ?? 0) === 1 && str_contains((string)($rh['note'] ?? ''), '未真正发出'), '轮次记录未送达人数并说明原因');
+$outboxHonest = json_read(DATA_DIR . '/mail-outbox.json');
+ok(is_array($outboxHonest) && count($outboxHonest) >= 1, '未发出时仍透明落发件队列（不丢消息）');
+ok((string)($rh['action_result']['sample'][0]['error'] ?? '') === 'not_delivered:outbox_queued', '样本里标明未送达原因');
+
+$cNotify = ulo_loop_create([
+    'name'        => '只通知管理员的 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '沉睡客'],
+    'action'      => ['type' => 'notify', 'title' => '待处理', 'body' => '请到 UserLoop 查看'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'tester');
+$runNotify = ulo_loop_run_round((string)$cNotify['loop']['id'], ['now_ts' => $now, 'operator' => 'tester']);
+$rn = (array)($runNotify['round'] ?? []);
+ok((int)($rn['touched_count'] ?? -1) === 0 && ($rn['status'] ?? '') === 'failed', 'notify 只通知管理员，触达数必须为 0');
+ok(!empty($rn['action_result']['admin_notified']) && (int)($rn['action_result']['notified_targets'] ?? 0) === 1, 'notify 单独记录"已通知管理员"与目标人数');
+ok(str_contains((string)($rn['note'] ?? ''), '通知管理员'), 'notify 轮次说明为什么不计触达');
+
+// 抑制名单：退订/硬退信的人不得再发
+email_suppress('c@example.test', 'unsubscribe');
+$cSup = ulo_loop_create([
+    'name'        => '命中抑制名单的邮件 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '活跃潜客'],
+    'action'      => ['type' => 'send_email', 'subject' => '测试 {name}', 'body' => '你好 {name}'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'tester');
+$runSup = ulo_loop_run_round((string)$cSup['loop']['id'], ['now_ts' => $now, 'operator' => 'tester']);
+$rs = (array)($runSup['round'] ?? []);
+ok((int)($rs['touched_count'] ?? -1) === 0 && (int)($rs['action_result']['skipped'] ?? 0) === 1, '抑制名单命中：跳过且触达数为 0');
+ok((string)($rs['action_result']['sample'][0]['error'] ?? '') === 'suppressed', '样本标明跳过原因 suppressed');
+ok(str_contains((string)($rs['note'] ?? ''), '抑制名单或频控'), '轮次说明这是护栏生效而非故障');
+email_unsuppress('c@example.test');
+
+// 频控：当日邮件已达上限的人不得再发（默认 email_daily = 2）
+freq_log('m3', 'email', '预置触达 1');
+freq_log('m3', 'email', '预置触达 2');
+$cCap = ulo_loop_create([
+    'name'        => '命中频控的邮件 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '活跃潜客'],
+    'action'      => ['type' => 'send_email', 'subject' => '测试 {name}', 'body' => '你好 {name}'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'tester');
+$runCap = ulo_loop_run_round((string)$cCap['loop']['id'], ['now_ts' => $now, 'operator' => 'tester']);
+$rc = (array)($runCap['round'] ?? []);
+ok((int)($rc['touched_count'] ?? -1) === 0 && (string)($rc['action_result']['sample'][0]['error'] ?? '') === 'freq_capped', '频控命中：跳过且触达数为 0');
+
+// 之后的用例模拟"邮件通道已配置、真的发出"
+$GLOBALS['OF_TEST_MAIL_OK'] = true;
+
 // ── 4. 从洞察建 Loop → 跑一轮 → 幂等去重 → 回验无效 ──
 $c1 = ulo_loop_create(['insight_id' => 'cdp:lifecycle_dormant', 'auto_scale' => 1, 'max_rounds' => 2], 'tester');
 ok(!empty($c1['ok']) && (int)($c1['audience_preview'] ?? 0) === 1, '洞察一键建 Loop 并预览人群 1 人');
@@ -153,6 +231,7 @@ ok(empty(ulo_loop_create(['audience' => ['type' => 'tag', 'tag' => ''], 'action'
 
 $r1 = ulo_loop_run_round((string)$lp1['id'], ['now_ts' => $now, 'operator' => 'tester']);
 ok(!empty($r1['ok']) && (int)($r1['round']['touched_count'] ?? 0) === 1 && ($r1['round']['status'] ?? '') === 'verifying', '跑第一轮触达 1 人并进入验证中');
+ok((string)($r1['round']['action_result']['sample'][0]['mode'] ?? '') === 'mail_sent', '真实发出时记录投递模式 mail_sent');
 $outbox = json_read(DATA_DIR . '/mail-outbox.json');
 ok(is_array($outbox) && count($outbox) >= 1 && ($outbox[0]['to'] ?? '') === 'a@example.test', '发邮件动作透明写入 mail-outbox');
 

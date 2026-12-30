@@ -1,19 +1,15 @@
 <?php
 declare(strict_types=1);
 /**
- * ProDeck 前台协作与交互 API：/api/prodeck
+ * ProDeck 前台协作、分享策略、安全治理与角色管理 API：/api/prodeck
  *
- * 供 /p/{slug}（及 /r/{slug}）项目页直接调用，支撑：
- *  - GET  action=sync              拉取最新版本、评论、表单提交、动态状态（准实时同步）
- *  - POST action=comment           发表评论/批注（commenter+）
- *  - POST action=comment_resolve   解决/重开评论（commenter+）
- *  - POST action=checklist_toggle  勾选/取消动态待办项（commenter+）
- *  - POST action=board_move        看板卡片状态流转（editor+）
- *  - POST action=board_add         看板新增卡片（editor+）
- *  - POST action=form_submit       交互表单提交（所有有访问权限者）
- *  - POST action=state_save        前台编辑模式保存状态（editor+，带乐观锁 expected_version）
- *  - POST action=collab_add        添加/更新协作者角色（owner）
- *  - POST action=collab_rm         移除协作者（owner）
+ * 支撑：
+ *  - GET  action=list / detail / sync / admin_governance
+ *  - POST action=project_create / project_update / project_publish / project_activate / protection_update
+ *  - POST action=share_create / share_revoke
+ *  - POST action=comment / comment_resolve / checklist_toggle / board_move / board_add / form_submit / state_save
+ *  - POST action=collab_add / collab_rm
+ *  - POST action=device_reset / device_revoke / device_lock_toggle / account_create_observer / account_reset_password
  */
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/../lib/ProDeck.php';
@@ -29,6 +25,15 @@ if (pd_is_crawler_ua((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))) {
     exit;
 }
 
+if (is_logged_in()) {
+    $devAlive = pd_enforce_active_device_session();
+    if (empty($devAlive['ok'])) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'revoked' => true, 'error' => (string)($devAlive['error'] ?? '登录权限已销毁')], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
 $rawBody = (string)file_get_contents('php://input');
 $jsonBody = json_decode($rawBody, true);
 $input = is_array($jsonBody) ? $jsonBody : $_POST;
@@ -37,12 +42,7 @@ $action = (string)($_GET['action'] ?? ($input['action'] ?? 'sync'));
 $slug = strtolower(trim((string)($_GET['slug'] ?? ($input['slug'] ?? ''))));
 $token = (string)($_GET['t'] ?? ($input['t'] ?? ''));
 
-$requireManageCsrf = static function (): void {
-    if (!pd_can_manage()) {
-        http_response_code(403);
-        echo json_encode(['ok' => false, 'error' => '需要 ProDeck 编辑管理权限'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
+$requireCsrf = static function (): void {
     $tok = (string)($_POST['_csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if ($tok === '' || empty($_SESSION['csrf_token']) || !hash_equals((string)$_SESSION['csrf_token'], $tok)) {
         http_response_code(403);
@@ -50,9 +50,24 @@ $requireManageCsrf = static function (): void {
         exit;
     }
 };
+$requireManageCsrf = static function () use ($requireCsrf): void {
+    if (!pd_can_manage() || pd_is_observer_account()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => '需要 ProDeck 编辑管理权限'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $requireCsrf();
+};
+$requireSuperCsrf = static function () use ($requireCsrf): void {
+    if (!pd_is_super_admin()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => '仅超级管理员可执行此操作'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $requireCsrf();
+};
 
-// ── 目录与新建项目（无需预先存在 $slug）──
-// 浏览权限与编辑权限分离：未登录访客可读取公开浏览项目清单（只读），编辑/管理操作必须登录且具备权限
+// ── 目录与全局治理（无需预先存在 $slug）──
 if ($action === 'list') {
     $isAuthed = is_logged_in() || !empty($_SESSION['member_id']);
     $actor = is_logged_in()
@@ -60,17 +75,148 @@ if ($action === 'list') {
         : (!empty($_SESSION['member_id'])
             ? (string)($_SESSION['member_name'] ?? ($_SESSION['member_email'] ?? ('成员#' . $_SESSION['member_id'])))
             : '访客');
-    $canManage = pd_can_manage();
+    $canManage = pd_can_manage() && !pd_is_observer_account();
     echo json_encode([
         'ok' => true,
         'logged_in' => $isAuthed,
         'actor' => $actor,
         'can_manage' => $canManage,
-        'is_admin' => is_logged_in() && (($_SESSION['admin_role'] ?? '') === 'admin'),
+        'is_admin' => pd_is_super_admin(),
+        'is_observer' => is_logged_in() && pd_is_observer_account(),
         'total_bytes' => $canManage ? rh_total_bytes() : null,
+        'quota_bytes' => RH_QUOTA_BYTES,
         'projects' => pd_accessible_projects(),
     ], JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+if ($action === 'admin_governance') {
+    if (!pd_is_super_admin()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => '仅超级管理员可查看角色与安全治理数据'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $users = get_users();
+    $bindings = [];
+    foreach (pd_device_bindings_all() as $b) {
+        $bindings[(string)$b['username']] = $b;
+    }
+    $projByUser = [];
+    foreach (rh_projects() as $p) {
+        foreach (pd_collaborators((int)$p['id']) as $c) {
+            $projByUser[(string)$c['identity']][] = [
+                'slug' => (string)$p['slug'],
+                'name' => (string)$p['name'],
+                'role' => (string)$c['role'],
+            ];
+        }
+    }
+    $accounts = [];
+    foreach ($users as $uk => $uv) {
+        $b = $bindings[$uk] ?? null;
+        $role = (string)($uv['role'] ?? '');
+        $accounts[] = [
+            'username' => $uk,
+            'name' => (string)($uv['name'] ?? $uk),
+            'role' => $role,
+            'role_label' => role_label($role),
+            'prodeck_role' => $role === 'admin' ? 'super_admin' : ($role === 'prodeck_observer' ? 'observer' : (in_array('prodeck', role_perms()[$role] ?? [], true) ? 'editor' : 'viewer')),
+            'device_lock_enabled' => $role === 'admin' ? false : (!empty($uv['device_lock']) || $role === 'prodeck_observer' || !empty($b['device_lock_enabled'])),
+            'binding' => $b,
+            'assigned_projects' => $projByUser[$uk] ?? [],
+        ];
+    }
+    echo json_encode([
+        'ok' => true,
+        'role_matrix' => pd_role_matrix(),
+        'capabilities' => pd_capability_labels(),
+        'accounts' => $accounts,
+        'events' => pd_security_events(60),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (in_array($action, ['device_reset', 'device_revoke', 'device_lock_toggle', 'account_create_observer', 'account_reset_password'], true)) {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => '仅支持 POST'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $requireSuperCsrf();
+    $me = (string)($_SESSION['admin_user'] ?? 'Seven');
+    $targetUser = trim((string)($input['username'] ?? ''));
+
+    if ($action === 'device_reset') {
+        $ok = pd_device_reset($targetUser, $me);
+        echo json_encode(['ok' => $ok, 'error' => $ok ? '' : '重置失败'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'device_revoke') {
+        $ok = pd_device_revoke($targetUser, (string)($input['reason'] ?? ''), $me);
+        echo json_encode(['ok' => $ok, 'error' => $ok ? '' : '销毁失败'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'device_lock_toggle') {
+        $ok = pd_device_set_lock($targetUser, !empty($input['enabled']), $me);
+        echo json_encode(['ok' => $ok, 'error' => $ok ? '' : '超级管理员不可开启设备锁或用户无效'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'account_create_observer') {
+        if ($targetUser === '' || !preg_match('/^[A-Za-z0-9._-]{2,40}$/', $targetUser)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '用户名仅允许 2–40 位字母/数字/点/下划线/短横线'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $users = get_users();
+        if (isset($users[$targetUser])) {
+            http_response_code(409);
+            echo json_encode(['ok' => false, 'error' => '用户名已存在：' . $targetUser], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        // 确保 prodeck_observer 角色存在
+        $custom = of_custom_roles();
+        if (!isset($custom['prodeck_observer'])) {
+            $custom['prodeck_observer'] = [
+                'label' => 'ProDeck 观察员（高密只读/设备绑定）',
+                'perms' => ['prodeck_observe'],
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            json_write(DATA_DIR . '/roles.json', $custom);
+        }
+        $pw = trim((string)($input['password'] ?? ''));
+        if ($pw === '') $pw = pd_generate_strong_password(18);
+        $displayName = trim((string)($input['name'] ?? '')) ?: ('观察员 · ' . $targetUser);
+        $users[$targetUser] = [
+            'password_hash' => password_hash($pw, PASSWORD_DEFAULT),
+            'role' => 'prodeck_observer',
+            'name' => $displayName,
+            'email' => '',
+            'device_lock' => true,
+        ];
+        save_users($users);
+        pd_device_ensure_record($targetUser, true);
+        foreach ((array)($input['project_slugs'] ?? []) as $pslug) {
+            $pr = rh_project(strtolower(trim((string)$pslug)));
+            if ($pr) pd_set_collaborator((int)$pr['id'], $targetUser, $displayName, 'observer');
+        }
+        pd_log_security_event('observer_account_created', 'info', $targetUser, '', 0, '超级管理员 ' . $me . ' 创建了观察员账号');
+        echo json_encode(['ok' => true, 'username' => $targetUser, 'password' => $pw], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'account_reset_password') {
+        $users = get_users();
+        if (!isset($users[$targetUser]) || ($users[$targetUser]['role'] ?? '') === 'admin') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => '目标账号不存在或不可在此重置超管密码'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $pw = pd_generate_strong_password(18);
+        $users[$targetUser]['password_hash'] = password_hash($pw, PASSWORD_DEFAULT);
+        save_users($users);
+        pd_log_security_event('account_password_reset', 'info', $targetUser, '', 0, '超级管理员 ' . $me . ' 重置了 18 位随机密码');
+        echo json_encode(['ok' => true, 'username' => $targetUser, 'password' => $pw], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 }
 
 if ($action === 'project_create') {
@@ -102,7 +248,12 @@ if (!$project) {
     exit;
 }
 
-$share = rh_share_valid($token);
+$pid = (int)$project['id'];
+$share = null;
+if ($token !== '') {
+    $se = rh_evaluate_share($token, $pid, false, $slug);
+    if (!empty($se['ok']) && !empty($se['share'])) $share = $se['share'];
+}
 $ctx = pd_resolve_actor($project, $share);
 if (!$ctx['allowed']) {
     http_response_code(403);
@@ -110,27 +261,21 @@ if (!$ctx['allowed']) {
     exit;
 }
 
-$pid = (int)$project['id'];
 $role = $ctx['role'];
 $actor = $ctx['actor'];
 $rank = pd_role_rank($role);
+$isObserver = !empty($ctx['is_observer']);
 
-// ── 单项目详情（供 /p 前台管理抽屉加载版本与分享链接）──
+// ── 单项目详情（供 /p 前台管理抽屉加载版本历史、增强分享链接、内容防护策略与协作者）──
 if ($action === 'detail') {
-    if (!pd_can_manage()) {
+    if (!pd_can_manage() || $isObserver) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'error' => '需要 ProDeck 编辑管理权限'], JSON_UNESCAPED_UNICODE);
         exit;
     }
-    $isSuper = (($_SESSION['admin_role'] ?? '') === 'admin');
-    $shares = array_map(static fn(array $s): array => [
-        'id' => (int)$s['id'],
-        'token' => (string)$s['token'],
-        'url' => of_abs_url('/p/' . $slug . '?t=' . $s['token']),
-        'note' => (string)($s['note'] ?? ''),
-        'expires_at' => (string)($s['expires_at'] ?? ''),
-        'created_at' => (string)($s['created_at'] ?? ''),
-    ], array_slice(rh_shares($pid), 0, 10));
+    $isSuper = pd_is_super_admin();
+    $pinnedCounts = rh_version_pinned_share_counts($pid);
+    $shares = rh_shares_enriched($pid, $slug, 30);
     $versions = array_map(static fn(array $v): array => [
         'version' => (int)$v['version'],
         'note' => (string)($v['note'] ?? ''),
@@ -138,6 +283,7 @@ if ($action === 'detail') {
         'file_count' => (int)($v['file_count'] ?? 0),
         'bytes' => (int)($v['bytes'] ?? 0),
         'status' => (string)($v['status'] ?? ''),
+        'pinned_shares' => (int)($pinnedCounts[(int)$v['version']] ?? 0),
         'created_by' => (string)($v['created_by'] ?? ''),
         'created_at' => (string)($v['created_at'] ?? ''),
     ], rh_versions($pid));
@@ -157,6 +303,7 @@ if ($action === 'detail') {
             'tags' => (string)($project['tags'] ?? ''),
             'visibility' => (string)$project['visibility'],
             'updated_at' => (string)($project['updated_at'] ?? ''),
+            'protection' => pd_project_protection($project),
         ],
         'versions' => $versions,
         'shares' => $shares,
@@ -165,20 +312,19 @@ if ($action === 'detail') {
     exit;
 }
 
-$needRank = static function (int $minRank, string $msg) use ($rank): void {
-    if ($rank < $minRank) {
+$needRank = static function (int $minRank, string $msg) use ($rank, $isObserver): void {
+    if ($isObserver || $rank < $minRank) {
         http_response_code(403);
-        echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'error' => $isObserver ? '观察员为严格只读角色，无权执行此操作' : $msg], JSON_UNESCAPED_UNICODE);
         exit;
     }
 };
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' || $action === 'sync') {
     $act = rh_active_version($pid);
-    $canSeeCollab = is_logged_in() || !empty($_SESSION['member_id']) || $share !== null;
+    $canSeeCollab = !$isObserver && (is_logged_in() || !empty($_SESSION['member_id']) || $share !== null);
     $comments = $canSeeCollab ? pd_comments($pid) : [];
-    // 数据隔离：匿名访客不返回他人提交的表单明细，且协作者列表脱敏隐藏邮箱/内部标识
-    $records = $rank >= 2 ? pd_records($pid, '', 100) : [];
+    $records = (!$isObserver && $rank >= 2) ? pd_records($pid, '', 100) : [];
     $collabsSafe = $canSeeCollab ? array_map(static function (array $c) use ($rank): array {
         $row = ['display_name' => (string)($c['display_name'] ?: $c['identity']), 'role' => (string)$c['role']];
         if ($rank >= 4) $row['identity'] = (string)$c['identity'];
@@ -193,10 +339,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' || $action === 'sync') {
             'kind' => $project['kind'] ?: 'static',
             'updated_at' => $project['updated_at'],
         ],
-        'me' => ['actor' => $actor, 'role' => $role],
+        'me' => ['actor' => $actor, 'role' => $role, 'prodeck_role' => $ctx['prodeck_role'], 'is_observer' => $isObserver],
         'version' => (int)($act['version'] ?? 0),
         'updated_by' => (string)($act['created_by'] ?? ''),
-        'versions' => $rank >= 3 ? array_map(fn($v) => [
+        'versions' => (!$isObserver && $rank >= 3) ? array_map(fn($v) => [
             'version' => (int)$v['version'],
             'note' => (string)$v['note'],
             'status' => (string)$v['status'],
@@ -244,6 +390,11 @@ switch ($action) {
         break;
     }
     case 'form_submit': {
+        if ($isObserver) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => '观察员角色禁止提交表单'], JSON_UNESCAPED_UNICODE);
+            break;
+        }
         $blockId = (string)($input['block_id'] ?? '');
         $payload = is_array($input['payload'] ?? null) ? $input['payload'] : [];
         $authorName = trim((string)($input['author'] ?? '')) ?: $actor;
@@ -334,7 +485,8 @@ switch ($action) {
         break;
     }
     case 'collab_add': {
-        $needRank(4, '仅项目所有者可管理协作者');
+        $needRank(4, '仅项目所有者或超级管理员可管理协作者');
+        $requireCsrf();
         $res = pd_set_collaborator(
             $pid,
             (string)($input['identity'] ?? ''),
@@ -346,7 +498,8 @@ switch ($action) {
         break;
     }
     case 'collab_rm': {
-        $needRank(4, '仅项目所有者可移除协作者');
+        $needRank(4, '仅项目所有者或超级管理员可移除协作者');
+        $requireCsrf();
         pd_remove_collaborator($pid, (string)($input['identity'] ?? ''));
         echo json_encode(['ok' => true, 'collaborators' => pd_collaborators($pid)], JSON_UNESCAPED_UNICODE);
         break;
@@ -365,6 +518,13 @@ switch ($action) {
         }
         if (!$res['ok']) http_response_code(400);
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
+        break;
+    }
+    case 'protection_update': {
+        $needRank(4, '仅超级管理员或项目管理员可配置内容防护策略');
+        $requireCsrf();
+        $ok = rh_set_protection($pid, is_array($input['protection'] ?? null) ? $input['protection'] : $input);
+        echo json_encode(['ok' => $ok, 'protection' => pd_project_protection(rh_project($slug) ?: $project)], JSON_UNESCAPED_UNICODE);
         break;
     }
     case 'project_publish': {
@@ -404,17 +564,43 @@ switch ($action) {
     }
     case 'share_create': {
         $requireManageCsrf();
-        $t = rh_make_share($slug, trim((string)($input['note'] ?? '')));
-        if ($t !== '') {
+        $res = rh_make_share_ex($slug, [
+            'note' => (string)($input['note'] ?? ''),
+            'version_mode' => (string)($input['version_mode'] ?? 'latest'),
+            'pinned_version' => (int)($input['pinned_version'] ?? 0),
+            'expires_at' => (string)($input['expires_at'] ?? ''),
+            'max_views' => (int)($input['max_views'] ?? 0),
+            'max_devices' => (int)($input['max_devices'] ?? 0),
+            'revoke_on_device_mismatch' => !empty($input['revoke_on_device_mismatch']),
+            'require_login' => !empty($input['require_login']),
+            'passcode' => (string)($input['passcode'] ?? ''),
+            'allowed_role' => (string)($input['allowed_role'] ?? 'viewer'),
+            'allow_export' => $input['allow_export'] ?? 0,
+            'allow_print' => $input['allow_print'] ?? 0,
+            'allow_copy' => $input['allow_copy'] ?? 0,
+            'watermark_enabled' => !empty($input['watermark_enabled']),
+            'watermark_text' => (string)($input['watermark_text'] ?? ''),
+            'created_by' => (string)($_SESSION['admin_user'] ?? $actor),
+        ]);
+        if (!empty($res['ok'])) {
             echo json_encode([
                 'ok' => true,
-                'token' => $t,
-                'url' => of_abs_url('/p/' . $slug . '?t=' . $t),
+                'id' => (int)$res['id'],
+                'token' => (string)$res['token'],
+                'url' => of_abs_url('/p/' . $slug . '?t=' . $res['token']),
             ], JSON_UNESCAPED_UNICODE);
         } else {
             http_response_code(400);
-            echo json_encode(['ok' => false, 'error' => '生成分享链接失败'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['ok' => false, 'error' => (string)($res['error'] ?? '生成分享链接失败')], JSON_UNESCAPED_UNICODE);
         }
+        break;
+    }
+    case 'share_revoke': {
+        $requireManageCsrf();
+        $sid = (int)($input['share_id'] ?? 0);
+        $ok = $sid > 0 && rh_revoke_share($pid, $sid, (string)($input['reason'] ?? ''));
+        if (!$ok) http_response_code(400);
+        echo json_encode(['ok' => $ok, 'error' => $ok ? '' : '吊销失败'], JSON_UNESCAPED_UNICODE);
         break;
     }
     default:

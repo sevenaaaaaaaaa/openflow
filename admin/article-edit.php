@@ -5,7 +5,7 @@ require_once __DIR__ . '/../lib/GeoSystem.php';
 require_once __DIR__ . '/../lib/FlowSystem.php';
 require_once __DIR__ . '/../lib/CoverRenderer.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $id = $_GET['id'] ?? '';
 $isNew = empty($id);

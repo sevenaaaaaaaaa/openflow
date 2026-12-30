@@ -9,7 +9,7 @@ require_once __DIR__ . '/../lib/CdpSystem.php';
 require_once __DIR__ . '/../lib/FlowSystem.php';
 require_once __DIR__ . '/../lib/MembershipSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['flow', 'canvas', 'settings'], 'flow');
 
 // ─── B. 数据流统计 ───
 $events = Database::query("SELECT event, COUNT(*) c FROM events GROUP BY event ORDER BY c DESC");

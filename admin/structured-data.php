@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('structured');
+require_any_perm(['structured', 'content-hub', 'settings'], 'structured');
 
 $message = '';
 $type = $_GET['type'] ?? 'page';

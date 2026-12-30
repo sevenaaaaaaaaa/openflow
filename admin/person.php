@@ -9,7 +9,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ObjectGraph.php';
 require_once __DIR__ . '/../lib/CrmSystem.php';
 require_login();
-require_perm('crm');
+require_any_perm(['crm', 'leads', 'ecoflow', 'settings'], 'crm');
 
 // 加跟进（真实写回 CRM）
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_followup'])) {
@@ -116,12 +116,12 @@ admin_header('统一用户 · ' . ($person ? $name : '查找'));
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <?php if ($profile): ?><a class="btn btn-s btn-sm" href="/profile-detail?v=<?=urlencode($person['primary_uid'] ?: ($profile['visitor_id'] ?? ''))?>">CDP 画像</a><?php endif; ?>
-          <?php if ($lead): ?><a class="btn btn-s btn-sm" href="/crm-lead-detail?email=<?=urlencode($person['emails'][0] ?? '')?>">CRM 线索</a><?php endif; ?>
-          <a class="btn btn-s btn-sm" href="/commerce?tab=orders">统一交易</a>
-          <a class="btn btn-s btn-sm" href="/manage-courses?tab=enrollments">学院学籍</a>
-          <a class="btn btn-s btn-sm" href="/automation?tab=loops">旅程与 AI 行动</a>
-          <?php if (!$lead && ($person['emails'][0] ?? '') !== ''): ?><a class="btn btn-s btn-sm" href="/crm?tab=pipeline">建线索</a><?php endif; ?>
+          <?php if ($profile && has_any_perm(['profiling', 'cdp', 'analytics', 'settings'])): ?><a class="btn btn-s btn-sm" href="/profile-detail?v=<?=urlencode($person['primary_uid'] ?: ($profile['visitor_id'] ?? ''))?>">CDP 画像</a><?php endif; ?>
+          <?php if ($lead && has_any_perm(['crm', 'leads', 'settings'])): ?><a class="btn btn-s btn-sm" href="/crm-lead-detail?email=<?=urlencode($person['emails'][0] ?? '')?>">CRM 线索</a><?php endif; ?>
+          <?php if (has_any_perm(['commerce', 'settings'])): ?><a class="btn btn-s btn-sm" href="/commerce?tab=orders">统一交易</a><?php endif; ?>
+          <?php if (has_any_perm(['courses', 'settings'])): ?><a class="btn btn-s btn-sm" href="/manage-courses?tab=enrollments">学院学籍</a><?php endif; ?>
+          <?php if (has_any_perm(['automation', 'settings'])): ?><a class="btn btn-s btn-sm" href="/automation?tab=loops">旅程与 AI 行动</a><?php endif; ?>
+          <?php if (!$lead && ($person['emails'][0] ?? '') !== '' && has_any_perm(['crm', 'leads', 'settings'])): ?><a class="btn btn-s btn-sm" href="/crm?tab=pipeline">建线索</a><?php endif; ?>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('submissions');
+require_any_perm(['submissions', 'forms', 'automation', 'settings'], 'submissions');
 
 $subsFile = DATA_DIR . '/submissions/index.json';
 $submissions = json_read($subsFile);

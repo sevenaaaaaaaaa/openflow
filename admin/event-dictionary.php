@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/EventDictionary.php';
 require_login();
-require_perm('cdp');
+require_any_perm(['cdp', 'analytics', 'settings'], 'cdp');
 
 $message = '';
 $dict = EventDictionary::config();

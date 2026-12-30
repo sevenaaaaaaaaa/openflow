@@ -117,8 +117,8 @@ $check(str_contains($js, 'window.__ofInitIntentCanvas') && str_contains($js, 'wi
     'assets/admin-ui.js 提供画布初始化、ofAgentOpen、data-of-agent-open 委托、Esc 收起与 ⌘/Ctrl+J');
 $cfgSrc = (string)file_get_contents($root . '/admin/config.php');
 $check(str_contains($cfgSrc, 'function admin_page_head(') && str_contains($cfgSrc, 'function admin_help(')
-    && str_contains($cfgSrc, "OF_ADMIN_UI_VER', '20261228d'"),
-    'admin/config.php 新增 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已 bump 至 20261228d');
+    && str_contains($cfgSrc, "OF_ADMIN_UI_VER', '20261230a'"),
+    'admin/config.php 新增 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已 bump 至 20261230a');
 
 // ── 2. P2-2 / P2-3 七大入口页统一挂载、页头与短文案 ──
 echo "\n── 2. 七个入口页统一页头 / Agent 挂载 / 短文案 ──\n";
@@ -229,10 +229,31 @@ $check(!str_contains($wflowSrc, '<p class="sub">13 套场景模板 · 44 个成�
 $check(str_contains($studioSrc, "admin_help('本地 Agent 协同'")
     && !str_contains($studioSrc, '（重活交给 Claude Code / Cursor / Codex，高风险动作自动进拍板台由你确认）</span>'),
     'Studio MCP 协同条括号长说明改为 ? 帮助气泡');
-$check(str_contains($hubSrc = (string)file_get_contents($root . '/admin/content-hub.php'), "admin_help('ConFlow 插件说明'")
-    && str_contains($hubSrc, '-webkit-line-clamp:1')
+$hubSrc = (string)file_get_contents($root . '/admin/content-hub.php');
+$adminCssForCards = (string)file_get_contents($root . '/assets/admin-ui.css');
+$check(str_contains($hubSrc, "admin_help('ConFlow 插件说明'")
+    && str_contains($hubSrc, 'of-entry-card')
+    && !str_contains($hubSrc, 'mf-hub-card')
+    && !str_contains($hubSrc, '.mf-hub-')
+    && str_contains($adminCssForCards, '.of-entry-card span{')
+    && str_contains($adminCssForCards, '-webkit-line-clamp:1')
     && !str_contains($hubSrc, 'ConFlow 作为 Litmus 知识 OS 的官方内容加工引擎，以标准插件形态挂在风媒 MFlow 内：支持<b>导入</b>'),
-    'Content-hub 卡片目录/插件长说明收短并支持一行截断');
+    'Content-hub 卡片目录/插件长说明收短并支持一行截断（D5 已合并至共享 .of-entry-card）');
+
+// D7：CRM / 课程 / 交易中心页头迁移至 admin_page_head
+foreach ([
+    'crm' => ["'title' => 'CRM 线索'", "'tag' => '销售 Sales · 线索与商机'"],
+    'courses' => ["'title' => '林下学院 LearnFlow · 课程与训练营'", "'tag' => 'LearnFlow'"],
+    'commerce' => ["'title' => '统一交易中心'", "'tag' => \$pfEnabled ? '芭乐 Pay · PayFlow' : ''"],
+] as $page => [$titleNeedle, $tagNeedle]) {
+    $src = (string)file_get_contents($root . '/admin/' . $page . '.php');
+    $check(str_contains($src, 'admin_page_head([')
+        && str_contains($src, $titleNeedle)
+        && str_contains($src, $tagNeedle)
+        && !str_contains($src, '<h1')
+        && !str_contains($src, 'of-flow-banner-tag'),
+        "{$page} 使用统一 admin_page_head() 页头（D7）");
+}
 
 // 清理临时目录
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpDir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);

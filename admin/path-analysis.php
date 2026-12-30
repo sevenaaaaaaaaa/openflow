@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/Database.php';
 require_once __DIR__ . '/../lib/AnalyticsSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['analytics', 'settings'], 'analytics');
 
 $days = min(90, max(1, (int)($_GET['days'] ?? 30)));
 $pageFilter = trim($_GET['page'] ?? '');

@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CouponSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['commerce', 'ecoflow', 'settings'], 'commerce');
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

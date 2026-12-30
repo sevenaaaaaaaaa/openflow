@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('version-diff');
+require_any_perm(['version-diff', 'articles', 'content-hub', 'settings'], 'version-diff');
 admin_header('版本对比');
 
 $articlesFile = DATA_DIR . '/articles.json';

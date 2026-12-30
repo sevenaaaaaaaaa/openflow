@@ -105,9 +105,15 @@ if (!function_exists('ae_ensure')) {
     }
 
     /**
-     * 透明消息投递：优先走已配置的 MailChannel::mail_send()；未配置或离线时落盘 data/mail-outbox.json，绝不报假成功
+     * 透明消息投递：优先走已配置的 MailChannel::mail_send()；未配置或离线时落盘 data/mail-outbox.json。
      *
-     * @return array{delivered:bool,delivery_mode:string,to:string,subject:string,outbox_id?:string}
+     * 契约（2026-12-30 起）：delivered 只在**真的发出**时为 true；仅落发件队列（outbox_queued）时为 false，
+     * 避免把"没发出去"当成"已触达"。queued 与 delivery_mode 保留，便于区分"投递健康度"与"触达"。
+     *
+     * 宿主/测试可注入真实投递器：定义 of_mail_deliver(string $to, string $subject, string $body): bool 后优先使用
+     * （与 InviteWorkspace 的 deliver 注入一致；未定义时行为不变）。
+     *
+     * @return array{delivered:bool,queued:bool,delivery_mode:string,to:string,subject:string,outbox_id?:string}
      */
     function ae_deliver_message(string $to, string $subject, string $body, array $meta = []): array {
         $to = strtolower(trim($to));
@@ -116,7 +122,14 @@ if (!function_exists('ae_ensure')) {
         $sent = false;
 
         if ($to !== '' && str_contains($to, '@')) {
-            if (is_file(__DIR__ . '/MailChannel.php')) {
+            if (function_exists('of_mail_deliver')) {
+                try {
+                    $sent = (bool)of_mail_deliver($to, $subject, $body);
+                    if ($sent) $mode = 'mail_sent';
+                } catch (\Throwable $e) {
+                    $sent = false;
+                }
+            } elseif (is_file(__DIR__ . '/MailChannel.php')) {
                 require_once __DIR__ . '/MailChannel.php';
                 if (function_exists('mail_available') && mail_available() && function_exists('mail_send')) {
                     try {
@@ -155,7 +168,8 @@ if (!function_exists('ae_ensure')) {
         }
 
         return [
-            'delivered'     => true,
+            'delivered'     => $sent,   // 只有真的发出才算送达；落发件队列不算
+            'queued'        => !$sent,
             'delivery_mode' => $mode,
             'to'            => $to,
             'subject'       => $subject,

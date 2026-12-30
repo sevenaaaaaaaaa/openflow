@@ -551,6 +551,8 @@ function automation_process_queue(): void {
     $now = time();
     $remaining = [];
     foreach ($queue as $q) {
+        // 画布延时由 canvas_process_queue 续跑，这里原样保留，避免误判成「流程不存在」
+        if (($q['kind'] ?? '') === 'canvas') { $remaining[] = $q; continue; }
         if (strtotime($q['run_at']) <= $now) {
             // 线B：真延时续流 —— 取回整个 flow，从 delay 后的步骤继续执行（不是只补发邮件）
             $flows = automation_get();

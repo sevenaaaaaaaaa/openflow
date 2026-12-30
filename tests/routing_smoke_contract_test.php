@@ -310,6 +310,28 @@ try {
         check('/landing-pages 200 且显示 WebsFlow Landing 能力槽卡片',
             $lp['status'] === 200 && str_contains($lp['body'], 'websflow-builder'), "status={$lp['status']}");
 
+        // D3：工作区写操作 PRG + flash（真机 303 回到原页，下一次 GET 弹出 toast）
+        $pmPage = $httpReq('GET', '/page-modules', [], $adminCookies);
+        $pmCsrf = '';
+        if (preg_match('/name="_csrf_token" value="([^"]+)"/', $pmPage['body'], $cm)) $pmCsrf = $cm[1];
+        $pmPost = $httpReq('POST', '/page-modules', [
+            '_csrf_token' => $pmCsrf,
+            'action'      => 'save',
+            'name'        => 'PRG Smoke Module',
+            'type'        => 'text',
+            'block_title' => 'PRG Title',
+            'enabled'     => '1',
+        ], $adminCookies);
+        check('工作区写操作成功返回 303 PRG 回原页',
+            $pmPost['status'] === 303 && $pmPost['location'] === '/page-modules',
+            "status={$pmPost['status']} loc={$pmPost['location']}");
+        $pmAfter = $httpReq('GET', '/page-modules', [], $adminCookies);
+        check('PRG 后 GET 渲染 flash toast 且模块已真实落盘',
+            str_contains($pmAfter['body'], 'window.fcToast("模块已保存"')
+            && str_contains($pmAfter['body'], 'PRG Smoke Module'),
+            "toast=" . (str_contains($pmAfter['body'], 'window.fcToast("模块已保存"') ? '1' : '0')
+            . ' saved=' . (str_contains($pmAfter['body'], 'PRG Smoke Module') ? '1' : '0'));
+
         $aiAnon = $httpReq('GET', '/api/ai-proxy.php?action=models', [], $anonNoSess);
         check('匿名请求 /api/ai-proxy.php 返回 401 authentication_error',
             $aiAnon['status'] === 401 && str_contains($aiAnon['body'], 'authentication_error'), "status={$aiAnon['status']}");

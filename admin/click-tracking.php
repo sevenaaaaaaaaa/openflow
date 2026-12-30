@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ClickTracker.php';
 require_login();
-require_perm('tracking');
+require_any_perm(['tracking', 'insights', 'settings'], 'tracking');
 
 $msg = ''; $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

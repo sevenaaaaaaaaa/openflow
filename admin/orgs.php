@@ -7,7 +7,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/OrgSystem.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_login();
-require_perm('crm');
+require_any_perm(['crm', 'leads', 'ecoflow', 'settings'], 'crm');
 
 $statuses = org_statuses();
 $plans = org_plans();

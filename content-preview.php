@@ -14,14 +14,14 @@ $id = req_str('id');
 
 // 按内容类型校验对应后台权限，避免用低权限账号借预览读取其它模块草稿
 $previewPerms = [
-    'article'  => 'articles',
-    'event'    => 'articles',
-    'course'   => 'courses',
-    'topic'    => 'topics',
-    'download' => 'downloads',
-    'landing'  => 'landing',
+    'article'  => ['articles', 'content-hub', 'settings'],
+    'event'    => ['events', 'articles', 'ecoflow', 'content-hub', 'settings'],
+    'course'   => ['courses', 'ecoflow', 'settings'],
+    'topic'    => ['topics', 'content-hub', 'settings'],
+    'download' => ['downloads', 'content-hub', 'settings'],
+    'landing'  => ['landing', 'conversion', 'pages', 'content-hub', 'settings'],
 ];
-if (isset($previewPerms[$type])) require_perm($previewPerms[$type]);
+if (isset($previewPerms[$type])) require_any_perm($previewPerms[$type], $type);
 
 $title = '';
 $content = '';

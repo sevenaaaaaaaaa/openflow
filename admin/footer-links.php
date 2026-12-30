@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['site-builder', 'settings'], 'site-builder');
 
 $footerFile = DATA_DIR . '/footer-links.json';
 $links = json_read($footerFile);

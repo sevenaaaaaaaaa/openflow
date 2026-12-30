@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('landing');
+require_any_perm(['landing', 'pages', 'conversion', 'settings'], 'landing');
 
 $modulesFile = DATA_DIR . '/page-modules.json';
 $modules = json_read($modulesFile);
@@ -60,6 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = '模块状态已更新';
     }
     $modules = json_read($modulesFile);
+    if ($message !== '' && function_exists('admin_workspace_prg')) {
+        admin_workspace_prg('success', $message);
+    }
 }
 
 $editModule = null;
@@ -76,10 +79,10 @@ admin_header('落地页模块');
         'title' => '落地页模块库',
         'tag' => '触达 Touch · 可复用区块',
         'tagline' => '模块化管理前端页面组件 · 可复用到任意落地页 · 共 ' . count($blockTypes) . ' 种区块类型',
-        'actions' => [
-            ['label' => '模块工厂', 'href' => '/modules', 'class' => 'btn btn-ghost btn-sm'],
+        'actions' => array_values(array_filter([
+            has_any_perm(['pages', 'content-hub', 'settings']) ? ['label' => '模块工厂', 'href' => '/modules', 'class' => 'btn btn-ghost btn-sm'] : null,
             ['html' => '<button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById(\'addModal\').style.display=\'flex\'">＋ 新建模块</button>'],
-        ],
+        ])),
     ]) ?>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
 
@@ -125,7 +128,8 @@ admin_header('落地页模块');
             </td>
             <td><span class="badge badge-gray"><?=$usageCount?> 页</span></td>
             <td style="white-space:nowrap">
-              <a href="/page-builder?module=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">➕ 应用到页面</a>
+              <?=admin_drawer_trigger('module', (string)$m['id'])?>
+              <?php if (has_any_perm(['pages', 'content-hub', 'settings'])): ?><a href="/page-builder?module=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">➕ 应用到页面</a><?php endif; ?>
               <a href="?edit=<?=urlencode($m['id'])?>" class="btn btn-ghost btn-sm">✏️</a>
               <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteModule('<?=htmlspecialchars($m['id'])?>')">🗑</button>
             </td>
@@ -181,6 +185,7 @@ admin_header('落地页模块');
 </div>
 
 <script>
+<?php if ($editModule): ?>document.getElementById('addModal').style.display='flex';<?php endif; ?>
 async function deleteModule(id) {
   if (!await ofConfirm('确定删除模块？')) return;
   var fd = new FormData();

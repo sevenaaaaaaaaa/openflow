@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/AgentPost.php';
 require_login();
-require_perm('settings');
+require_any_perm(['studio', 'settings'], 'studio');
 
 $posts = agent_posts();
 foreach ($posts as &$p) {
@@ -81,7 +81,7 @@ admin_header('AI 岗位');
           </tbody></table>
         </details>
         <?php endif; ?>
-        <?php if (!empty($last['article_id'])): ?>
+        <?php if (!empty($last['article_id']) && has_any_perm(['articles', 'content-hub', 'settings'])): ?>
           <div style="margin-top:8px"><a class="btn btn-s btn-sm" href="/article-edit?id=<?=htmlspecialchars((string)$last['article_id'])?>">查看草稿 →</a></div>
         <?php endif; ?>
       </div>

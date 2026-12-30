@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/PaymentChannel.php';
 require_login();
-require_perm('settings');
+require_any_perm(['shop-settings', 'commerce', 'ecoflow', 'settings'], 'shop-settings');
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

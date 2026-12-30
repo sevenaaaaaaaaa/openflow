@@ -85,7 +85,7 @@ if (!function_exists('uo_catalog')) {
             'Insight' => [
                 'label'       => '洞察与情报（外部情报/内部数据/14 天验证）',
                 'owner'       => 'InsightStore + InFlowWorkspace',
-                'storage'     => ['insights', 'data/inflow/verifications.json'],
+                'storage'     => ['insights', 'data/plugins/insight-flow/verifications.json'],
                 'primary_key' => 'id',
                 'refs'        => ['Asset', 'Action', 'Campaign'],
                 'admin_url'   => '/insights',
@@ -250,7 +250,7 @@ if (!function_exists('uo_catalog')) {
                 }
                 if (uo_has_table('mf_distributions')) {
                     foreach (Database::query("SELECT * FROM mf_distributions ORDER BY updated_at DESC LIMIT 200") as $d) {
-                        $items[] = uo_envelope('Campaign', (string)$d['id'], (string)($d['headline'] ?: ($d['channel'] . ' 分发')), (string)($d['status'] ?? 'planned'), 'MFlowFactory', '', (string)($d['updated_at'] ?? $d['created_at'] ?? ''), '/content-hub?tab=mflow&mftab=distributions', ['channel' => (string)($d['channel'] ?? ''), 'task_id' => (string)($d['task_id'] ?? '')]);
+                        $items[] = uo_envelope('Campaign', (string)$d['id'], (string)($d['headline'] ?: ($d['channel'] . ' 分发')), (string)($d['status'] ?? 'planned'), 'MFlowFactory', '', (string)($d['updated_at'] ?? $d['created_at'] ?? ''), '/content-hub?tab=mflow&sub=distributions', ['channel' => (string)($d['channel'] ?? ''), 'task_id' => (string)($d['task_id'] ?? '')]);
                     }
                 }
                 break;

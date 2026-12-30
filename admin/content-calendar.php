@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['tasks', 'content-hub', 'settings'], 'tasks');
 
 $articles = get_articles();
 $events = json_read(DATA_DIR . '/events/index.json');

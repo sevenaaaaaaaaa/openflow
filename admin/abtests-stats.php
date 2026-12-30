@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['abtests', 'analytics', 'settings'], 'abtests');
 
 $tests = json_read(DATA_DIR . '/abtests.json');
 $stats = json_read(DATA_DIR . '/abstats.json');

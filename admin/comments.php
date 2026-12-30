@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CommentSystem.php';
 require_once __DIR__ . '/../lib/KnowledgeSystem.php';
 require_login();
-require_perm('community-mod');
+require_any_perm(['community-mod', 'content-hub', 'settings'], 'community-mod');
 
 // 操作
 if (isset($_GET['act']) && isset($_GET['id'])) {

@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/EventSystem.php';
 require_login();
-require_perm('events');
+if (!has_any_perm(['ecoflow', 'settings'])) require_perm('events');
 
 $eventsFile = DATA_DIR . '/events/index.json';
 $events = json_read($eventsFile);

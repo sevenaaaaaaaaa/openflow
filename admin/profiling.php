@@ -11,7 +11,7 @@ require_once __DIR__ . '/../lib/ProfilingSystem.php';
 require_once __DIR__ . '/../lib/Database.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['profiling', 'cdp', 'analytics', 'settings'], 'profiling');
 
 // 手动打标/移除（persona 画像卡）
 if (isset($_GET['tag']) && isset($_GET['focus'])) {

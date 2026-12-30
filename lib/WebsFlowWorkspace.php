@@ -122,6 +122,10 @@ function websflow_handle_post(): array {
         $msg = '魔块 WebsFlow 配置已保存。';
     }
 
+    if (function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($msgType, $msg, $createdSlug !== '' ? ['created_slug' => $createdSlug] : []);
+    }
+
     return ['msg' => $msg, 'type' => $msgType, 'created_slug' => $createdSlug];
 }
 
@@ -157,9 +161,17 @@ function websflow_render_workspace(array $opts = []): void {
     $msg = (string)($postRes['msg'] ?? '');
     $msgType = (string)($postRes['type'] ?? 'success');
     $createdSlug = (string)($postRes['created_slug'] ?? '');
+    if ($createdSlug === '' && function_exists('flash_extra')) {
+        $createdSlug = (string)flash_extra('created_slug', '');
+    }
 
     $cfg = FamilyBridge::config($PID);
-    $sub = (string)($opts['sub'] ?? $_GET[$subParam] ?? 'studio');
+    $rawSub = $opts['sub'] ?? $_GET[$subParam] ?? null;
+    if (($rawSub === null || $rawSub === '') && $subParam === 'tab') {
+        // D1：canonical 为 ?tab=，历史 ?view= / ?sub= 永久作为别名兼容
+        $rawSub = $_GET['view'] ?? $_GET['sub'] ?? null;
+    }
+    $sub = (string)($rawSub ?? 'studio');
     if (!in_array($sub, ['studio', 'templates', 'synced', 'ab', 'config'], true)) {
         $sub = 'studio';
     }
@@ -204,11 +216,9 @@ function websflow_render_workspace(array $opts = []): void {
     </nav>
     <?php endif; ?>
 
-    <?php if ($msg): ?>
-      <?=msg($msgType, $msg)?>
-      <?php if ($createdSlug !== ''): ?>
-        <div style="margin:-6px 0 14px"><a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => $createdSlug]))?>">立即进入魔块 WebsFlow 工场编辑 →</a></div>
-      <?php endif; ?>
+    <?php if ($msg): ?><?=msg($msgType, $msg)?><?php endif; ?>
+    <?php if ($createdSlug !== ''): ?>
+      <div style="margin:-6px 0 14px"><a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => $createdSlug]))?>">立即进入魔块 WebsFlow 工场编辑 →</a></div>
     <?php endif; ?>
 
 <?php if ($sub === 'studio'): ?>
@@ -777,6 +787,7 @@ function websflow_render_workspace(array $opts = []): void {
                 <td><?=(int)$p['views']?> / <?=(int)$p['conversions']?> (<?=$cvr?>%)</td>
                 <td>v<?=(int)$p['version']?></td>
                 <td>
+                  <?=function_exists('admin_drawer_trigger') ? admin_drawer_trigger('landing_page', (string)$p['slug']) : ''?>
                   <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars($mkUrl([$subParam => 'studio', 'slug' => (string)$p['slug']]))?>">编辑</a>
                   <?php if ($p['status'] === 'published'): ?><a class="btn btn-ghost btn-sm" target="_blank" href="/api/plugin/websflow-builder/public?slug=<?=urlencode((string)$p['slug'])?>">公开页 ↗</a><?php endif; ?>
                 </td>
@@ -789,7 +800,7 @@ function websflow_render_workspace(array $opts = []): void {
     <?php elseif ($sub === 'ab'): ?>
       <div class="card" data-provider="websflow-builder">
         <h2>魔块 WebsFlow · 落地页 A/B 双比例 z 检验（与触级 UserLoop 共享统计引擎）</h2>
-        <p class="sub">直接在 <a href="/abtests">A/B 测试</a> 创建实验，落地页转化指标自动接入双比例 z 检验。</p>
+        <p class="sub"><?php if (has_any_perm(['abtests', 'analytics', 'settings'])): ?>直接在 <a href="/abtests">A/B 测试</a> 创建实验，<?php else: ?>在拥有 A/B 测试权限后可在 A/B 测试中创建实验，<?php endif; ?>落地页转化指标自动接入双比例 z 检验。</p>
         <?php if ($abList): ?>
           <div class="of-flow-table-wrap"><table>
             <thead><tr><th>实验</th><th>A 转化</th><th>B 转化</th><th>结论</th></tr></thead>

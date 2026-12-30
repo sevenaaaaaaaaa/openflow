@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('seo');
+require_any_perm(['seo', 'seo-batch', 'content-hub', 'settings'], 'seo');
 
 $strategyFile = DATA_DIR . '/seo-strategy.json';
 $strategy = json_read($strategyFile);

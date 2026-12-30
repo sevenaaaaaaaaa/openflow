@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/QrTrack.php';
 require_login();
-require_perm('media');
+require_any_perm(['qr', 'media', 'content-hub', 'automation', 'settings'], 'qr');
 
 $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http');
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';

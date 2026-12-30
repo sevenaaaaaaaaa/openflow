@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ml_action'])) {
 $viewMode = (($_GET['view'] ?? '') === 'team') ? 'team' : 'mine';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ps_action'])) {
     csrf_verify();
-    require_perm('tasks');
+    require_any_perm(['tasks', 'content-hub', 'settings'], 'tasks');
     $act = (string) $_POST['ps_action'];
     $pid = ps_safe_id((string) ($_POST['project'] ?? ''));
     $back = '/today?view=team' . ($pid !== '' ? '&project=' . urlencode($pid) : '');
@@ -899,7 +899,7 @@ admin_header('今日主线');
         <span style="font-size:18px"><?=htmlspecialchars($top['icon'])?></span>
         <div style="flex:1;min-width:220px"><b><?=htmlspecialchars($top['title'])?></b><span class="text-muted" style="font-size:12.5px;display:block;margin-top:2px">规则判断（配置 AI 后可获得推理式判断）：<?=htmlspecialchars($top['why'])?></span></div>
         <?php if (!empty($top['action_url'])): ?><a class="btn btn-s btn-sm" href="<?=htmlspecialchars($top['action_url'])?>"><?=htmlspecialchars($top['action_label'])?></a><?php endif; ?>
-        <a href="/ai-config" class="btn btn-s btn-sm">配置 AI</a>
+        <?php if (has_any_perm(['ai-config', 'settings'])): ?><a href="/ai-config" class="btn btn-s btn-sm">配置 AI</a><?php endif; ?>
       </div>
     </div>
     <?php elseif (!$top): ?>
@@ -907,7 +907,7 @@ admin_header('今日主线');
       <div class="p-body" style="display:flex;gap:12px;align-items:center">
         <span style="font-size:22px">✅</span>
         <div><b>行动队列已清空。</b><span class="text-muted" style="font-size:13px">可以去创作台产出内容，或让系统体检发现新机会。</span></div>
-        <a href="/create" class="btn btn-s btn-sm" style="margin-left:auto">去创作台</a>
+        <?php if (has_any_perm(['articles', 'content-hub', 'settings'])): ?><a href="/create" class="btn btn-s btn-sm" style="margin-left:auto">去创作台</a><?php endif; ?>
       </div>
     </div>
     <?php endif; ?>
@@ -953,7 +953,7 @@ admin_header('今日主线');
           <div style="height:9px;border-radius:999px;background:var(--hover);overflow:hidden">
             <div style="height:100%;width:<?=max(0, min(100, (float)($goalProg['pct'] ?? 0)))?>%;background:var(--accent)"></div>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:6px">完成度 <?=round((float)($goalProg['pct'] ?? 0))?>% · <a href="/brain" style="color:var(--accent)">去增长大脑</a></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">完成度 <?=round((float)($goalProg['pct'] ?? 0))?>%<?php if (has_perm('brain')): ?> · <a href="/brain" style="color:var(--accent)">去增长大脑</a><?php endif; ?></div>
         </div>
       </div>
     </div>
@@ -1115,7 +1115,9 @@ function mlRenderJudge(j, meta) {
     const box = document.getElementById('mlJudgePlan');
     box.innerHTML = window.__mlAiReady
       ? '<button class="btn btn-p btn-sm" onclick="mlJudge(true)">让 AI 看一眼今天的生意</button>'
-      : '<a class="btn btn-s btn-sm" href="/ai-config">配置 AI 后开启推理判断</a>';
+      : <?=json_encode(has_any_perm(['ai-config', 'settings'])
+          ? '<a class="btn btn-s btn-sm" href="/ai-config">配置 AI 后开启推理判断</a>'
+          : '<span class="btn btn-s btn-sm" style="cursor:default">配置 AI 后开启推理判断</span>', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     return;
   }
   mlRenderPlan(j.plan);

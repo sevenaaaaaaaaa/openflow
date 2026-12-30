@@ -356,3 +356,36 @@
 | MFlow | `lib/MFlowWorkspace.php`、`lib/MFlowFactory.php`、`plugins/mflow-geo/plugin.php` |
 | 接口鉴权/CSRF | `lib/PluginSystem.php`、`api/plugin.php` |
 | 测试 | `tests/admin_entry_unification_test.php`、`tests/admin_contract_test.php`、`tests/render_smoke_test.php`、`tests/v1_intent_canvas_test.php`、`tests/contract_suite.php` |
+
+---
+
+## 第四期实施记录（D1 / D4 / D9）
+
+> 2026-12-28 · 在第三期交互与空间布局收口后，单独处理涉及导航 / 权限 / 整体交互模型的三项：D1 URL 参数规范化、D4 工作台权限模型与入口可见性、D9 上下文抽屉与列表速览。未改动后台 CSS/JS 静态资源，`OF_ADMIN_UI_VER` 保持不变。
+
+### D1 · canonical URL 参数
+
+- 顶级工作台统一 `?tab=`：`content-hub`、`landing-pages`、`insights`、`automation`、`ecoflow` 及其旧直达页；`landing-pages` 以 `tab` 为 canonical，同时兼容历史 `view` / `sub`（不 301/302，旧链接继续 200）。
+- MFlow 嵌套页签统一 `?sub=`；历史 `mftab` 继续识别并归一化，页面输出链接一律 `sub=`。
+- SEO 中心（`content-hub?tab=seo&sub=…`）、CRM/课程/交易中心等页头与导航输出链接统一使用 canonical 参数；`tests/render_smoke_test.php` 与 `tests/admin_phase4_navigation_permissions_drawer_test.php` 覆盖 canonical + legacy 双入口。
+
+### D4 · 工作台权限键、守卫与入口可见性
+
+- `admin/config.php` 新增统一权限助手：`has_any_perm()` / `require_any_perm()` / `of_workspace_access_map()` / `admin_workspace_perms()` / `admin_workspace_can()` / `require_workspace()` / `admin_default_home_path()` / `admin_path_can_open()`。
+  - 五个工作台键：`studio`、`content-hub`、`insights`、`automation`、`ecoflow`；每个工作台兼容原细粒度权限（如 `articles`、`cdp`、`crm`、`events`）和 `settings`，旧角色配置无需迁移即可继续进入对应工作台。
+  - 登录落地按角色实际可访问工作台顺序回退（`/studio` → `/content-hub` → `/landing-pages` → `/insights` → `/automation` → `/ecoflow` → `/prodeck` → `/workspace`），不再出现登录即 403。
+- 顶栏、侧栏导航树、全引擎矩阵、设置齿轮、项目档案选择器、快速新建菜单均按权限过滤；无权限入口不再渲染成死链。
+- 90+ 后台子页守卫对齐工作台/父页权限（内容中心、洞察、自动化、EcoFlow、Studio/大脑等）；`comments` / `moderation` / `nav-editor` 等补齐兼容权限；`attribution` / `share-kols` 内联守卫改为 `has_any_perm()`；`/audit-log` 自身子 tab 权限口径修正为 `settings`。
+- 各工作台内页头动作、卡片、空态 CTA、跨工作台链接按目标页权限过滤（含 MFlow / WebsFlow / InFlow / UserLoop 嵌入头、`command` 指挥台、`content-hub` 各域、`landing-pages`、`ecoflow` 生态区、`plugin-page` 横幅、`flow-family` 工作台入口、使用分析页链接等）。
+- 自动巡检：对 10 个窄权限自定义角色（仅 articles / landing / content-hub / automation / insights / ecoflow / analytics / crm / tasks / settings）做深度 3 的页面抓取，除故意用种子路径验证的 403 边界外，站内链接零死链。
+
+### D9 · 上下文抽屉与列表速览
+
+- `admin/config.php` 注入全局抽屉壳（`#ofDrawerBackdrop` / `#ofDrawerPanel`）与 `window.ofOpenDrawer(kind, params)` / `window.ofCloseDrawer`；全局委托 `[data-of-drawer]` + `data-of-drawer-id`，无需各页写 JS。
+- 新增 `admin_drawer_trigger(kind, id, label, class)` 输出标准触发器；CRM 线索/客户、MFlow 看板卡、WebsFlow 落地页、模块库、指挥台决策等列表已接入速览。
+- `api/context-drawer.php` 支持 `person` / `decision` / `execution` / `mflow_card` / `landing_page` / `offer` / `campaign` / `flow` / `lead` / `customer` / `module`，返回统一区块并提供 canonical 完整页链接；`tests/admin_phase4_navigation_permissions_drawer_test.php` 覆盖触发器、API 运行时与未知对象降级。
+
+### 验证
+
+- `php tests/contract_suite.php` 全量契约测试通过；`php tests/admin_phase4_navigation_permissions_drawer_test.php`、`php tests/render_smoke_test.php`、`php tests/admin_entry_dedup_test.php`、`php tests/event_system_test.php`、`php tests/usability_ratchet_test.php`、`php tests/empty_state_contract_test.php`、`php tests/metrics_contract_test.php` 等定向测试通过。
+- `bash scripts/ci.sh --fast`：225 个 `tests/*_test.php` 全部通过，Platform v3、前端版本同步、故事线审计与设计护栏通过；PHPStan 存量 52 条错误与 HEAD 基线一致（未新增，本机基线文件与当前 PHPStan 版本存在漂移，非本期引入）。

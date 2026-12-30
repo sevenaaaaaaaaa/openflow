@@ -12,7 +12,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/BlockSchema.php';
 require_login();
-require_perm('pages');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $msg = ''; $err = '';
 $types = blockschema_field_types();

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('cdp');
+require_any_perm(['cdp', 'insights', 'settings'], 'cdp');
 
 $message = '';
 $stats = null;

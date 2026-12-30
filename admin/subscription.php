@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/PayFlowUnifiedSub.php';
 require_once __DIR__ . '/../lib/MemberSystem.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['subscription', 'commerce', 'ecoflow', 'settings'], 'subscription');
 
 $plans = sub_get_plans();
 $settings = sub_settings();

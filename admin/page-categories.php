@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('pages');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $catsFile = DATA_DIR . '/page-categories.json';
 $cats = json_read($catsFile);

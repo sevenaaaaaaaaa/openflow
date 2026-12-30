@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/DestinationSystem.php';
 require_once __DIR__ . '/../lib/CdpSystem.php';
 require_login();
-require_perm('segments');
+require_any_perm(['segments', 'insights', 'settings'], 'segments');
 
 $msg = ''; $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

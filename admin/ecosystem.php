@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('plugins');
+require_any_perm(['plugins', 'ecoflow', 'settings'], 'plugins');
 
 require_once __DIR__ . '/../lib/AdapterIntake.php';
 require_once __DIR__ . '/../lib/AdapterReview.php';

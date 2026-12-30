@@ -11,7 +11,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ShopSystem.php';
 require_login();
-if (!defined('OF_EMBED')) require_perm('shop-settings');
+if (!defined('OF_EMBED')) require_any_perm(['shop-settings', 'commerce', 'ecoflow', 'settings'], 'shop-settings');
 
 if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
     $q = $_GET;

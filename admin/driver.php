@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('flow');
+require_any_perm(['flow', 'canvas', 'settings'], 'flow');
 
 $message = '';
 // 手动触发一轮

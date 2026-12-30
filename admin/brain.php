@@ -16,7 +16,7 @@ require_once __DIR__ . '/../lib/SalesPlaybook.php';
 require_once __DIR__ . '/../lib/GrowthMemory.php';
 require_once __DIR__ . '/../lib/AutonomyGuard.php';
 require_login();
-require_perm('brain');
+require_any_perm(['brain', 'settings'], 'brain');
 
 // ── 写操作（都非客户侧执行：配置目标 / 建待办 / 改待办状态）──
 $act = $_POST['action'] ?? '';

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['campaigns', 'automation', 'settings'], 'campaigns');
 
 $campFile = DATA_DIR . '/campaigns.json';
 $campaigns = json_read($campFile);

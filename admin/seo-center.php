@@ -19,7 +19,7 @@ function seo_center_tabs(): array {
         'pages'      => ['页面 SEO',   'seo.php',             'seo'],
         'tools'      => ['工具',       'seo-tools.php',       'seo-tools'],
         'batch'      => ['批量策略',   'seo-batch.php',       'seo'],
-        'console'    => ['站长工具',   'seo-console.php',     'settings'],
+        'console'    => ['站长工具',   'seo-console.php',     'seo-console'],
         'structured' => ['结构化数据', 'structured-data.php', 'structured'],
         'images'     => ['图片 SEO',   'image-seo.php',       'media'],
         'redirects'  => ['301 重定向', 'redirects.php',       'redirects'],

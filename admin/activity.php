@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['activity', 'settings'], 'activity');
 
 $logFile = DATA_DIR . '/activity.json';
 $log = array_reverse(json_read($logFile));

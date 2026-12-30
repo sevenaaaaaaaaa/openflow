@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['community-mod', 'content-hub', 'settings'], 'community-mod');
 
 $postsFile = DATA_DIR . '/community-posts.json';
 $commentsFile = DATA_DIR . '/community-comments.json';

@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('cdp');
+require_any_perm(['cdp', 'insights', 'settings'], 'cdp');
 admin_header('实时人群');
 ?>
 <div class="admin-layout">

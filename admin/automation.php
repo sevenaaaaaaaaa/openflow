@@ -8,13 +8,24 @@ require_once __DIR__ . '/../lib/UserLoopWorkspace.php';
 require_once __DIR__ . '/../lib/UserLoopInsights.php';
 require_once __DIR__ . '/../lib/UserLoopEngine.php';
 require_login();
-require_perm('settings');
+require_workspace('automation');
 
 $auAllowed = ['loop', 'flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'cro', 'channels', 'omnichannel', 'config'];
+$auCoreTabs = ['loop', 'flows', 'journey', 'loops', 'scoring', 'approvals', 'identities', 'ab', 'archive', 'cro', 'config'];
+$auChannelTabs = ['channels', 'omnichannel'];
+$auCanCore = has_perm('settings') || has_perm('automation');
+$auCanChannels = has_perm('settings') || has_any_perm(['automation', 'email', 'wechat-mp', 'forms', 'social']);
+$auTabAllowed = static function (string $tk) use ($auCoreTabs, $auChannelTabs, $auCanCore, $auCanChannels): bool {
+    if (in_array($tk, $auChannelTabs, true)) return $auCanChannels;
+    return in_array($tk, $auCoreTabs, true) && $auCanCore;
+};
 $auTab = (string)($_GET['tab'] ?? 'loop');
 if (!in_array($auTab, $auAllowed, true)) $auTab = 'loop';
 if (isset($_GET['edit'])) $auTab = 'flows';
 if ($auTab === 'omnichannel') $auTab = 'channels';
+if (!$auTabAllowed($auTab)) {
+    $auTab = $auCanCore ? 'loop' : ($auCanChannels ? 'channels' : 'loop');
+}
 
 $ulPostRes = userloop_handle_post();
 $ulKpi = userloop_kpi_summary();
@@ -24,6 +35,7 @@ $aiDraft = null;
 // ── 增长 Loop 中心：表单动作（CSRF + PRG）──
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ulo_action'])) {
     csrf_verify();
+    if (!$auCanCore) require_any_perm(['automation', 'settings'], 'automation');
     $uloAct = (string)$_POST['ulo_action'];
     $uloOperator = (string)($_SESSION['admin_user'] ?? 'admin');
     if ($uloOperator === '') $uloOperator = 'admin';
@@ -184,6 +196,7 @@ $message = '';
 // 保存流程
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
     csrf_verify();
+    if (!$auCanCore) require_any_perm(['automation', 'settings'], 'automation');
     $id = $_POST['id'] ?? '';
     $steps = [];
     foreach (($_POST['step_action'] ?? []) as $i => $sa) {
@@ -238,6 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {
 
 // 删除/切换
 if (isset($_GET['delete'])) {
+    if (!$auCanCore) require_any_perm(['automation', 'settings'], 'automation');
     $flows = array_values(array_filter($flows, fn($f) => $f['id'] !== $_GET['delete']));
     automation_save($flows);
     flash('success', '流程已删除');
@@ -245,6 +259,7 @@ if (isset($_GET['delete'])) {
     exit;
 }
 if (isset($_GET['toggle'])) {
+    if (!$auCanCore) require_any_perm(['automation', 'settings'], 'automation');
     foreach ($flows as &$f) if ($f['id'] === $_GET['toggle']) $f['enabled'] = !($f['enabled'] ?? false);
     unset($f);
     automation_save($flows);
@@ -296,6 +311,7 @@ $FLOW_PRESETS = [
 ];
 if (isset($_GET['preset']) && isset($FLOW_PRESETS[$_GET['preset']])) {
     csrf_verify();
+    if (!$auCanCore) require_any_perm(['automation', 'settings'], 'automation');
     $p = $FLOW_PRESETS[$_GET['preset']]['flow'];
     $p['id'] = 'flow_' . date('YmdHis') . '_' . substr(bin2hex(random_bytes(4)), 0, 6);
     $p['enabled'] = false;
@@ -586,22 +602,29 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
         'tag' => 'UserLoop',
         'tagline' => '洞察进来，Loop 跑起来，成交回验。',
         'help' => ['title' => 'UserLoop 增长 Loop', 'text' => 'CDP 结论、inFlow 分群与标签自动汇总成洞察 → 快速起 Loop 跑一圈动作 → 用真实成交回验 → 有效就放量，让 Loop 自己转起来。'],
-        'actions' => [
-            ['label' => '新建规则流程', 'href' => '/automation?edit=new', 'class' => 'btn btn-primary btn-sm'],
-        ],
-        'more' => [
+        'actions' => array_values(array_filter([
+            $auCanCore ? ['label' => '新建规则流程', 'href' => '/automation?edit=new', 'class' => 'btn btn-primary btn-sm'] : null,
+        ])),
+        'more' => $auCanCore ? [
             ['html' => $refreshForm],
-        ],
+        ] : [],
     ]);
     ?>
 
     <?php $auMoreTools = ['journey', 'loops', 'scoring', 'cro', 'identities', 'ab', 'archive', 'config']; $auMoreActive = in_array($auTab, $auMoreTools, true); ?>
     <div class="ulc-tabs-row">
-      <?= admin_tab_nav([
-        ['label' => 'Loop 中心', 'href' => '/automation', 'on' => $auTab === 'loop'],
-        ['label' => '自动化流程 (' . count($flows) . ')', 'href' => '/automation?tab=flows', 'on' => $auTab === 'flows'],
-        ['label' => '触达渠道', 'href' => '/automation?tab=channels', 'on' => $auTab === 'channels'],
-      ], ['provider' => 'userloop-engine', 'aria' => '触级 UserLoop 功能']) ?>
+      <?php
+      $auNavTabs = [];
+      if ($auCanCore) {
+          $auNavTabs[] = ['label' => 'Loop 中心', 'href' => '/automation', 'on' => $auTab === 'loop'];
+          $auNavTabs[] = ['label' => '自动化流程 (' . count($flows) . ')', 'href' => '/automation?tab=flows', 'on' => $auTab === 'flows'];
+      }
+      if ($auCanChannels) {
+          $auNavTabs[] = ['label' => '触达渠道', 'href' => '/automation?tab=channels', 'on' => $auTab === 'channels'];
+      }
+      echo admin_tab_nav($auNavTabs, ['provider' => 'userloop-engine', 'aria' => '触级 UserLoop 功能']);
+      ?>
+      <?php if ($auCanCore): ?>
       <details class="ulc-more<?= $auMoreActive ? ' on' : '' ?>"<?= $auMoreActive ? ' open' : '' ?>>
         <summary>更多工具 ▾</summary>
         <div class="ulc-more-menu">
@@ -613,9 +636,10 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
           <a href="/automation?tab=ab"<?=$auTab === 'ab' ? ' class="on" aria-current="page"' : ''?>>UserLoop 实验 A/B z 检验</a>
           <a href="/automation?tab=archive"<?=$auTab === 'archive' ? ' class="on" aria-current="page"' : ''?>>原报文归档</a>
           <a href="/automation?tab=config"<?=$auTab === 'config' ? ' class="on" aria-current="page"' : ''?>>桥接配置</a>
-          <a href="/cdp">CDP 数据中台 →</a>
+          <?php if (admin_workspace_can('insights')): ?><a href="/cdp">CDP 数据中台 →</a><?php endif; ?>
         </div>
       </details>
+      <?php endif; ?>
     </div>
 
     <?php require_once dirname(__DIR__) . '/includes/intent-canvas-widget.php'; render_intent_canvas_widget(['scope' => 'personalize']); ?>
@@ -626,8 +650,8 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
           'AI 风险审批已收口到统一拍板台；本页保留 UserLoop 原始审批记录查询与人工处置。',
           '/command?tab=decisions',
           '前往统一拍板台',
-          '/action-approvals',
-          '行动审批审计'
+          has_any_perm(['brain', 'settings']) ? '/action-approvals' : '',
+          has_any_perm(['brain', 'settings']) ? '行动审批审计' : ''
       ) ?>
     <?php endif; ?>
 
@@ -1024,7 +1048,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/campaigns"><strong>🎪 活动 / CRO</strong><div class="text-xs text-muted" style="margin-top:4px">限时活动编排、人群定向弹窗与转化率优化</div></a>
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/dynamic-content"><strong>✨ Dynamic Engine</strong><div class="text-xs text-muted" style="margin-top:4px">根据用户标签、生命周期与 UTM 实时替换页面内容块</div></a>
-            <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/canvas"><strong>🔄 画布流程编排</strong><div class="text-xs text-muted" style="margin-top:4px">可视化多分支、A/B 分流、延时与人工审批闸门</div></a>
+            <?php if (has_any_perm(['canvas', 'flow', 'settings'])): ?><a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/canvas"><strong>🔄 画布流程编排</strong><div class="text-xs text-muted" style="margin-top:4px">可视化多分支、A/B 分流、延时与人工审批闸门</div></a><?php endif; ?>
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/ma-sync"><strong>🔗 MA 融合同步</strong><div class="text-xs text-muted" style="margin-top:4px">与外部营销自动化平台双向同步分群与触发状态</div></a>
             <a class="card" style="padding:14px;text-decoration:none;color:inherit;margin:0;background:var(--surface-2)" href="/ops-stats"><strong>⚡ 运行与 Token 统计</strong><div class="text-xs text-muted" style="margin-top:4px">实时队列任务、AI 消耗与每日运行健康简报</div></a>
           </div>
@@ -1044,7 +1068,7 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <a class="btn btn-primary btn-sm" href="/plugin-admin/connector-linkto">打开 LinkTo 插件台</a>
-              <a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">EcoFlow 插件生态 →</a>
+              <?php if (admin_workspace_can('ecoflow')): ?><a class="btn btn-ghost btn-sm" href="/ecoflow?tab=ecosystem">EcoFlow 插件生态 →</a><?php endif; ?>
             </div>
           </div>
         </div>

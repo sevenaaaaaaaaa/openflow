@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ConversionGoal.php';
 require_login();
-require_perm('conversion');
+require_any_perm(['conversion', 'landing', 'pages', 'settings'], 'conversion');
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('media');
+require_any_perm(['dam', 'media', 'content-hub', 'settings'], 'dam');
 
 $damFile = DATA_DIR . '/dam.json';
 $dam = json_read($damFile);

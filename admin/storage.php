@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/StorageSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['storage', 'settings'], 'storage');
 
 $message = '';
 // 执行清理

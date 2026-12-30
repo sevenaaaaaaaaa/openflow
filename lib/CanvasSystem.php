@@ -51,8 +51,13 @@ function canvas_walk(string $nodeId, array $byId, array $edges, array $context, 
             canvas_send_email($node, $context);
             break;
         case 'delay':
-            canvas_schedule_delay($node, $context, $depth);
-            break;
+            // 延时：记录断点后停止推进（此前 break 后会继续走下一个节点，延时等于没生效）
+            $nextIds = [];
+            foreach ($edges as $e) {
+                if (($e['from'] ?? '') === $nodeId && empty($e['condition'])) $nextIds[] = (string)$e['to'];
+            }
+            canvas_schedule_delay($node, $context, $nextIds);
+            return;
         case 'condition':
             // 条件节点：根据条件决定走哪条边（支持多条件 rules[] AND/OR）
             $ok = canvas_eval_condition($node, $context);
@@ -365,18 +370,76 @@ function canvas_send_email(array $node, array $context): void {
 }
 
 // 延迟动作入队
-function canvas_schedule_delay(array $node, array $context, int $depth): void {
+function canvas_schedule_delay(array $node, array $context, array $nextIds = []): void {
     $delayMin = (int)($node['delay_minutes'] ?? 60);
     $queue = json_read(DATA_DIR . '/automation-queue.json');
+    if (!is_array($queue)) $queue = [];
     $queue[] = [
-        'id' => 'cq_' . date('YmdHis') . '_' . substr(bin2hex(random_bytes(4)), 0, 6),
-        'flow_id' => 'canvas',
-        'step' => ['action'=>'send_email', 'subject'=>$node['subject'] ?? '', 'content'=>$node['content'] ?? ''],
-        'context' => $context,
-        'run_at' => date('Y-m-d H:i:s', time() + $delayMin * 60),
+        'id'         => 'cq_' . date('YmdHis') . '_' . substr(bin2hex(random_bytes(4)), 0, 6),
+        // kind=canvas：与自动化队列区分。旧实现写死 flow_id='canvas' 且伪造一个 send_email 步骤，
+        // cron 去 automation.json 找不到同名流程 → 只记一句「流程不存在」，延时永远续不上。
+        'kind'       => 'canvas',
+        'flow_id'    => (string)($context['_canvas_flow_id'] ?? ''),
+        'node_id'    => (string)($node['id'] ?? ''),
+        'next_ids'   => array_values($nextIds),
+        'context'    => $context,
+        'run_at'     => date('Y-m-d H:i:s', time() + $delayMin * 60),
         'created_at' => date('Y-m-d H:i:s'),
     ];
     json_write(DATA_DIR . '/automation-queue.json', $queue);
+}
+
+/**
+ * 画布延时续跑：到点后从断点继续走（只处理 kind=canvas 的队列项，其余交给 automation_process_queue）。
+ * 流程已删除或停用时丢弃并留痕，不无限重试。
+ */
+function canvas_process_queue(): void {
+    $file = DATA_DIR . '/automation-queue.json';
+    $queue = json_read($file);
+    if (!is_array($queue) || !$queue) return;
+    $now = time();
+    $consumed = [];
+    foreach ($queue as $q) {
+        if (!is_array($q) || ($q['kind'] ?? '') !== 'canvas') continue;
+        if (strtotime((string)($q['run_at'] ?? '')) > $now) continue;
+        $consumed[] = (string)($q['id'] ?? '');
+
+        $flowId = (string)($q['flow_id'] ?? '');
+        $flow = null;
+        foreach (canvas_get() as $f) {
+            if ((string)($f['id'] ?? '') === $flowId) { $flow = $f; break; }
+        }
+        if (!$flow || ($flow['enabled'] ?? false) !== true) {
+            canvas_delay_log($flowId, $flow ? 'flow_disabled' : 'flow_not_found');
+            continue;
+        }
+        $byId = [];
+        foreach ((array)($flow['nodes'] ?? []) as $n) $byId[$n['id']] = $n;
+        $edges = (array)($flow['edges'] ?? []);
+        $ctx = (array)($q['context'] ?? []);
+        foreach ((array)($q['next_ids'] ?? []) as $nid) {
+            canvas_walk((string)$nid, $byId, $edges, $ctx, [], 0);
+        }
+    }
+    if (!$consumed) return;
+    // 续跑过程中可能又追加了新的延时项（延时链），必须重新读取后只剔除已消费的项，
+    // 不能用处理前的快照整体覆盖，否则新队列项会被写丢。
+    $latest = json_read($file);
+    $keep = [];
+    foreach ($latest as $q) {
+        if (is_array($q) && in_array((string)($q['id'] ?? ''), $consumed, true)) continue;
+        $keep[] = $q;
+    }
+    json_write($file, $keep);
+}
+
+/** 延时续跑失败留痕（丢弃的队列项） */
+function canvas_delay_log(string $flowId, string $reason): void {
+    $file = DATA_DIR . '/canvas-delay-log.json';
+    $log = json_read($file);
+    if (!is_array($log)) $log = [];
+    array_unshift($log, ['flow_id' => $flowId, 'reason' => $reason, 'at' => date('Y-m-d H:i:s')]);
+    json_write($file, array_slice($log, 0, 200));
 }
 
 // 触发画布流程（按触发器类型匹配）

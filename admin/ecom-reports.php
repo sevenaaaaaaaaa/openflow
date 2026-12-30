@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CrmSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['commerce', 'ecoflow', 'settings'], 'commerce');
 
 if (!defined('OF_EMBED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
     $q = $_GET;

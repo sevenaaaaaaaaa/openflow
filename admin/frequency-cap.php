@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/FrequencyCap.php';
 require_login();
-require_perm('settings');
+require_any_perm(['cdp', 'analytics', 'settings'], 'analytics');
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {

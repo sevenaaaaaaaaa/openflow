@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/ContentI18n.php';
 require_login();
-require_perm('articles');
+require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $base = ci18n_base_locale();
 $locales = array_values(array_filter(i18n_supported(), fn($l) => $l !== $base));

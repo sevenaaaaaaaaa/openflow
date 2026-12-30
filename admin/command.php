@@ -18,6 +18,61 @@ require_once dirname(__DIR__) . '/lib/GrowthFlywheelLoop.php';
 require_once dirname(__DIR__) . '/lib/ActionExecutor.php';
 require_login();
 
+// D4：指挥舱跨工作台链接按目标页真实守卫权限过滤，避免只读/窄角色点入 403
+$__cmdUrlCan = static function (string $url): bool {
+    $path = (string)(parse_url($url, PHP_URL_PATH) ?? '');
+    if ($path === '' || $path === '/') return true;
+    $map = [
+        '/landing-pages'  => ['landing', 'conversion', 'pages'],
+        '/content-hub'    => admin_workspace_perms('content-hub'),
+        '/article-edit'   => ['articles', 'content-hub', 'settings'],
+        '/create'         => ['articles', 'content-hub', 'settings'],
+        '/publish'        => ['articles', 'content-hub', 'settings'],
+        '/tasks'          => ['tasks', 'content-hub', 'settings'],
+        '/today'          => ['tasks', 'content-hub', 'settings'],
+        '/channels'       => ['channels', 'content-hub', 'settings'],
+        '/trend-radar'    => ['tasks', 'articles', 'content-hub', 'settings'],
+        '/pages'          => ['pages', 'content-hub', 'settings'],
+        '/modules'        => ['pages', 'content-hub', 'settings'],
+        '/block-templates'=> ['pages', 'content-hub', 'settings'],
+        '/page-builder'   => ['pages', 'content-hub', 'settings'],
+        '/page-modules'   => ['landing', 'pages', 'conversion', 'settings'],
+        '/cluster'        => ['landing', 'pages', 'content-hub', 'settings'],
+        '/conversion'     => ['conversion', 'landing', 'pages', 'settings'],
+        '/conversion-goals' => ['conversion', 'landing', 'pages', 'settings'],
+        '/automation'     => admin_workspace_perms('automation'),
+        '/insights'       => admin_workspace_perms('insights'),
+        '/ecoflow'        => admin_workspace_perms('ecoflow'),
+        '/person'         => ['crm', 'leads', 'settings'],
+        '/crm'            => ['crm', 'leads', 'settings'],
+        '/customer-detail'=> ['crm', 'leads', 'settings'],
+        '/crm-lead-detail'=> ['crm', 'leads', 'settings'],
+        '/orgs'           => ['crm', 'leads', 'settings'],
+        '/quotes'         => ['quotes', 'ecoflow', 'settings'],
+        '/leads'          => ['leads', 'crm', 'ecoflow', 'settings'],
+        '/commerce'       => ['commerce', 'settings'],
+        '/manage-courses' => ['courses', 'ecoflow', 'settings'],
+        '/courses'        => ['courses', 'ecoflow', 'settings'],
+        '/studio'         => admin_workspace_perms('studio'),
+        '/agent'          => ['studio', 'settings'],
+        '/agent-posts'    => ['studio', 'settings'],
+        '/ai-config'      => ['ai-config', 'settings'],
+        '/driver'         => ['flow', 'canvas', 'settings'],
+        '/flow'           => ['flow', 'canvas', 'settings'],
+        '/canvas'         => ['flow', 'canvas', 'settings'],
+        '/campaigns'      => ['campaigns', 'automation', 'settings'],
+        '/dashboard'      => ['dashboard', 'settings'],
+        '/approvals'      => ['approvals', 'content-hub', 'settings'],
+        '/command'        => true,
+    ];
+    foreach ($map as $prefix => $perms) {
+        if ($path !== $prefix && !str_starts_with($path, $prefix . '/')) continue;
+        if ($perms === true) return true;
+        return has_any_perm((array)$perms);
+    }
+    return true;
+};
+
 $cmdTab = (string)($_GET['tab'] ?? 'goal');
 if (!in_array($cmdTab, ['goal', 'campaigns', 'decisions', 'flywheel', 'audience'], true)) {
     $cmdTab = 'goal';
@@ -219,10 +274,10 @@ admin_header('增长指挥舱 · Command OS');
         'tag' => 'TIPS 指挥中枢',
         'tagline' => '目标、拍板、客户与结果，一屏指挥。',
         'help' => ['title' => '增长指挥舱', 'text' => '不再在 11 个工具之间切来切去——围绕「目标、拍板、客户与结果」在一屏组织整套 TIPS 家族能力。'],
-        'actions' => [
-            ['label' => '客户 360°', 'href' => '/person', 'class' => 'btn btn-ghost btn-sm'],
-            ['label' => '统一交易', 'href' => '/commerce', 'class' => 'btn btn-ghost btn-sm'],
-        ],
+        'actions' => array_values(array_filter([
+            has_any_perm(['crm', 'leads', 'settings']) ? ['label' => '客户 360°', 'href' => '/person', 'class' => 'btn btn-ghost btn-sm'] : null,
+            has_any_perm(['commerce', 'settings']) ? ['label' => '统一交易', 'href' => '/commerce', 'class' => 'btn btn-ghost btn-sm'] : null,
+        ])),
     ]) ?>
 
     <?= admin_tab_nav([
@@ -245,7 +300,7 @@ admin_header('增长指挥舱 · Command OS');
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <a class="btn btn-ghost btn-sm" href="/command?tab=decisions">去拍板 (<?=(int)$inbox['total']?>)</a>
-            <a class="btn btn-ghost btn-sm" href="/today">完整主线与团队协作 →</a>
+            <?php if ($__cmdUrlCan('/today')): ?><a class="btn btn-ghost btn-sm" href="/today">完整主线与团队协作 →</a><?php endif; ?>
           </div>
         </div>
         <?php if (empty($mainlineTop3)): ?>
@@ -260,7 +315,7 @@ admin_header('增长指挥舱 · Command OS');
               </div>
               <div style="font-weight:700;font-size:13.5px"><?=htmlspecialchars((string)($ml['title'] ?? ''))?></div>
               <?php if (!empty($ml['why'])): ?><div class="text-xs text-muted" style="flex:1"><?=htmlspecialchars((string)$ml['why'])?></div><?php endif; ?>
-              <?php if (!empty($ml['action_url'])): ?>
+              <?php if (!empty($ml['action_url']) && $__cmdUrlCan((string)$ml['action_url'])): ?>
                 <div><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$ml['action_url'])?>"><?=htmlspecialchars((string)($ml['action_label'] ?? '去处理'))?> →</a></div>
               <?php endif; ?>
             </div>
@@ -314,7 +369,7 @@ admin_header('增长指挥舱 · Command OS');
             </div>
             <div class="text-sm text-muted" style="margin-top:4px"><?=htmlspecialchars((string)($st['action'] ?? ($st['summary'] ?? '')))?></div>
           </div>
-          <?php if (!empty($st['admin_url'])): ?>
+          <?php if (!empty($st['admin_url']) && $__cmdUrlCan((string)$st['admin_url'])): ?>
             <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$st['admin_url'])?>">直达 →</a>
           <?php endif; ?>
         </div>
@@ -507,7 +562,7 @@ admin_header('增长指挥舱 · Command OS');
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <button type="button" class="btn btn-ghost btn-sm" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("decision",{dd_kind:<?=json_encode((string)$it['kind'])?>,id:<?=json_encode((string)$it['id'])?>})'>👁 抽屉速览</button>
-            <a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$it['link'])?>">原页</a>
+            <?php if (!empty($it['link']) && $__cmdUrlCan((string)$it['link'])): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$it['link'])?>">原页</a><?php endif; ?>
             <form method="post" style="display:inline">
               <?=csrf_field()?>
               <input type="hidden" name="cmd_act" value="decide">
@@ -744,7 +799,7 @@ admin_header('增长指挥舱 · Command OS');
                 <td><?=!empty($u['is_student']) ? '✓ 学员' : '—'?></td>
                 <td>
                   <button type="button" class="btn btn-ghost btn-sm" onclick='window.ofOpenDrawer&&window.ofOpenDrawer("person",{id:<?=json_encode((string)($u['email'] ?? ''))?>})'>👁 360° 抽屉</button>
-                  <a class="btn btn-ghost btn-sm" href="/person?id=<?=urlencode((string)($u['email'] ?? ''))?>">整页 →</a>
+                  <?php if (has_any_perm(['crm', 'leads', 'settings'])): ?><a class="btn btn-ghost btn-sm" href="/person?id=<?=urlencode((string)($u['email'] ?? ''))?>">整页 →</a><?php endif; ?>
                 </td>
               </tr>
               <?php endforeach; ?>
@@ -769,7 +824,10 @@ admin_header('增长指挥舱 · Command OS');
             <button class="btn btn-ghost btn-sm">查询</button>
           </form>
         </div>
-        <?php $uoItems = (array)($uoRows['items'] ?? []); ?>
+        <?php
+        // D4：对象浏览器「打开 →」链接按目标页真实守卫权限过滤，避免只读角色点入 403
+        $__uoUrlCan = $__cmdUrlCan;
+        $uoItems = (array)($uoRows['items'] ?? []); ?>
         <?php if (!$uoItems): ?>
           <p class="text-sm text-muted">当前对象类型暂无匹配记录。</p>
         <?php else: ?>
@@ -782,7 +840,7 @@ admin_header('增长指挥舱 · Command OS');
                 <td><strong><?=htmlspecialchars((string)($row['title'] ?? ''))?></strong><?php if (!empty($row['person_ref'])): ?> <span class="text-sm text-muted">(<?=htmlspecialchars((string)$row['person_ref'])?>)</span><?php endif; ?></td>
                 <td><span class="badge badge-gray"><?=htmlspecialchars((string)($row['status'] ?? ''))?></span></td>
                 <td class="text-sm text-muted"><?=htmlspecialchars((string)($row['owner'] ?? ''))?></td>
-                <td><?php if (!empty($row['url'])): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$row['url'])?>">打开 →</a><?php endif; ?></td>
+                <td><?php $__rowUrl = (string)($row['url'] ?? ''); if ($__rowUrl !== '' && $__uoUrlCan($__rowUrl)): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars($__rowUrl)?>">打开 →</a><?php endif; ?></td>
               </tr>
               <?php endforeach; ?>
             </tbody>

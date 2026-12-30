@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('landing');
+require_any_perm(['landing', 'pages', 'content-hub', 'settings'], 'landing');
 
 $pages = get_landing_pages();
 $publishedArticles = array_values(array_filter(get_articles(), fn($a) => ($a['status'] ?? '') === 'published'));
@@ -131,7 +131,7 @@ admin_header('Cluster 聚合管理');
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"> Cluster 聚合管理</h1>
       <div class="flex gap-2 ml-auto">
-        <a href="/landing-pages" class="btn btn-ghost btn-sm">简化聚合页</a>
+        <?php if (has_any_perm(['landing', 'conversion', 'pages'])): ?><a href="/landing-pages" class="btn btn-ghost btn-sm">简化聚合页</a><?php endif; ?>
       </div>
     </div>
     <p class="sub">三种聚合方式：手动挑选 / 模块内规则配置 / 按规则自动归集 · 规则变更即自动重新匹配</p>

@@ -80,20 +80,16 @@ function inflow_handle_post(): array {
             $p->set('push_cdp_events', !empty($_POST['push_cdp_events']));
             $p->set('push_orders', !empty($_POST['push_orders']));
         }
-        return ['msg' => 'CDP × inFlow 情报通道配置已保存。', 'type' => 'success'];
-    }
-
-    if ($act === 'promote' && !empty($_POST['insight_id'])) {
+        $out = ['msg' => 'CDP × inFlow 情报通道配置已保存。', 'type' => 'success'];
+    } elseif ($act === 'promote' && !empty($_POST['insight_id'])) {
         inflow_promote_action(
             (string)$_POST['insight_id'],
             (string)($_POST['title'] ?? ''),
             (string)($_POST['recommended_action'] ?? ''),
             (string)($_POST['severity'] ?? 'high')
         );
-        return ['msg' => '已加入今日主线并启动 14 天效果验证窗口。', 'type' => 'success'];
-    }
-
-    if ($act === 'verify' && !empty($_POST['action_id'])) {
+        $out = ['msg' => '已加入今日主线并启动 14 天效果验证窗口。', 'type' => 'success'];
+    } elseif ($act === 'verify' && !empty($_POST['action_id'])) {
         $aid = (string)$_POST['action_id'];
         $st = in_array((string)($_POST['status'] ?? ''), ['effective', 'ineffective', 'dismissed'], true)
             ? (string)$_POST['status']
@@ -118,10 +114,15 @@ function inflow_handle_post(): array {
             );
             if ($env) insight_flow_send($p, $env);
         }
-        return ['msg' => '验证结果已记录并回流。', 'type' => 'success'];
+        $out = ['msg' => '验证结果已记录并回流。', 'type' => 'success'];
+    } else {
+        $out = ['msg' => '', 'type' => 'success'];
     }
 
-    return ['msg' => '', 'type' => 'success'];
+    if (function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($out['type'], $out['msg']);
+    }
+    return $out;
 }
 
 /**
@@ -153,7 +154,8 @@ function inflow_cdp_metrics(): array {
  *   sub?:string,
  *   fixed_query?:array<string,string>,
  *   embedded?:bool,
- *   render_tabs?:bool
+ *   render_tabs?:bool,
+ *   post_result?:array{msg:string,type:string}
  * } $opts
  */
 function inflow_render_workspace(array $opts = []): void {
@@ -171,7 +173,7 @@ function inflow_render_workspace(array $opts = []): void {
         return $baseUrl . $sep . http_build_query($q);
     };
 
-    $postRes = inflow_handle_post();
+    $postRes = is_array($opts['post_result'] ?? null) ? $opts['post_result'] : inflow_handle_post();
     $msg = $postRes['msg'];
     $msgType = $postRes['type'];
 
@@ -195,8 +197,10 @@ function inflow_render_workspace(array $opts = []): void {
         <p class="sub">以 OpenFlow CDP 事件、画像与成交真相为底座，将内外部洞察统一推入今日主线与 14 天效果验证闭环。</p>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <?php if (function_exists('admin_workspace_can') && admin_workspace_can('insights')): ?>
         <a class="btn btn-ghost btn-sm" href="/cdp">CDP 数据中台</a>
         <a class="btn btn-ghost btn-sm" href="/insights">洞察中心 →</a>
+        <?php endif; ?>
       </div>
     </div>
     <?php endif; ?>

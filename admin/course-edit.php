@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('courses');
+require_any_perm(['courses', 'ecoflow', 'settings'], 'courses');
 
 $coursesFile = DATA_DIR . '/courses/index.json';
 $courses = json_read($coursesFile);

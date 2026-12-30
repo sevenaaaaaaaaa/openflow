@@ -8,7 +8,7 @@ require_once __DIR__ . '/../lib/GeoEntities.php';
 require_once __DIR__ . '/../lib/GeoCompetitor.php';
 require_once __DIR__ . '/../lib/GeoCitable.php';
 require_login();
-require_perm('settings');
+require_any_perm(['geo', 'content-hub', 'settings'], 'geo');
 
 $settings = geo_settings();
 $sources = geo_sources();

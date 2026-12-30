@@ -5,6 +5,6 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('leads');
+require_any_perm(['leads', 'crm', 'ecoflow', 'settings'], 'leads');
 header('Location: /crm?tab=raw');
 exit;

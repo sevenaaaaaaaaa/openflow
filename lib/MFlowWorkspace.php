@@ -30,33 +30,14 @@ if (!function_exists('mflow_workspace_can_edit')) {
 }
 
 /**
- * 渲染 MFlow 内容生产与分发工作台。
+ * 处理 MFlow 工作台 POST 表单动作（写操作统一 PRG + flash，错误原地提示）。
  *
- * @param array{
- *   base_url?:string,
- *   tab_param?:string,
- *   fixed_query?:array<string,string>,
- *   embedded?:bool
- * } $opts
+ * @return array{msg:string,type:string}
  */
-function mflow_render_workspace(array $opts = []): void {
+function mflow_handle_post(): array {
     $PID = 'mflow-geo';
-    $baseUrl = (string)($opts['base_url'] ?? '/content-hub');
-    $tabParam = (string)($opts['tab_param'] ?? 'mftab');
-    $fixedQuery = is_array($opts['fixed_query'] ?? null) ? $opts['fixed_query'] : [];
-    $embedded = (bool)($opts['embedded'] ?? true);
-
-    $mkUrl = static function (array $params = []) use ($baseUrl, $fixedQuery): string {
-        $q = array_merge($fixedQuery, $params);
-        $q = array_filter($q, static fn($v) => $v !== '' && $v !== null);
-        if (!$q) return $baseUrl;
-        $sep = str_contains($baseUrl, '?') ? '&' : '?';
-        return $baseUrl . $sep . http_build_query($q);
-    };
-
     $canEdit = mflow_workspace_can_edit();
     $isAdmin = (string)($_SESSION['admin_role'] ?? '') === 'admin';
-    $cfg = FamilyBridge::config($PID);
     $msg = '';
     $msgType = 'success';
 
@@ -155,7 +136,52 @@ function mflow_render_workspace(array $opts = []): void {
         }
     }
 
-    $tab = (string)($opts['tab'] ?? $_GET[$tabParam] ?? 'board');
+    if (function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($msgType, $msg);
+    }
+
+    return ['msg' => $msg, 'type' => $msgType];
+}
+
+/**
+ * 渲染 MFlow 内容生产与分发工作台。
+ *
+ * @param array{
+ *   base_url?:string,
+ *   tab_param?:string,
+ *   fixed_query?:array<string,string>,
+ *   embedded?:bool,
+ *   post_result?:array{msg:string,type:string}
+ * } $opts
+ */
+function mflow_render_workspace(array $opts = []): void {
+    $PID = 'mflow-geo';
+    $baseUrl = (string)($opts['base_url'] ?? '/content-hub');
+    // D1：嵌套页签统一为 sub；历史 mftab 参数永久作为别名兼容
+    $tabParam = (string)($opts['tab_param'] ?? 'sub');
+    $fixedQuery = is_array($opts['fixed_query'] ?? null) ? $opts['fixed_query'] : [];
+    $embedded = (bool)($opts['embedded'] ?? true);
+
+    $mkUrl = static function (array $params = []) use ($baseUrl, $fixedQuery): string {
+        $q = array_merge($fixedQuery, $params);
+        $q = array_filter($q, static fn($v) => $v !== '' && $v !== null);
+        if (!$q) return $baseUrl;
+        $sep = str_contains($baseUrl, '?') ? '&' : '?';
+        return $baseUrl . $sep . http_build_query($q);
+    };
+
+    $canEdit = mflow_workspace_can_edit();
+    $isAdmin = (string)($_SESSION['admin_role'] ?? '') === 'admin';
+    $postRes = is_array($opts['post_result'] ?? null) ? $opts['post_result'] : mflow_handle_post();
+    $msg = (string)($postRes['msg'] ?? '');
+    $msgType = (string)($postRes['type'] ?? 'success');
+    $cfg = FamilyBridge::config($PID);
+
+    $rawTab = $opts['tab'] ?? $_GET[$tabParam] ?? null;
+    if (($rawTab === null || $rawTab === '') && $tabParam === 'sub' && isset($_GET['mftab'])) {
+        $rawTab = $_GET['mftab'];
+    }
+    $tab = (string)($rawTab ?? 'board');
     if (!in_array($tab, ['board', 'distributions', 'calendar', 'snapshot', 'multilang', 'agent-api'], true)) {
         $tab = 'board';
     }
@@ -185,12 +211,12 @@ function mflow_render_workspace(array $opts = []): void {
         </div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <?php if (($activeProj['cms']['driver'] ?? '') === 'sanity'): ?>
+        <?php if (($activeProj['cms']['driver'] ?? '') === 'sanity' && has_perm('settings')): ?>
           <a class="btn btn-primary btn-sm" href="/project-profiles?tab=sanity">Sanity 草稿发布台 →</a>
         <?php endif; ?>
-        <a class="btn btn-ghost btn-sm" href="/create">创作台</a>
-        <a class="btn btn-ghost btn-sm" href="/project-profiles">切换项目档案</a>
-        <a class="btn btn-ghost btn-sm" href="/content-hub">← 返回内容中心</a>
+        <?php if (has_any_perm(['articles', 'content-hub', 'settings'])): ?><a class="btn btn-ghost btn-sm" href="/create">创作台</a><?php endif; ?>
+        <?php if (has_perm('settings')): ?><a class="btn btn-ghost btn-sm" href="/project-profiles">切换项目档案</a><?php endif; ?>
+        <?php if (has_any_perm(['content-hub', 'landing', 'pages', 'settings'])): ?><a class="btn btn-ghost btn-sm" href="/content-hub">← 返回内容中心</a><?php endif; ?>
       </div>
       <?php else: ?>
       <div class="mf-head-meta">
@@ -200,10 +226,10 @@ function mflow_render_workspace(array $opts = []): void {
         <?php if (function_exists('admin_help')): ?><?=admin_help('MFlow 工作区说明', '当前已隔离至项目档案 ' . (string)$activeProj['name'] . '；支持桌面拖拽看板与排期日历，也可在卡片内直接切阶段 / 改分类 / 编辑原文。')?><?php endif; ?>
       </div>
       <div class="mf-head-actions">
-        <?php if (($activeProj['cms']['driver'] ?? '') === 'sanity'): ?>
+        <?php if (($activeProj['cms']['driver'] ?? '') === 'sanity' && has_perm('settings')): ?>
           <a class="btn btn-primary btn-sm" href="/project-profiles?tab=sanity">Sanity 草稿发布台 →</a>
         <?php endif; ?>
-        <a class="btn btn-ghost btn-sm" href="/project-profiles">切换项目档案</a>
+        <?php if (has_perm('settings')): ?><a class="btn btn-ghost btn-sm" href="/project-profiles">切换项目档案</a><?php endif; ?>
       </div>
       <?php endif; ?>
     </div>

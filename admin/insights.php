@@ -17,7 +17,7 @@ require_once dirname(__DIR__) . '/lib/ReportEngine.php';
 require_once dirname(__DIR__) . '/lib/ProDeck.php';
 require_once dirname(__DIR__) . '/includes/pd-blocks.php';
 require_login();
-require_perm('settings');
+require_workspace('insights');
 
 // 旧页签 → 新位置（不丢任何书签 / 站内链接）
 $insTab = (string)($_GET['tab'] ?? 'glance');
@@ -33,7 +33,26 @@ $legacyAnchor = ['cdp' => 'cdp', 'analytics' => 'analysis', 'abtests' => 'ab', '
 $insTab = $legacyTabs[$insTab] ?? $insTab;
 $tabs = ['glance' => 'Glance', 'insight' => '洞察', 'reports' => '自定义报表', 'tracking' => '埋点与接入'];
 $channelTabs = ['console', 'config'];   // CDP × inFlow 通道（属于 CDP 底座，归在「洞察」下）
-if (!isset($tabs[$insTab]) && !in_array($insTab, $channelTabs, true)) $insTab = 'glance';
+
+// 统一页签权限（D4）：顶部可见页签 = 可访问页签；无权或不存在的页签回退到首个可用页签
+$insTabPerms = [
+    'glance'  => ['insights'],
+    'insight' => ['analytics', 'cdp', 'segments', 'abtests'],
+    'reports' => ['analytics'],
+    'tracking' => ['tracking'],
+    'config'  => ['analytics', 'cdp', 'segments', 'abtests'],
+    'console' => ['analytics', 'cdp', 'segments', 'abtests'],
+];
+$insCanTab = static function (string $tk) use ($insTabPerms): bool {
+    return has_perm('settings') || has_any_perm($insTabPerms[$tk] ?? []);
+};
+$allowedTabs = [];
+foreach ($tabs as $tk => $tl) if ($insCanTab($tk)) $allowedTabs[$tk] = $tl;
+if (in_array($insTab, $channelTabs, true)) {
+    if (!$insCanTab($insTab)) $insTab = (string)(array_key_first($allowedTabs) ?? 'glance');
+} elseif (!isset($allowedTabs[$insTab])) {
+    $insTab = (string)(array_key_first($allowedTabs) ?? 'glance');
+}
 $navTab = in_array($insTab, $channelTabs, true) ? 'insight' : $insTab;
 
 $msgText = '';
@@ -53,6 +72,14 @@ if ($insTab === 'glance' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             ? ['success', '已发布到 ProDeck（v' . (int)$pd['version'] . '）：' . $pd['url'] . ' —— 可批注、回溯历史版本、分享给团队']
             : ['error', '发布失败：' . ($pd['error'] ?? '未知错误')];
     }
+    if ($msgType !== 'error' && $msgText !== '' && function_exists('admin_workspace_prg')) {
+        admin_workspace_prg($msgType, $msgText);
+    }
+}
+
+$ifPostRes = null;
+if (in_array($insTab, $channelTabs, true) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $ifPostRes = inflow_handle_post();
 }
 
 $ifMetrics = inflow_cdp_metrics();
@@ -91,15 +118,15 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
         'tag' => '洞察 Insight · 内核 CDP',
         'tagline' => '一屏看经营，再下钻洞察、人群与实验。',
         'help' => ['title' => 'inFlow 洞察中心', 'text' => 'Glance 一屏看经营 · 洞察（CDP / 分析归因 / 人群标签 / A/B）· 自定义报表一键发布 ProDeck · 埋点与接入。'],
-        'actions' => [
-            ['label' => '🤖 问数据', 'href' => '/ask-data', 'class' => 'btn btn-ghost btn-sm'],
-            ['label' => '📐 ProDeck', 'href' => '/prodeck', 'class' => 'btn btn-ghost btn-sm'],
-        ],
+        'actions' => array_values(array_filter([
+            has_any_perm(['insights', 'analytics', 'cdp', 'segments', 'abtests', 'tracking', 'settings']) ? ['label' => '🤖 问数据', 'href' => '/ask-data', 'class' => 'btn btn-ghost btn-sm'] : null,
+            has_perm('prodeck') ? ['label' => '📐 ProDeck', 'href' => '/prodeck', 'class' => 'btn btn-ghost btn-sm'] : null,
+        ])),
     ]) ?>
 
     <?php
     $insTabItems = [];
-    foreach ($tabs as $tk => $tl) {
+    foreach ($allowedTabs as $tk => $tl) {
         $insTabItems[] = ['label' => (string)$tl, 'href' => '/insights?tab=' . $tk, 'on' => $navTab === $tk];
     }
     echo admin_tab_nav($insTabItems, ['provider' => 'insight-flow', 'aria' => '洞澜 inFlow 功能']);
@@ -120,28 +147,31 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <form method="post" action="/insights?tab=glance&amp;days=<?=$days?>" style="margin:0"><?=csrf_field()?><input type="hidden" name="glance_act" value="publish_prodeck"><button class="btn btn-primary btn-sm">📊 发布 Glance 到 ProDeck</button></form>
         <?php if ($glanceDeck): ?><a class="btn btn-ghost btn-sm" href="/r/inflow-glance" target="_blank">打开 ProDeck 驾驶舱 ↗</a><?php endif; ?>
-        <a class="btn btn-ghost btn-sm" href="/insights?tab=reports">＋ 自定义报表</a>
+        <?php if (isset($allowedTabs['reports'])): ?><a class="btn btn-ghost btn-sm" href="/insights?tab=reports">＋ 自定义报表</a><?php endif; ?>
       </div>
     </div>
 
     <?=pdx_render_blocks($glance['state']['blocks'], ['pair' => true])?>
 
+    <?php $canSeeMflow = admin_workspace_can('content-hub'); ?>
     <div class="pdx-grid2">
       <div class="card">
-        <div class="if-sec-h"><h3 style="margin:0">🔗 风媒 MFlow · SEO / GEO 同步信号</h3><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars($sig['url'])?>">去 MFlow 处理 →</a></div>
+        <div class="if-sec-h"><h3 style="margin:0">🔗 风媒 MFlow · SEO / GEO 同步信号</h3><?php if ($canSeeMflow): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars($sig['url'])?>">去 MFlow 处理 →</a><?php endif; ?></div>
         <?php if ($sig['seo']): ?>
         <div class="text-sm" style="margin-top:10px;line-height:1.8">
           <div><b><?=htmlspecialchars($sig['seo']['title'])?></b> <span class="text-muted"><?=htmlspecialchars($sig['seo']['period'])?></span></div>
           <div>PV 环比 <b><?=htmlspecialchars($sig['seo']['pageviews_mom'])?></b> · 自然搜索环比 <b><?=htmlspecialchars($sig['seo']['organic_mom'])?></b> · 衰减页 <b><?=(int)$sig['seo']['decay']?></b></div>
-          <div><a href="<?=htmlspecialchars($sig['seo']['url'])?>">查看完整报告</a></div>
+          <?php if ($canSeeMflow): ?><div><a href="<?=htmlspecialchars($sig['seo']['url'])?>">查看完整报告</a></div><?php endif; ?>
         </div>
         <?php else: ?>
         <p class="text-sm text-muted" style="margin:10px 0 0" title="MFlow 尚未生成 SEO 环比报告；生成后最新环比与衰减页会自动出现在这里。">MFlow 尚未生成 SEO 环比报告。</p>
         <?php endif; ?>
+        <?php if ($canSeeMflow): ?>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <a class="btn btn-ghost btn-sm" href="/content-hub?tab=seo&amp;sub=feed">📡 外部情报 <?=(int)$sig['intel']?></a>
           <a class="btn btn-ghost btn-sm" href="/content-hub?tab=seo&amp;sub=verify">⏱️ 14 天验证中 <?=(int)$sig['pending_verify']?></a>
         </div>
+        <?php endif; ?>
       </div>
       <div class="card">
         <div class="if-sec-h"><h3 style="margin:0">🤖 AI 解读</h3><button type="button" class="btn btn-s btn-sm" onclick="ofInsLoad(true)">✨ 生成洞察</button></div>
@@ -168,27 +198,39 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
       </table>
     </div>
 
-<?php elseif ($navTab === 'insight'): ?>
-    <div class="if-toolbar">
-      <div class="if-chips">
-        <a class="if-chip" href="#cdp">🗄️ CDP 数据中台</a>
-        <a class="if-chip" href="#analysis">📈 分析与归因</a>
-        <a class="if-chip" href="#audience">👥 人群与标签</a>
-        <a class="if-chip" href="#ab">🧪 A/B 测试</a>
-      </div>
-      <span class="text-sm text-muted">CDP 画像 <b><?=number_format((int)$ifMetrics['profiles'])?></b> · 行为事件 <b><?=number_format((int)$ifMetrics['events'])?></b> · <?=$ifMetrics['outbound_ready'] ? 'inFlow 出站已连通' : '本地 CDP 模式'?></span>
-    </div>
-
-    <?php if (in_array($insTab, $channelTabs, true)): ?>
-    <div class="card if-sec" id="channel">
-      <div class="if-sec-h" style="margin-bottom:10px"><h2>🔌 CDP × inFlow 通道</h2>
-        <div class="if-chips"><a class="if-chip<?=$insTab === 'config' ? ' on' : ''?>" href="/insights?tab=config">通道配置</a><a class="if-chip<?=$insTab === 'console' ? ' on' : ''?>" href="/insights?tab=console">inFlow 控制台</a></div>
-      </div>
-      <?php inflow_render_workspace(['base_url' => '/insights', 'sub_param' => 'tab', 'sub' => $insTab, 'embedded' => true, 'render_tabs' => false]); ?>
-    </div>
-    <?php endif; ?>
-
-    <?php
+<?php elseif ($navTab === 'insight'):
+    // D4：洞察分区卡片与子页守卫一致，当前角色无权访问的入口不展示，避免点入 403
+    $insLinkPerms = [
+        '/cdp' => ['cdp', 'leads', 'analytics', 'settings'],
+        '/profiling' => ['profiling', 'cdp', 'analytics', 'settings'],
+        '/event-dictionary' => ['cdp', 'analytics', 'settings'],
+        '/frequency-cap' => ['cdp', 'analytics', 'settings'],
+        '/ask-data' => ['insights', 'analytics', 'cdp', 'segments', 'abtests', 'tracking', 'settings'],
+        '/insights?tab=config' => ['analytics', 'cdp', 'segments', 'abtests', 'settings'],
+        '/realtime' => ['analytics', 'settings'],
+        '/path-analysis' => ['analytics', 'settings'],
+        '/attribution' => ['analytics', 'dashboard', 'settings'],
+        '/attribution-model' => ['analytics', 'settings'],
+        '/share-kols' => ['analytics', 'dashboard', 'settings'],
+        '/ma-platforms' => ['cdp', 'settings'],
+        '/reports' => ['analytics', 'settings'],
+        '/report-subscribe' => ['analytics', 'settings'],
+        '/insights?tab=reports' => ['analytics', 'settings'],
+        '/segments' => ['segments', 'settings'],
+        '/command?tab=audience' => [],
+        '/audience-live' => ['cdp', 'settings'],
+        '/tag-rules' => ['segments', 'settings'],
+        '/destinations' => ['segments', 'settings'],
+        '/abtests' => ['abtests', 'analytics', 'settings'],
+        '/landing-pages?tab=ab' => ['landing', 'conversion', 'pages', 'settings'],
+        '/automation?tab=ab' => ['automation', 'settings'],
+    ];
+    $insLinkCan = static function (string $url) use ($insLinkPerms): bool {
+        if (!isset($insLinkPerms[$url])) return true;
+        $perms = $insLinkPerms[$url];
+        return !$perms || has_any_perm($perms);
+    };
+    $secLabelFor = ['cdp' => '🗄️ CDP 数据中台', 'analysis' => '📈 分析与归因', 'audience' => '👥 人群与标签', 'ab' => '🧪 A/B 测试'];
     $sectionShort = [
         'cdp' => '客户画像、身份合并与 CDP 通道。',
         'analysis' => '实时访客、归因与自定义报表。',
@@ -223,18 +265,42 @@ admin_header('洞澜 inFlow · ' . $tabs[$navTab]);
         ]],
         'ab' => ['🧪 A/B 测试', '受控分流、两比例 z 检验显著性与胜出版本放量；落地页与触达文案实验统一在这里看结果。', '/abtests', '进入实验管理', [
             ['/abtests', '🧪 实验与分流', '页面 / 文案 / 定价 / 转化实验'],
-            ['/landing-pages?view=ab', '🧱 落地页 A/B', '魔块 WebsFlow 落地页变体胜率检验'],
+            ['/landing-pages?tab=ab', '🧱 落地页 A/B', '魔块 WebsFlow 落地页变体胜率检验'],
             ['/automation?tab=ab', '🔄 触达文案 A/B', 'UserLoop 邮件与自动化分流检验'],
         ]],
     ];
-    foreach ($sections as $sid => [$st, $sd, $su, $sl, $cards]): ?>
+    $sections = array_filter($sections, static function (array $__sec) use ($insLinkCan): bool {
+        if ($insLinkCan((string)$__sec[2])) return true;
+        foreach (($__sec[4] ?? []) as $__card) if ($insLinkCan((string)$__card[0])) return true;
+        return false;
+    });
+?>
+    <div class="if-toolbar">
+      <div class="if-chips">
+        <?php foreach ($secLabelFor as $__sid => $__sl): if (!isset($sections[$__sid])) continue; ?>
+        <a class="if-chip" href="#<?=$__sid?>"><?=$__sl?></a>
+        <?php endforeach; ?>
+      </div>
+      <span class="text-sm text-muted">CDP 画像 <b><?=number_format((int)$ifMetrics['profiles'])?></b> · 行为事件 <b><?=number_format((int)$ifMetrics['events'])?></b> · <?=$ifMetrics['outbound_ready'] ? 'inFlow 出站已连通' : '本地 CDP 模式'?></span>
+    </div>
+
+    <?php if (in_array($insTab, $channelTabs, true)): ?>
+    <div class="card if-sec" id="channel">
+      <div class="if-sec-h" style="margin-bottom:10px"><h2>🔌 CDP × inFlow 通道</h2>
+        <div class="if-chips"><a class="if-chip<?=$insTab === 'config' ? ' on' : ''?>" href="/insights?tab=config">通道配置</a><a class="if-chip<?=$insTab === 'console' ? ' on' : ''?>" href="/insights?tab=console">inFlow 控制台</a></div>
+      </div>
+      <?php inflow_render_workspace(['base_url' => '/insights', 'sub_param' => 'tab', 'sub' => $insTab, 'embedded' => true, 'render_tabs' => false, 'post_result' => $ifPostRes]); ?>
+    </div>
+    <?php endif; ?>
+
+    <?php foreach ($sections as $sid => [$st, $sd, $su, $sl, $cards]): ?>
     <div class="card if-sec" id="<?=$sid?>">
       <div class="if-sec-h">
         <div><h2><?=htmlspecialchars($st)?></h2><p class="text-sm text-muted" style="margin:0" title="<?=htmlspecialchars($sd)?>"><?=htmlspecialchars($sectionShort[$sid])?></p></div>
-        <a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($su)?>"><?=htmlspecialchars($sl)?> →</a>
+        <?php if ($insLinkCan((string)$su)): ?><a class="btn btn-primary btn-sm" href="<?=htmlspecialchars($su)?>"><?=htmlspecialchars($sl)?> →</a><?php endif; ?>
       </div>
       <div class="if-hub-grid">
-        <?php foreach ($cards as [$cu, $ct, $cd]): ?>
+        <?php foreach ($cards as [$cu, $ct, $cd]): if (!$insLinkCan((string)$cu)) continue; ?>
         <a class="if-hub-card" href="<?=htmlspecialchars($cu)?>" title="<?=htmlspecialchars($ct . ' · ' . $cd)?>"><strong><?=htmlspecialchars($ct)?></strong><span><?=htmlspecialchars($cd)?></span></a>
         <?php endforeach; ?>
       </div>

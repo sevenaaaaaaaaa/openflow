@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/MigrationSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['export', 'ingest', 'content-hub', 'settings'], 'ingest');
 
 $types = [
     'articles' => ['label' => '文章 / CMS 内容', 'icon' => '📝', 'desc' => '从旧 CMS 导入文章（标题/正文/分类/标签/SEO/定时）'],

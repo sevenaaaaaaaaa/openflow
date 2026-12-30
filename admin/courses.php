@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CourseSystem.php';
 require_login();
-require_perm('courses');
+require_any_perm(['courses', 'ecoflow', 'settings'], 'courses');
 
 $coursesFile = DATA_DIR . '/courses/index.json';
 $courses = json_read($coursesFile);
@@ -122,26 +122,26 @@ admin_header('林下学院 LearnFlow · 课程与训练营');
 <div class="admin-layout">
   <?php admin_sidebar('courses'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4" style="flex-wrap:wrap">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h1 style="margin-bottom:0">林下学院 LearnFlow · 课程与训练营</h1>
-        <span class="of-flow-banner-tag">LearnFlow</span>
-      </div>
-      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-        <?php if ($courseTab === 'catalog'): ?>
-        <form method="post" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center">
-          <?= csrf_field() ?>
-          <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin-bottom:0">📥 导入 CSV<input type="file" name="import_csv" accept=".csv" style="display:none" onchange="this.form.submit()"></label>
-        </form>
-        <a href="?export=1" class="btn btn-ghost btn-sm">📤 导出 CSV</a>
-        <a href="/course-edit" class="btn btn-primary btn-sm">创建课程</a>
-        <?php else: ?>
-        <a href="/manage-events" class="btn btn-ghost btn-sm">活动管理 →</a>
-        <a href="/course-edit" class="btn btn-primary btn-sm">创建课程</a>
-        <?php endif; ?>
-      </div>
-    </div>
-    <p class="sub">林下学院 LearnFlow 课程目录、训练营班期与双点评、学籍台账、每日体检与防盗水印签名，统一融合在「学院与活动」中 · <?=count($courses)?> 门课程 · <?=$lfCampsCount?> 个训练营</p>
+    <?php
+    $courseHeadActions = [];
+    if ($courseTab === 'catalog') {
+        $courseHeadActions[] = ['html' => '<form method="post" enctype="multipart/form-data" style="display:inline-flex;margin:0">'
+            . csrf_field()
+            . '<label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0">📥 导入 CSV<input type="file" name="import_csv" accept=".csv" style="display:none" onchange="this.form.submit()"></label>'
+            . '</form>'];
+        $courseHeadActions[] = ['label' => '📤 导出 CSV', 'href' => '?export=1'];
+    } else {
+        $courseHeadActions[] = ['label' => '活动管理 →', 'href' => '/manage-events'];
+    }
+    $courseHeadActions[] = ['label' => '创建课程', 'href' => '/course-edit', 'class' => 'btn btn-primary btn-sm'];
+    ?>
+    <?= admin_page_head([
+        'title' => '林下学院 LearnFlow · 课程与训练营',
+        'tag' => 'LearnFlow',
+        'tagline' => '课程目录、训练营双点评、学籍台账、体检与水印签名 · ' . count($courses) . ' 门课程 · ' . $lfCampsCount . ' 个训练营',
+        'help' => ['title' => '林下学院 LearnFlow', 'text' => '林下学院 LearnFlow 课程目录、训练营班期与双点评、学籍台账、每日体检与防盗水印签名，统一融合在「学院与活动」中。'],
+        'actions' => $courseHeadActions,
+    ]) ?>
 
     <?= admin_tab_nav([
       ['label' => '课程目录 (' . count($courses) . ')', 'href' => '/manage-courses?tab=catalog', 'on' => $courseTab === 'catalog'],

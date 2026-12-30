@@ -3,7 +3,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/page-editor-config.php';
 require_once __DIR__ . '/review-lib.php';
 require_login();
-require_perm('pages');
+require_any_perm(['pages', 'content-hub', 'settings'], 'pages');
 
 $page = $_GET['page'] ?? 'index';
 $allowed = ['index', 'about', 'capability', 'courses'];
@@ -91,7 +91,7 @@ admin_header('页面编辑器 - ' . $pageNames[$page]);
     <div class="flex items-center gap-4 mb-4">
       <h1 style="margin-bottom:0"><?=htmlspecialchars($pageNames[$page])?></h1>
       <div style="margin-left:auto;display:flex;gap:8px">
-        <a href="/landing-pages" class="btn btn-primary btn-sm">魔块 WebsFlow · 落地页工场 →</a>
+        <?php if (has_any_perm(['landing', 'conversion', 'pages'])): ?><a href="/landing-pages" class="btn btn-primary btn-sm">魔块 WebsFlow · 落地页工场 →</a><?php endif; ?>
         <a href="/pages-list" class="btn btn-ghost btn-sm">← 页面列表</a>
       </div>
     </div>

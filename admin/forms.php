@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('forms');
+require_any_perm(['forms', 'automation', 'settings'], 'forms');
 
 $formsFile = DATA_DIR . '/forms/index.json';
 $forms = json_read($formsFile);

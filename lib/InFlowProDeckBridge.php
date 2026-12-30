@@ -406,7 +406,14 @@ if (!function_exists('inflow_prodeck_ensure_deck')) {
             } catch (\Throwable $e) {}
         }
 
-        $verifs = function_exists('json_read') ? (array)json_read(DATA_DIR . '/inflow/verifications.json') : [];
+        // 验证项真源必须与写入方一致（InFlowWorkspace / insight-flow 插件写 data/plugins/insight-flow/）；
+        // 此前读的是从不存在的 data/inflow/verifications.json，导致周报里的验证项恒为空。
+        $verifFile = function_exists('insight_flow_verifications_file')
+            ? insight_flow_verifications_file()
+            : (function_exists('inflow_verifications_path')
+                ? inflow_verifications_path()
+                : DATA_DIR . '/plugins/insight-flow/verifications.json');
+        $verifs = function_exists('json_read') ? (array)json_read($verifFile) : [];
         $pendingV = 0;
         $verifiedV = 0;
         $cards = [];

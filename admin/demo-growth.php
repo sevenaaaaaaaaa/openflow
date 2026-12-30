@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/DemoGrowthWorkspace.php';
-require_login(); require_perm('dashboard');
+require_login(); require_any_perm(['dashboard', 'settings'], 'dashboard');
 if ($_SERVER['REQUEST_METHOD']==='POST') { csrf_verify(); $command=(string)($_POST['command']??'reset'); $r=$command==='reset'?demo_growth_install():demo_growth_command($command); flash($r['ok']?'success':'error',$r['ok']?($command==='reset'?'Demo 数据已恢复为标准场景':'Demo Loop 已推进：'.($r['state']??$command)):'Demo 操作失败：'.($r['error']??'')); header('Location: /demo-growth'); exit; }
 $state=demo_growth_read(); $view=demo_growth_compare($state['data']); $m=$view['loop']['metrics'];
 $sim=demo_loop_state($state['data']); $phase=$sim['loop_run']['status']??'not_started';

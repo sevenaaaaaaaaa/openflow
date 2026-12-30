@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/nps-lib.php';
 require_login();
-require_perm('settings');
+require_any_perm(['nps', 'content-hub', 'settings'], 'nps');
 
 $projects = nps_get_projects();
 $message = '';

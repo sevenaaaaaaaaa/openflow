@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['scripts', 'tracking', 'analytics', 'settings'], 'tracking');
 
 $scriptsFile = DATA_DIR . '/scripts.json';
 $scripts = json_read($scriptsFile);

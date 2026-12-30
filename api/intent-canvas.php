@@ -6,7 +6,7 @@ declare(strict_types=1);
  *   GET  /api/intent-canvas?action=catalog               → 获取全部 14 个可执行后台能力节点目录
  *   POST /api/intent-canvas?action=plan                  → 自然语言需求 → 编排主画布节点链 + 下方备选能力池
  *   POST /api/intent-canvas?action=execute               → 在画布内原地执行某个节点的基础后台动作
- *   POST /api/intent-canvas?action=save_flow             → 将画布保存为 Flow（CanvasSystem/FlowWorkspace）或 Loop
+ *   POST /api/intent-canvas?action=save_flow             → 将画布保存为编排记录（CanvasSystem/FlowWorkspace，不会自动运行）或 Loop 定义
  */
 require_once dirname(__DIR__) . '/admin/config.php';
 require_once dirname(__DIR__) . '/lib/IntentCanvas.php';

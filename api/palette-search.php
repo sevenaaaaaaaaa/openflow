@@ -60,7 +60,7 @@ try {
                 'icon'        => '🧱',
                 'label'       => $label,
                 'sub'         => '/' . $slug . ' · ' . (string)($p['status'] ?? 'draft'),
-                'url'         => '/landing-pages?view=studio&slug=' . urlencode($slug),
+                'url'         => '/landing-pages?tab=studio&slug=' . urlencode($slug),
                 'drawer_kind' => 'landing_page',
                 'drawer_id'   => $slug,
             ];

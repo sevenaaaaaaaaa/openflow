@@ -6,7 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/survey-lib.php';
 require_login();
-require_perm('settings');
+require_any_perm(['survey', 'content-hub', 'settings'], 'survey');
 
 $agentFile = DATA_DIR . '/survey/agent.json';
 $agent = json_read($agentFile);

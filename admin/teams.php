@@ -12,7 +12,7 @@ require_once __DIR__ . '/../lib/ProjectSystem.php';
 require_once __DIR__ . '/../lib/TableView.php';
 require_once __DIR__ . '/../lib/CptSystem.php';
 require_login();
-require_perm('tasks');
+require_any_perm(['tasks', 'content-hub', 'settings'], 'tasks');
 
 $siteAdmin = ps_is_site_admin();
 $myUser = ps_current_user();
@@ -54,8 +54,8 @@ admin_header('Teams+');
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a href="/today" class="btn btn-s btn-sm">我的主线</a>
       <a href="/today?view=team&project=all" class="btn btn-s btn-sm">跨项目汇总</a>
-      <a href="/table-views" class="btn btn-s btn-sm">多维表格视图</a>
-      <a href="/cpt" class="btn btn-s btn-sm">自定义内容类型</a>
+      <?php if (has_any_perm(['cpt', 'content-hub', 'settings'])): ?><a href="/table-views" class="btn btn-s btn-sm">多维表格视图</a>
+      <a href="/cpt" class="btn btn-s btn-sm">自定义内容类型</a><?php endif; ?>
       <a href="/today?view=team" class="btn btn-p btn-sm">进入团队视角</a>
     </div>
   </div>
@@ -126,7 +126,7 @@ admin_header('Teams+');
       <p class="teams-desc">同一批记录五种看法：表格看全貌、看板看进度、日历看排期、甘特看时间跨度、树看层级。</p>
       <div class="teams-acts">
         <?php foreach (tv_views() as $vk => $vl): ?>
-        <a href="/table-views?view=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a>
+        <?php if (has_any_perm(['cpt', 'content-hub', 'settings'])): ?><a href="/table-views?view=<?=$vk?>" class="btn btn-s btn-sm"><?=htmlspecialchars($vl)?></a><?php endif; ?>
         <?php endforeach; ?>
       </div>
     </div>
@@ -134,8 +134,8 @@ admin_header('Teams+');
       <div class="teams-card-h"><b>内容类型</b><span class="pill"><?=count($cptTypes)?> 个</span></div>
       <p class="teams-desc">自定义类型 + 关联 / 汇总 / 查值字段 + 层级（自关联即层级）。这是多维表格的底座。</p>
       <div class="teams-acts">
-        <a href="/cpt" class="btn btn-s btn-sm">管理类型与记录</a>
-        <?php if ($cptTypes !== []): ?><a href="/table-views" class="btn btn-s btn-sm">看记录</a><?php endif; ?>
+        <?php if (has_any_perm(['cpt', 'content-hub', 'settings'])): ?><a href="/cpt" class="btn btn-s btn-sm">管理类型与记录</a>
+        <?php if ($cptTypes !== []): ?><a href="/table-views" class="btn btn-s btn-sm">看记录</a><?php endif; ?><?php endif; ?>
       </div>
     </div>
   </div>

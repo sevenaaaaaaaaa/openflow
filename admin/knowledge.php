@@ -5,7 +5,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/KnowledgeSystem.php';
 require_login();
-require_perm('settings');
+require_any_perm(['knowledge', 'settings'], 'knowledge');
 
 $docs = knowledge_get();
 $message = '';

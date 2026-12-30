@@ -107,6 +107,17 @@ if (!function_exists('insight_store_ensure')) {
         ];
         $payload = json_decode((string)$r['payload_json'], true);
         $out['created_at'] = is_array($payload) ? (string)($payload['created_at'] ?? '') : '';
+        // 建议动作：后台洞察卡与 promote 表单直接读 recommended_action（此前恒为空，promote 只能带空动作）
+        $out['recommended_action'] = '';
+        $first = $out['actions'][0] ?? null;
+        if (is_array($first)) {
+            $out['recommended_action'] = trim((string)($first['title'] ?? $first['detail'] ?? $first['action'] ?? ''));
+        } elseif (is_string($first)) {
+            $out['recommended_action'] = trim($first);
+        }
+        if ($out['recommended_action'] === '' && is_array($payload)) {
+            $out['recommended_action'] = trim((string)($payload['recommended_action'] ?? ''));
+        }
         return $out;
     }
 

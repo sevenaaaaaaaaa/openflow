@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/config.php';
 require_login();
-require_perm('settings');
+require_any_perm(['plugins', 'ecoflow', 'settings'], 'plugins');
 
 require_once __DIR__ . '/../lib/PluginSystem.php';
 require_once __DIR__ . '/../lib/FamilyRegistry.php';
@@ -115,7 +115,7 @@ admin_header('能力与插件中心');
         <p class="sub">OpenFlow Platform v3 · 按需选配 Flow 引擎、Studio 桌面连接器与跨语言生态插件，禁用即无损降级</p>
       </div>
       <div style="display:flex;gap:8px">
-        <a href="/matrix" class="btn btn-ghost btn-sm">账号互通 / SSO</a>
+        <?php if (has_perm('settings')): ?><a href="/matrix" class="btn btn-ghost btn-sm">账号互通 / SSO</a><?php endif; ?>
         <a href="?discover=1" class="btn btn-ghost btn-sm">发现 GitHub 生态插件</a>
       </div>
     </div>
@@ -180,8 +180,16 @@ admin_header('能力与插件中心');
               <a href="?toggle=<?=urlencode($pid)?>&csrf_token=<?=urlencode(csrf_token())?>" class="btn <?=$isOn ? 'btn-ghost' : 'btn-primary'?> btn-sm"><?=$isOn ? '关闭' : '开启'?></a>
               <?php if ($isOn):
                 $mergedWb = function_exists('admin_nav_merged_workbenches') ? (admin_nav_merged_workbenches()[$pid] ?? null) : null;
+                $wbUrl = is_array($mergedWb) ? (string)($mergedWb['url'] ?? '') : '';
+                $wbCan = true;
+                if (str_starts_with($wbUrl, '/content-hub')) $wbCan = admin_workspace_can('content-hub');
+                elseif (str_starts_with($wbUrl, '/landing-pages')) $wbCan = has_any_perm(['landing', 'conversion', 'pages']);
+                elseif (str_starts_with($wbUrl, '/insights')) $wbCan = admin_workspace_can('insights');
+                elseif (str_starts_with($wbUrl, '/automation')) $wbCan = admin_workspace_can('automation');
+                elseif (str_starts_with($wbUrl, '/commerce')) $wbCan = has_any_perm(['commerce', 'ecoflow', 'settings']);
+                elseif (str_starts_with($wbUrl, '/manage-courses')) $wbCan = has_any_perm(['courses', 'ecoflow', 'settings']);
               ?>
-                <?php if ($mergedWb): ?>
+                <?php if ($mergedWb && $wbCan): ?>
                 <a href="<?=htmlspecialchars($mergedWb['url'])?>" class="btn btn-primary btn-sm">打开工作台</a>
                 <?php endif; ?>
                 <a href="/plugin-admin/<?=urlencode($pid)?>" class="btn btn-ghost btn-sm"><?=$mergedWb ? '配置与诊断' : '配置'?></a>
