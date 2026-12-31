@@ -55,6 +55,277 @@ function inflow_promote_action(string $insightId, string $title, string $recomme
 }
 
 /**
+ * 二期 6：从洞察卡一键「建选题」——真实落库 MFlow 生产看板任务并挂入 14 天验证。
+ *
+ * @return array<string,mixed>
+ */
+function inflow_create_topic_from_insight(string $insightId, string $title, string $recommendedAction = '', string $severity = 'medium'): array {
+    $title = trim($title);
+    if ($insightId === '' || $title === '') {
+        return ['ok' => false, 'error' => 'missing_insight_or_title'];
+    }
+    if (!function_exists('mflow_task_upsert') && is_file(__DIR__ . '/MFlowFactory.php')) {
+        require_once __DIR__ . '/MFlowFactory.php';
+    }
+    if (!function_exists('mflow_task_upsert')) {
+        return ['ok' => false, 'error' => 'mflow_unavailable'];
+    }
+    $taskRes = mflow_task_upsert([
+        'title'     => $title,
+        'stage'     => 'queued',
+        'priority'  => $severity === 'high' ? 'high' : 'normal',
+        'source'    => 'inflow_insight',
+        'source_id' => $insightId,
+        'excerpt'   => $recommendedAction !== '' ? ('洞察建议：' . $recommendedAction) : '',
+    ]);
+    if (empty($taskRes['ok'])) {
+        return ['ok' => false, 'error' => (string)($taskRes['error'] ?? 'task_create_failed')];
+    }
+    $taskId = (string)($taskRes['task']['id'] ?? ($taskRes['id'] ?? ''));
+    $verif = inflow_promote_action($insightId, $title, $recommendedAction !== '' ? $recommendedAction : '已转入 MFlow 选题看板', $severity);
+    // 把 task_id 挂到验证记录上，方便到期自动结算核对分发/发布事实
+    if ($taskId !== '' && !empty($verif['action_id'])) {
+        json_update(inflow_verifications_path(), static function (array $list) use ($verif, $taskId): array {
+            foreach ($list as $i => $row) {
+                if (is_array($row) && (string)($row['action_id'] ?? '') === (string)$verif['action_id']) {
+                    $list[$i]['kind'] = 'topic';
+                    $list[$i]['task_id'] = $taskId;
+                    break;
+                }
+            }
+            return $list;
+        });
+    }
+    return ['ok' => true, 'task_id' => $taskId, 'action_id' => (string)($verif['action_id'] ?? ''), 'url' => '/flow?tab=board'];
+}
+
+/**
+ * 二期 6：从洞察卡一键「建触达」——真实创建 UserLoop 增长 Loop 并挂入 14 天验证。
+ *
+ * @return array<string,mixed>
+ */
+function inflow_create_reach_from_insight(string $insightId, string $title, string $recommendedAction = '', string $severity = 'medium', string $operator = 'admin'): array {
+    $title = trim($title);
+    if ($insightId === '' || $title === '') {
+        return ['ok' => false, 'error' => 'missing_insight_or_title'];
+    }
+    if (!function_exists('ulo_loop_create') && is_file(__DIR__ . '/UserLoopEngine.php')) {
+        require_once __DIR__ . '/UserLoopEngine.php';
+    }
+    if (!function_exists('ulo_loop_create')) {
+        return ['ok' => false, 'error' => 'userloop_unavailable'];
+    }
+    $body = $recommendedAction !== ''
+        ? "你好 {name}，\n\n{$recommendedAction}"
+        : "你好 {name}，\n\n关于「{$title}」，我们为你准备了最新更新与实用资料。";
+    $loopRes = ulo_loop_create([
+        'name'        => mb_substr($title, 0, 60),
+        'source'      => 'inflow_insight',
+        'audience'    => ['type' => 'active_unpurchased', 'days' => 30],
+        'action'      => ['type' => 'send_email', 'subject' => $title, 'body' => $body],
+        'goal_event'  => 'purchase',
+        'window_days' => 14,
+    ], $operator);
+    if (empty($loopRes['ok'])) {
+        return ['ok' => false, 'error' => (string)($loopRes['error'] ?? 'loop_create_failed')];
+    }
+    $loopId = (string)($loopRes['loop']['id'] ?? '');
+    $verif = inflow_promote_action($insightId, $title, $recommendedAction !== '' ? $recommendedAction : '已转入 UserLoop 增长触达', $severity);
+    if ($loopId !== '' && !empty($verif['action_id'])) {
+        json_update(inflow_verifications_path(), static function (array $list) use ($verif, $loopId): array {
+            foreach ($list as $i => $row) {
+                if (is_array($row) && (string)($row['action_id'] ?? '') === (string)$verif['action_id']) {
+                    $list[$i]['kind'] = 'reach';
+                    $list[$i]['loop_id'] = $loopId;
+                    break;
+                }
+            }
+            return $list;
+        });
+    }
+    return ['ok' => true, 'loop_id' => $loopId, 'action_id' => (string)($verif['action_id'] ?? ''), 'url' => '/automation?tab=loop'];
+}
+
+/**
+ * 二期 8：14 天验证项到期自动结算（供 FlowCron 定时调用或手动触发）。
+ *
+ * 核对下游真实业务事实：
+ *   1. 关联 UserLoop（loop_id）已有已结案轮次（effective / ineffective）→ 直接沿用其真实结论
+ *   2. 关联 ActionExecutor（of_action_executions）已结案 → 沿用其真实结论
+ *   3. 关联 MFlow 任务（task_id 或 source_id=insight_id）已发布且分发回流有访问/转化 → 判 effective
+ *   4. 若到期仍无上述有效证据 → 自动结算为 ineffective（标记 auto_settled=true 并写明原因）
+ *
+ * @return array{ok:bool,checked:int,settled:int,effective:int,ineffective:int,items:list<array<string,mixed>>}
+ */
+function inflow_settle_due_verifications(?int $nowTs = null, bool $force = false): array {
+    $now = $nowTs ?? time();
+    $path = inflow_verifications_path();
+    $list = json_read($path);
+    if (!is_array($list) || !$list) {
+        return ['ok' => true, 'checked' => 0, 'settled' => 0, 'effective' => 0, 'ineffective' => 0, 'items' => []];
+    }
+
+    $checked = 0;
+    $settled = [];
+    $effectiveCount = 0;
+    $ineffectiveCount = 0;
+    $dirty = false;
+
+    foreach ($list as $i => $row) {
+        if (!is_array($row) || (string)($row['status'] ?? '') !== 'pending_verify') continue;
+        $checked++;
+        $dueTs = strtotime((string)($row['verify_due_at'] ?? '')) ?: 0;
+        $isDue = $force || ($dueTs > 0 && $now >= $dueTs);
+
+        $verdict = '';
+        $reason = '';
+
+        // 证据 1：关联 UserLoop 轮次回验结论
+        $loopId = trim((string)($row['loop_id'] ?? ''));
+        if ($loopId !== '') {
+            try {
+                if (!function_exists('ulo_loop_rounds') && is_file(__DIR__ . '/UserLoopEngine.php')) {
+                    require_once __DIR__ . '/UserLoopEngine.php';
+                }
+                if (function_exists('ulo_loop_rounds')) {
+                    foreach (ulo_loop_rounds($loopId, 10) as $rd) {
+                        $rs = (string)($rd['status'] ?? '');
+                        if ($rs === 'effective') {
+                            $verdict = 'effective';
+                            $reason = '关联 UserLoop 轮次已回验有效：' . (string)($rd['note'] ?? '');
+                            break;
+                        }
+                        if ($rs === 'ineffective' && $isDue) {
+                            $verdict = 'ineffective';
+                            $reason = '关联 UserLoop 轮次回验未达预期：' . (string)($rd['note'] ?? '');
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        // 证据 2：关联 ActionExecutor 执行核验结论
+        $aid = trim((string)($row['action_id'] ?? ''));
+        if ($verdict === '' && $aid !== '') {
+            try {
+                $t = Database::query("SELECT name FROM sqlite_master WHERE type='table' AND name='of_action_executions' LIMIT 1");
+                if ($t) {
+                    $aeRows = Database::query(
+                        "SELECT status, verify_note FROM of_action_executions WHERE decision_id = ? OR target_ref = ? ORDER BY executed_at DESC LIMIT 3",
+                        [$aid, (string)($row['insight_id'] ?? '')]
+                    );
+                    foreach ($aeRows as $ar) {
+                        $as = (string)($ar['status'] ?? '');
+                        if ($as === 'verified_effective') {
+                            $verdict = 'effective';
+                            $reason = '关联执行核验有效：' . (string)($ar['verify_note'] ?? '');
+                            break;
+                        }
+                        if ($as === 'verified_ineffective' && $isDue) {
+                            $verdict = 'ineffective';
+                            $reason = '关联执行核验未达预期：' . (string)($ar['verify_note'] ?? '');
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        // 证据 3：关联 MFlow 任务已发布且分发效果回流有访问/线索/转化
+        $taskId = trim((string)($row['task_id'] ?? ''));
+        $iid = trim((string)($row['insight_id'] ?? ''));
+        if ($verdict === '' && ($taskId !== '' || $iid !== '')) {
+            try {
+                if (!function_exists('mflow_task_get') && is_file(__DIR__ . '/MFlowFactory.php')) {
+                    require_once __DIR__ . '/MFlowFactory.php';
+                }
+                if (function_exists('mflow_factory_ensure')) {
+                    mflow_factory_ensure();
+                    $tRow = null;
+                    if ($taskId !== '' && function_exists('mflow_task_get')) {
+                        $tRow = mflow_task_get($taskId);
+                    } elseif ($iid !== '') {
+                        $found = Database::query("SELECT * FROM mf_tasks WHERE source_id = ? LIMIT 1", [$iid]);
+                        if ($found) $tRow = $found[0];
+                    }
+                    if (is_array($tRow) && (string)($tRow['stage'] ?? '') === 'published') {
+                        $tid = (string)$tRow['id'];
+                        $dists = function_exists('mflow_distribution_list') ? mflow_distribution_list(['task_id' => $tid, 'project_id' => '*'], 50) : [];
+                        $totVisits = 0; $totConv = 0; $totLeads = 0;
+                        foreach ($dists as $d) {
+                            $m = is_array($d['metrics'] ?? null) ? $d['metrics'] : [];
+                            $totVisits += (int)($m['visits'] ?? 0) + (int)($m['opens'] ?? 0) + (int)($m['clicks'] ?? 0);
+                            $totLeads += (int)($m['leads'] ?? 0);
+                            $totConv += (int)($m['conversions'] ?? 0);
+                        }
+                        if ($totConv > 0 || $totLeads > 0 || $totVisits > 0) {
+                            $verdict = 'effective';
+                            $reason = "关联 MFlow 内容已发布并产生分发效果（访问/互动 {$totVisits} · 线索 {$totLeads} · 转化 {$totConv}）";
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        // 到期仍无正向证据 → 自动结算为 ineffective
+        if ($verdict === '' && $isDue) {
+            $verdict = 'ineffective';
+            $reason = '14 天验证期满，未检测到关联触达/内容产生有效转化，自动结算为未达预期';
+        }
+
+        if ($verdict !== '') {
+            $list[$i]['status'] = $verdict;
+            $list[$i]['verified_at'] = gmdate('Y-m-d\TH:i:s\Z', $now);
+            $list[$i]['auto_settled'] = true;
+            $list[$i]['settlement_note'] = $reason;
+            $dirty = true;
+            if ($verdict === 'effective') $effectiveCount++;
+            else $ineffectiveCount++;
+            $settled[] = [
+                'action_id'  => $aid,
+                'insight_id' => $iid,
+                'status'     => $verdict,
+                'reason'     => $reason,
+            ];
+
+            try {
+                EventBus::publish('action.completed', [
+                    'action_id'    => $aid,
+                    'insight_id'   => $iid,
+                    'status'       => $verdict,
+                    'auto_settled' => true,
+                    'reason'       => $reason,
+                ], 'plugin:insight-flow');
+            } catch (\Throwable $e) {}
+
+            // 若配置了远端 inFlow 出站，自动回传验证结论
+            try {
+                $p = plugin('insight-flow');
+                if ($iid !== '' && function_exists('insight_flow_outbound_ready') && insight_flow_outbound_ready($p)) {
+                    $env = insight_flow_feedback_envelope(
+                        ['insight_id' => $iid, 'action_id' => $aid, 'status' => $verdict, 'note' => $reason],
+                        (string)$p->get('workspace_id', 'default')
+                    );
+                    if ($env) insight_flow_send($p, $env);
+                }
+            } catch (\Throwable $e) {}
+        }
+    }
+
+    if ($dirty) {
+        json_write($path, $list);
+    }
+
+    return [
+        'ok'          => true,
+        'checked'     => $checked,
+        'settled'     => count($settled),
+        'effective'   => $effectiveCount,
+        'ineffective' => $ineffectiveCount,
+        'items'       => $settled,
+    ];
+}
+
+/**
  * 处理 inFlow 洞察工作台 POST 表单动作（配置保存 / 推入主线 / 14 天验证回流）。
  *
  * @return array{msg:string,type:string}
@@ -64,7 +335,7 @@ function inflow_handle_post(): array {
         return ['msg' => '', 'type' => 'success'];
     }
     $act = (string)($_POST['if_act'] ?? $_POST['act'] ?? '');
-    if (!in_array($act, ['save_cfg', 'promote', 'verify'], true)) {
+    if (!in_array($act, ['save_cfg', 'promote', 'verify', 'create_topic', 'create_reach', 'settle_due'], true)) {
         return ['msg' => '', 'type' => 'success'];
     }
     csrf_verify();
@@ -89,6 +360,30 @@ function inflow_handle_post(): array {
             (string)($_POST['severity'] ?? 'high')
         );
         $out = ['msg' => '已加入今日主线并启动 14 天效果验证窗口。', 'type' => 'success'];
+    } elseif ($act === 'create_topic' && !empty($_POST['insight_id'])) {
+        $tr = inflow_create_topic_from_insight(
+            (string)$_POST['insight_id'],
+            (string)($_POST['title'] ?? ''),
+            (string)($_POST['recommended_action'] ?? ''),
+            (string)($_POST['severity'] ?? 'high')
+        );
+        $out = !empty($tr['ok'])
+            ? ['msg' => '已从洞察创建 MFlow 选题任务（' . (string)$tr['task_id'] . '）并纳入 14 天验证，可前往内容生产看板查看。', 'type' => 'success']
+            : ['msg' => '建选题失败：' . (string)($tr['error'] ?? ''), 'type' => 'error'];
+    } elseif ($act === 'create_reach' && !empty($_POST['insight_id'])) {
+        $rr = inflow_create_reach_from_insight(
+            (string)$_POST['insight_id'],
+            (string)($_POST['title'] ?? ''),
+            (string)($_POST['recommended_action'] ?? ''),
+            (string)($_POST['severity'] ?? 'high'),
+            (string)($_SESSION['admin_user'] ?? 'admin')
+        );
+        $out = !empty($rr['ok'])
+            ? ['msg' => '已从洞察创建 UserLoop 触达 Loop（' . (string)$rr['loop_id'] . '）并纳入 14 天验证，可前往自动化 Loop 中心运行。', 'type' => 'success']
+            : ['msg' => '建触达失败：' . (string)($rr['error'] ?? ''), 'type' => 'error'];
+    } elseif ($act === 'settle_due') {
+        $sr = inflow_settle_due_verifications();
+        $out = ['msg' => '验证结算完成：检查 ' . (int)$sr['checked'] . ' 项，自动结算 ' . (int)$sr['settled'] . ' 项（有效 ' . (int)$sr['effective'] . ' · 未达预期 ' . (int)$sr['ineffective'] . '）。', 'type' => 'success'];
     } elseif ($act === 'verify' && !empty($_POST['action_id'])) {
         $aid = (string)$_POST['action_id'];
         $st = in_array((string)($_POST['status'] ?? ''), ['effective', 'ineffective', 'dismissed'], true)
@@ -239,7 +534,25 @@ function inflow_render_workspace(array $opts = []): void {
               <td><span class="badge badge-gray"><?=htmlspecialchars((string)($ins['severity'] ?? 'info'))?></span></td>
               <td><strong><?=htmlspecialchars((string)($ins['title'] ?? $ins['insight_id'] ?? ''))?></strong><div class="text-sm text-muted"><?=htmlspecialchars(mb_substr((string)($ins['summary'] ?? ''), 0, 120))?></div></td>
               <td class="text-sm"><?=htmlspecialchars((string)($ins['recommended_action'] ?? '-'))?></td>
-              <td>
+              <td style="white-space:nowrap">
+                <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'feed']))?>" style="display:inline">
+                  <?=csrf_field()?>
+                  <input type="hidden" name="if_act" value="create_topic">
+                  <input type="hidden" name="insight_id" value="<?=htmlspecialchars((string)($ins['insight_id'] ?? ''))?>">
+                  <input type="hidden" name="title" value="<?=htmlspecialchars((string)($ins['title'] ?? ''))?>">
+                  <input type="hidden" name="recommended_action" value="<?=htmlspecialchars((string)($ins['recommended_action'] ?? ''))?>">
+                  <input type="hidden" name="severity" value="<?=htmlspecialchars((string)($ins['severity'] ?? 'high'))?>">
+                  <button class="btn btn-primary btn-sm">建选题</button>
+                </form>
+                <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'feed']))?>" style="display:inline">
+                  <?=csrf_field()?>
+                  <input type="hidden" name="if_act" value="create_reach">
+                  <input type="hidden" name="insight_id" value="<?=htmlspecialchars((string)($ins['insight_id'] ?? ''))?>">
+                  <input type="hidden" name="title" value="<?=htmlspecialchars((string)($ins['title'] ?? ''))?>">
+                  <input type="hidden" name="recommended_action" value="<?=htmlspecialchars((string)($ins['recommended_action'] ?? ''))?>">
+                  <input type="hidden" name="severity" value="<?=htmlspecialchars((string)($ins['severity'] ?? 'high'))?>">
+                  <button class="btn btn-secondary btn-sm">建触达</button>
+                </form>
                 <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'feed']))?>" style="display:inline">
                   <?=csrf_field()?>
                   <input type="hidden" name="if_act" value="promote">
@@ -247,7 +560,7 @@ function inflow_render_workspace(array $opts = []): void {
                   <input type="hidden" name="title" value="<?=htmlspecialchars((string)($ins['title'] ?? ''))?>">
                   <input type="hidden" name="recommended_action" value="<?=htmlspecialchars((string)($ins['recommended_action'] ?? ''))?>">
                   <input type="hidden" name="severity" value="<?=htmlspecialchars((string)($ins['severity'] ?? 'high'))?>">
-                  <button class="btn btn-primary btn-sm">推入主线 & 14 天验证</button>
+                  <button class="btn btn-ghost btn-sm">推入主线 & 14 天验证</button>
                 </form>
               </td>
             </tr>
@@ -258,7 +571,14 @@ function inflow_render_workspace(array $opts = []): void {
       </div>
     <?php elseif ($sub === 'verify'): ?>
       <div class="card" data-provider="insight-flow">
-        <h2>14 天效果验证队列</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <h2 style="margin:0">14 天效果验证队列</h2>
+          <form method="post" action="<?=htmlspecialchars($mkUrl([$subParam => 'verify']))?>" style="margin:0">
+            <?=csrf_field()?>
+            <input type="hidden" name="if_act" value="settle_due">
+            <button class="btn btn-ghost btn-sm">↻ 立即结算到期验证</button>
+          </form>
+        </div>
         <?php if (!$verifs): ?>
           <?=empty_state('暂无待验证动作', '从「外部情报流」把高优洞察推入主线后，系统会自动创建 14 天验证窗口并在确认后回流给 CDP 与 inFlow。', '查看外部情报流', $mkUrl([$subParam => 'feed']))?>
         <?php else: ?>

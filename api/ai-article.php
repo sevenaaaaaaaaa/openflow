@@ -36,9 +36,24 @@ $prompts = [
 ];
 $user = ($action === 'title' || $action === 'summary' ? ("原标题：" . ($title ?: '') . "\n") : '') . "内容：\n" . mb_substr($content, 0, 6000);
 
-$r = AiCenter::chat($prompts[$action], $user, ['feature'=>'ai_article', 'tier'=>'admin', 'max_tokens'=>2000]);
+// 知识库进写作链路（二期 4）：写作时引用知识库并带出处；use_kb=0 可关闭
+$kbSources = [];
+$system = $prompts[$action];
+if (($input['use_kb'] ?? '1') !== '0' && $content !== '') {
+    require_once __DIR__ . '/../lib/KnowledgeSystem.php';
+    if (function_exists('knowledge_build_context_cited')) {
+        $kb = knowledge_build_context_cited(($title !== '' ? $title . ' ' : '') . mb_substr($content, 0, 500), 3);
+        if (!empty($kb['context'])) {
+            $system .= "\n\n" . $kb['context'];
+            $kbSources = (array)($kb['sources'] ?? []);
+        }
+    }
+}
+
+$r = AiCenter::chat($system, $user, ['feature'=>'ai_article', 'tier'=>'admin', 'max_tokens'=>2000]);
 echo json_encode([
     'ok' => $r['ok'] ?? false,
     'text' => $r['text'] ?? '',
     'error' => $r['error'] ?? '',
+    'sources' => $kbSources,
 ], JSON_UNESCAPED_UNICODE);

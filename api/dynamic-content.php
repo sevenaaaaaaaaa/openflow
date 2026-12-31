@@ -29,6 +29,19 @@ switch ($action) {
         ], JSON_UNESCAPED_UNICODE);
         break;
 
+    case 'impression':
+        // 批量曝光回报：页面内联规则时由前端一次性上报，避免每次渲染都写统计文件
+        $ids = $_POST['rule_ids'] ?? [];
+        if (is_string($ids)) $ids = [$ids];
+        if (is_array($ids)) {
+            foreach ($ids as $rid) {
+                $rid = trim((string)$rid);
+                if ($rid !== '') DynamicContent::trackImpression($rid, (string)($_POST['page'] ?? ''));
+            }
+        }
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        break;
+
     case 'track_click':
         $ruleId = $_POST['rule_id'] ?? '';
         $actionType = $_POST['action_type'] ?? '';

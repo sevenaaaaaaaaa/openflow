@@ -227,6 +227,20 @@ if (!function_exists('flow_cron_state_file')) {
                 $fwRes = [];
                 if ($force || ($now - $lastAeTs) >= 900) {
                     $fwRes['action_verify'] = ae_verify_due($now);
+                    // 二期 8：inFlow 14 天验证项到期自动结算
+                    if (is_file(__DIR__ . '/InFlowWorkspace.php')) {
+                        require_once __DIR__ . '/InFlowWorkspace.php';
+                        if (function_exists('inflow_settle_due_verifications')) {
+                            $fwRes['inflow_verify'] = inflow_settle_due_verifications($now);
+                        }
+                    }
+                    // 二期 6：MFlow 分发效果按 UTM 定期回流
+                    if (is_file(__DIR__ . '/MFlowFactory.php')) {
+                        require_once __DIR__ . '/MFlowFactory.php';
+                        if (function_exists('mflow_distribution_sync_metrics')) {
+                            $fwRes['dist_metrics'] = mflow_distribution_sync_metrics();
+                        }
+                    }
                     $state['growth_flywheel']['ae_ts'] = $now;
                 }
                 if ($force || $lastFwDate !== $today) {

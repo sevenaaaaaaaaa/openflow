@@ -31,6 +31,7 @@ function mcp_tool_meta(): array {
     return [
         // ── 只读 ──
         'articles_list'            => ['read',  'articles',  '列出文章'],
+        'knowledge_search'         => ['read',  'knowledge', '知识库检索'],
         'article_get'              => ['read',  'articles',  '读取文章'],
         'members_list'             => ['read',  'users',     '列出会员'],
         'leads_count'              => ['read',  'crm',       '线索统计'],

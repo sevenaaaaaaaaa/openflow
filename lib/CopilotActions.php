@@ -12,18 +12,24 @@ declare(strict_types=1);
 
 /** 流程白名单：触发器 + 动作 + 字段，既喂给 LLM 也用于落库前校验 */
 function copilot_flow_schema(): array {
+    if (!class_exists('EventAliases')) {
+        $ea = __DIR__ . '/EventAliases.php';
+        if (is_file($ea)) require_once $ea;
+    }
+    $triggers = class_exists('EventAliases') ? EventAliases::canonicalTriggerList() : [];
+    // 兼容已有别名的自然语言解析与旧流程（不重命名，只叠加兼容）
+    $triggers = array_merge($triggers, [
+        'register'              => '注册（别名）',
+        'user_register'         => '用户注册（别名）',
+        'user_registered'       => '注册完成（别名）',
+        'course_buy'            => '购买课程（别名）',
+        'newsletter_subscribed' => '订阅 newsletter（别名）',
+        'login'                 => '登录',
+        'share'                 => '分享',
+        'cron'                  => '定时',
+    ]);
     return [
-        'triggers' => [
-            'purchase' => '购买成功', 'register' => '注册', 'member_register' => '注册成为会员',
-            'login' => '登录', 'form_submit' => '提交表单', 'newsletter_subscribed' => '订阅newsletter',
-            'course_complete' => '课程完课', 'course_start' => '开始课程', 'course_enroll' => '报名课程',
-            'lesson_complete' => '学完一节', 'page_view' => '页面浏览', 'article_view' => '文章阅读',
-            'element_click' => '元素点击', 'download' => '下载', 'share' => '分享',
-            'segment_enter' => '进入分群', 'segment_exit' => '离开分群', 'refund' => '退款',
-            'crm_stage_change' => 'CRM阶段变更', 'nps_submit' => 'NPS提交', 'tool_use' => '工具使用',
-            'event_register' => '活动报名',
-            'role_selected' => '选择角色', 'cron' => '定时',
-        ],
+        'triggers' => $triggers,
         'actions' => [
             'send_email'   => ['subject' => 'string', 'content' => 'text', 'delay_minutes' => 'int'],
             'delay'        => ['delay_minutes' => 'int'],
@@ -202,7 +208,8 @@ function copilot_create_flow(array $flow): array {
     require_once __DIR__ . '/AutomationSystem.php';
     $flows = automation_get();
     $clean['id'] = 'flow_' . date('YmdHis') . substr(bin2hex(random_bytes(4)), 0, 6);
-    $clean['enabled'] = true;
+    // 不允许草率上线：一律默认停用，由人在自动化流程里确认后再启用（2026-12-31 口径）
+    $clean['enabled'] = false;
     $clean['created_at'] = date('Y-m-d H:i:s');
     $clean['updated_at'] = date('Y-m-d H:i:s');
     $clean['source'] = 'copilot';

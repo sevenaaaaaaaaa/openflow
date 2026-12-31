@@ -1339,7 +1339,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261230a');   // 20261230a: 画布保存改称「编排记录」并写明不会自动运行
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261231a');   // 20261231a: 画布加「生成自动化草稿」（需确认、默认停用）
 
 function admin_header(string $title): void {
 security_headers();
@@ -2621,6 +2621,50 @@ function fcEscape(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
+// 确认创建自动化：必须显式确认 + CSRF，落库默认停用（不允许草率上线）
+function fcConfirmFlow(btn) {
+  var fid = btn.getAttribute('data-fc-confirm');
+  var flow = (window.__fcFlows || {})[fid];
+  if (!flow) return;
+  var go = function () {
+    btn.disabled = true;
+    fetch('/api/assistant?action=confirm_flow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ _csrf_token: window.OF_CSRF || '', flow: flow })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      btn.disabled = false;
+      var body = document.getElementById('fcHelperBody');
+      if (!body) return;
+      if (d && d.ok) {
+        body.insertAdjacentHTML('beforeend', fcMsgHtml('bot', '✅ 已创建自动化「' + (d.name || '') + '」（默认停用）。确认内容后再启用。'));
+        body.insertAdjacentHTML('beforeend', '<div class="fc-msg-acts"><a class="fc-act-btn" href="' + fcEscape(d.manage_url || '/automation?tab=flows') + '">去自动化流程管理 →</a></div>');
+      } else {
+        body.insertAdjacentHTML('beforeend', fcMsgHtml('bot', '😅 创建失败：' + ((d && d.error) || '未知错误')));
+      }
+      body.scrollTop = body.scrollHeight;
+    }).catch(function () { btn.disabled = false; });
+  };
+  if (window.ofConfirm) {
+    window.ofConfirm({
+      title: '创建自动化流程',
+      message: '将创建「' + (flow.name || '未命名') + '」，默认停用，需你在自动化流程里确认后再启用。',
+      okText: '确认创建'
+    }).then(function (ok) { if (ok) go(); });
+  } else if (window.confirm('确认创建该自动化流程（默认停用）？')) {
+    go();
+  }
+}
+document.addEventListener('click', function (ev) {
+  var t = ev.target && ev.target.closest ? ev.target : null;
+  if (!t) return;
+  var cbtn = t.closest('[data-fc-confirm]');
+  if (cbtn) { fcConfirmFlow(cbtn); return; }
+  var kbtn = t.closest('[data-fc-canvas]');
+  if (kbtn && window.ofAgentOpen) {
+    window.ofAgentOpen({ intent: kbtn.getAttribute('data-fc-canvas') || '' });
+  }
+});
 function renderSuggestions() {
   var box = document.getElementById('fcHelperSuggest');
   box.innerHTML = FC_HELPER.suggestions.slice(0, 4).map(function(s) {
@@ -2656,6 +2700,15 @@ function fcHelperSend() {
       if (d.actions && d.actions.length) {
         replyHtml = replyHtml.slice(0, -5) + '<div class="fc-msg-acts">' +
           (d.actions || []).map(function(a) {
+            if (a.kind === 'confirm_flow') {
+              window.__fcFlows = window.__fcFlows || {};
+              var fid = 'f' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+              window.__fcFlows[fid] = a.flow;
+              return '<button type="button" class="fc-act-btn" data-fc-confirm="' + fid + '" title="' + fcEscape(a.summary || '') + '">' + fcEscape(a.icon || '') + ' ' + fcEscape(a.label) + '</button>';
+            }
+            if (a.kind === 'agent_canvas') {
+              return '<button type="button" class="fc-act-btn" data-fc-canvas="' + fcEscape(a.intent || '') + '">' + fcEscape(a.icon || '') + ' ' + fcEscape(a.label) + '</button>';
+            }
             return '<a href="' + fcEscape(a.url) + '" class="fc-act-btn">' + fcEscape(a.icon || '') + ' ' + fcEscape(a.label) + ' →</a>';
           }).join('') + '</div></div>';
       }

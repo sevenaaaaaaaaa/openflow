@@ -12,7 +12,11 @@ $emailId = trim($_GET['e'] ?? '');
 $type = $_GET['t'] ?? 'open';
 
 if ($campaign !== '' && $emailId !== '') {
-    try { mailc_track($campaign, $emailId, $type === 'click' ? 'click' : 'open'); } catch (Throwable $e) {}
+    try {
+        $evType = $type === 'click' ? 'click' : 'open';
+        $targetUrl = $evType === 'click' ? urldecode((string)($_GET['u'] ?? '')) : '';
+        mailc_record_engagement($campaign, $emailId, $evType, $targetUrl);
+    } catch (Throwable $e) {}
 }
 
 if ($type === 'click') {

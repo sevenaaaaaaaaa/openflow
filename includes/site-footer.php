@@ -69,6 +69,12 @@ if (!function_exists('of_footer')) {
     <div class="f-bottom"><span><?=htmlspecialchars($copy)?></span><?php if (function_exists('i18n_enabled') && i18n_enabled()): ?><?=i18n_switcher()?><?php endif; ?><span><?=htmlspecialchars($slogan)?></span></div>
   </footer>
 <?php
+        // 动态内容与个性化 CTA 的前台加载点（无启用规则且未开内联 CTA 时零输出）
+        if (!function_exists('of_dynamic_content') && is_file(__DIR__ . '/dynamic-content.php')) {
+            require_once __DIR__ . '/dynamic-content.php';
+        }
+        if (function_exists('of_dynamic_content')) of_dynamic_content();
+
         // 插件前台插槽：body 末尾（脚本/浮层）+ 插件 JS 资产
         if (class_exists('PluginSystem')) {
             PluginSystem::render_front_slot('body_end');

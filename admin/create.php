@@ -8,10 +8,33 @@ require_login();
 require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 // 删除历史
-if (isset($_GET['del_script'])) { csrf_verify(); $s = json_read(DATA_DIR . '/scripts.json'); unset($s[$_GET['del_script']]); json_write(DATA_DIR . '/scripts.json', $s); header('Location: /create?tab=script'); exit; }
+if (isset($_GET['del_script'])) {
+    csrf_verify();
+    $delId = (string)$_GET['del_script'];
+    foreach ([DATA_DIR . '/video-scripts.json', DATA_DIR . '/scripts.json'] as $sf) {
+        $s = json_read($sf);
+        if (is_array($s) && isset($s[$delId])) {
+            unset($s[$delId]);
+            json_write($sf, $s);
+        }
+    }
+    header('Location: /create?tab=script');
+    exit;
+}
 if (isset($_GET['del_deck'])) { csrf_verify(); $d = json_read(DATA_DIR . '/slide-decks.json'); unset($d[$_GET['del_deck']]); json_write(DATA_DIR . '/slide-decks.json', $d); header('Location: /create?tab=slides'); exit; }
 
-$scripts = array_reverse(json_read(DATA_DIR . '/scripts.json'));
+// 口播脚本主存储为 video-scripts.json；兼容读取历史 scripts.json 中的口播条目（过滤掉全站埋点脚本）
+$vScripts = json_read(DATA_DIR . '/video-scripts.json');
+$legacyRaw = json_read(DATA_DIR . '/scripts.json');
+$legacyOral = [];
+if (is_array($legacyRaw)) {
+    foreach ($legacyRaw as $k => $item) {
+        if (is_array($item) && isset($item['topic']) && !isset($item['position'])) {
+            $legacyOral[(string)($item['id'] ?? $k)] = $item;
+        }
+    }
+}
+$scripts = array_reverse(array_merge($legacyOral, is_array($vScripts) ? $vScripts : []));
 $decks = array_reverse(json_read(DATA_DIR . '/slide-decks.json'));
 $aiReady = AiCenter::isConfigured();
 $tab = in_array($_GET['tab'] ?? '', ['column', 'script', 'slides'], true) ? $_GET['tab'] : 'column';

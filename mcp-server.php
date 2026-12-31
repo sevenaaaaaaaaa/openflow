@@ -109,6 +109,27 @@ function mcp_call(string $name, array $args): array {
             $a = get_article($args['id'] ?? '');
             return ['content'=>[['type'=>'text','text'=>json_encode($a ?: ['error'=>'not found'], JSON_UNESCAPED_UNICODE)]]];
 
+        case 'knowledge_search': {
+            require_once __DIR__ . '/lib/KnowledgeSystem.php';
+            $q = trim((string)($args['query'] ?? ''));
+            $limit = max(1, min(10, (int)($args['limit'] ?? 5)));
+            if ($q === '') {
+                return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>false,'error'=>'query required'], JSON_UNESCAPED_UNICODE)]]];
+            }
+            $docs = function_exists('knowledge_search_semantic') ? knowledge_search_semantic($q, $limit) : knowledge_search($q, $limit);
+            $out = [];
+            foreach (is_array($docs) ? $docs : [] as $d) {
+                if (!is_array($d)) continue;
+                $out[] = [
+                    'id'       => (string)($d['id'] ?? ''),
+                    'title'    => (string)($d['title'] ?? ''),
+                    'category' => (string)($d['category'] ?? ''),
+                    'snippet'  => mb_substr(trim(strip_tags((string)($d['content'] ?? ''))), 0, 300),
+                ];
+            }
+            return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>true,'query'=>$q,'results'=>$out], JSON_UNESCAPED_UNICODE)]]];
+        }
+
         case 'article_create':
             $id = 'article_' . date('YmdHis') . '_' . substr(bin2hex(random_bytes(4)), 0, 8);
             $article = [
@@ -446,6 +467,7 @@ function mcp_call(string $name, array $args): array {
                 'window_days' => (int)($args['window_days'] ?? 0),
                 'auto_scale'  => !empty($args['auto_scale']),
                 'max_rounds'  => (int)($args['max_rounds'] ?? 5),
+                'holdout_pct' => (int)($args['holdout_pct'] ?? 0),
             ], 'mcp_agent');
             if (empty($created['ok'])) {
                 return ['content'=>[['type'=>'text','text'=>json_encode(['ok'=>false,'error'=>(string)($created['error'] ?? 'create_failed')], JSON_UNESCAPED_UNICODE)]]];

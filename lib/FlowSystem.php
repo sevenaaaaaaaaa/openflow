@@ -110,8 +110,10 @@ function flow_handle(string $event, array $ctx = []): array {
     // ── C. 价值流：营销自动化 / 画布 ──
     try {
         $triggerData = flow_trigger_context($ctx, $email, $uid, $memberId);
-        if (function_exists('automation_trigger')) { automation_trigger('flow_' . $event, $triggerData); $result['triggers'][] = 'automation'; }
-        if (function_exists('canvas_trigger')) { canvas_trigger('flow_' . $event, $triggerData); $result['triggers'][] = 'canvas'; }
+        if (empty($ctx['_skip_triggers'])) {
+            if (function_exists('automation_trigger')) { automation_trigger('flow_' . $event, $triggerData); $result['triggers'][] = 'automation'; }
+            if (function_exists('canvas_trigger')) { canvas_trigger('flow_' . $event, $triggerData); $result['triggers'][] = 'canvas'; }
+        }
 
         // ── Webhook 出站（flow 业务事件 → 订阅的 webhook 端点） ──
         $whMap = [

@@ -442,22 +442,29 @@ function canvas_delay_log(string $flowId, string $reason): void {
     json_write($file, array_slice($log, 0, 200));
 }
 
-// 触发画布流程（按触发器类型匹配）
+// 触发画布流程（按触发器类型匹配；支持事件别名组）
 function canvas_trigger(string $trigger, array $context): void {
     if (str_starts_with($trigger, 'flow_')) $trigger = substr($trigger, 5);
+    if (!class_exists('EventAliases')) require_once __DIR__ . '/EventAliases.php';
     foreach (canvas_get() as $flow) {
         if (($flow['enabled'] ?? false) !== true) continue;
         $start = null;
-        foreach (($flow['nodes'] ?? []) as $n) if (($n['type'] ?? '') === 'trigger' && ($n['trigger'] ?? '') === $trigger) { $start = $n; break; }
+        foreach (($flow['nodes'] ?? []) as $n) {
+            if (($n['type'] ?? '') === 'trigger' && EventAliases::sameEvent((string)($n['trigger'] ?? ''), $trigger)) {
+                $start = $n;
+                break;
+            }
+        }
         if (!$start) continue;
+        $matchTrigger = (string)($start['trigger'] ?? $trigger);
         // 表单过滤
-        if ($trigger === 'form_submit' && !empty($start['form_slug']) && ($context['form_slug'] ?? '') !== $start['form_slug']) continue;
-        if ($trigger === 'nps_submit') {
+        if ($matchTrigger === 'form_submit' && !empty($start['form_slug']) && ($context['form_slug'] ?? '') !== $start['form_slug']) continue;
+        if ($matchTrigger === 'nps_submit') {
             $threshold = (int)($start['threshold'] ?? 7);
             if ((int)($context['score'] ?? 0) < $threshold) continue;
         }
         // 行为类触发：匹配字段/值
-        if (in_array($trigger, ['page_view','article_view','element_click','download','purchase','course_complete','course_enroll','lesson_complete','role_selected','tool_use'], true)) {
+        if (in_array($matchTrigger, ['page_view','article_view','element_click','download','purchase','course_buy','course_complete','course_enroll','lesson_complete','role_selected','tool_use'], true)) {
             $mf = $start['match_field'] ?? '';
             $mv = trim($start['match_value'] ?? '');
             if ($mf && $mv) {

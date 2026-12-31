@@ -79,7 +79,23 @@ if (!function_exists('mflow_multilang_ensure')) {
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )");
+        try { $conn->exec("ALTER TABLE mf_distribution_gates ADD COLUMN result_json TEXT NOT NULL DEFAULT '{}'"); } catch (\Throwable $e) {}
         $readyConnId = $cid;
+    }
+
+    /**
+     * 四轨道 → MFlow 分发渠道映射（C10：闸门批准后真正落库分发动作）。
+     *
+     * @return list<string>
+     */
+    function mflow_four_track_channels(string $track): array {
+        $map = [
+            'owned_site'           => ['blog'],
+            'social_cn'            => ['wechat', 'zhihu', 'xiaohongshu'],
+            'social_global'        => ['x', 'linkedin'],
+            'newsletter_community' => ['newsletter'],
+        ];
+        return $map[$track] ?? [];
     }
 
     /** 将一条 MFlow 任务扇出为最多 10 种语言的「重写非直译」任务包（幂等） */
@@ -199,7 +215,7 @@ if (!function_exists('mflow_multilang_ensure')) {
         return ['ok' => true, 'gate_id' => $id, 'status' => 'pending_human_gate', 'tracks' => $validTracks];
     }
 
-    /** 人工拍板放行或驳回四轨道分发闸门 */
+    /** 人工拍板放行或驳回四轨道分发闸门（批准后真正创建分发计划并按需触发自有站点发布） */
     function mflow_four_track_gate_decide(string $gateId, string $decision, string $operator, string $note = ''): array {
         mflow_multilang_ensure();
         if (!in_array($decision, ['approve', 'reject'], true)) {
@@ -207,12 +223,101 @@ if (!function_exists('mflow_multilang_ensure')) {
         }
         $rows = Database::query("SELECT * FROM mf_distribution_gates WHERE id = ? LIMIT 1", [$gateId]);
         if (!$rows) return ['ok' => false, 'error' => 'gate_not_found'];
+        $gate = $rows[0];
         $nextStatus = $decision === 'approve' ? 'approved_for_publish' : 'rejected';
+        $op = trim($operator) ?: 'admin';
         $now = gmdate('Y-m-d\TH:i:s\Z');
+
+        $createdDistributions = [];
+        $publishedOwnedSite = false;
+        $errors = [];
+
+        if ($decision === 'approve') {
+            $mfLib = __DIR__ . '/MFlowFactory.php';
+            if (is_file($mfLib)) require_once $mfLib;
+            $tracks = json_decode((string)($gate['tracks_json'] ?? '[]'), true);
+            if (!is_array($tracks)) $tracks = [];
+            $payload = json_decode((string)($gate['payload_json'] ?? '{}'), true);
+            if (!is_array($payload)) $payload = [];
+
+            $taskId = trim((string)($gate['task_id'] ?? ''));
+            $task = ($taskId !== '' && function_exists('mflow_task_get')) ? mflow_task_get($taskId) : null;
+            $headline = trim((string)($payload['title'] ?? '')) ?: (is_array($task) ? (string)($task['title'] ?? '') : '');
+            $segment = trim((string)($payload['audience_segment'] ?? 'all')) ?: 'all';
+            $schedDate = trim((string)($payload['scheduled_date'] ?? ''));
+            $distStatus = $schedDate !== '' ? 'scheduled' : 'ready';
+
+            if (function_exists('mflow_distribution_upsert')) {
+                $channels = [];
+                foreach ($tracks as $tr) {
+                    foreach (mflow_four_track_channels((string)$tr) as $ch) {
+                        $channels[$ch] = true;
+                    }
+                }
+                foreach (array_keys($channels) as $ch) {
+                    $distIn = [
+                        'task_id'          => $taskId,
+                        'channel'          => $ch,
+                        'audience_segment' => $segment,
+                        'headline'         => $headline,
+                        'scheduled_date'   => $schedDate,
+                        'status'           => $distStatus,
+                    ];
+                    if (!empty($payload['content_type'])) $distIn['content_type'] = (string)$payload['content_type'];
+                    if (!empty($payload['object_id'])) $distIn['object_id'] = (string)$payload['object_id'];
+                    if (!empty($payload['article_id'])) $distIn['article_id'] = (string)$payload['article_id'];
+                    $res = mflow_distribution_upsert($distIn, 'human:' . $op);
+                    if (!empty($res['ok']) && !empty($res['distribution']['id'])) {
+                        $createdDistributions[] = [
+                            'id'      => (string)$res['distribution']['id'],
+                            'channel' => $ch,
+                            'status'  => (string)($res['distribution']['status'] ?? $distStatus),
+                        ];
+                    } else {
+                        $errors[] = $ch . ':' . (string)($res['error'] ?? 'upsert_failed');
+                    }
+                }
+            }
+
+            // 若批准包含自有站点轨道且任务已关联内容对象，推进任务到 published（由 mflow_object_sync_stage 按类型回写）
+            if (in_array('owned_site', $tracks, true) && is_array($task) && function_exists('mflow_task_move')) {
+                $hasObj = trim((string)($task['object_id'] ?? '')) !== '' || trim((string)($task['article_id'] ?? '')) !== '';
+                if ($hasObj && (string)($task['stage'] ?? '') !== 'published') {
+                    $mv = mflow_task_move($taskId, ['stage' => 'published'], 'human:' . $op);
+                    $publishedOwnedSite = !empty($mv['ok']);
+                }
+            }
+        }
+
+        $execResult = [
+            'distribution_count'    => count($createdDistributions),
+            'created_distributions' => $createdDistributions,
+            'published_owned_site'  => $publishedOwnedSite,
+            'errors'                => $errors,
+        ];
+
         Database::execute(
-            "UPDATE mf_distribution_gates SET status=?, decided_by=?, decision_note=?, updated_at=? WHERE id=?",
-            [$nextStatus, trim($operator) ?: 'admin', $note, $now, $gateId]
+            "UPDATE mf_distribution_gates SET status=?, decided_by=?, decision_note=?, result_json=?, updated_at=? WHERE id=?",
+            [$nextStatus, $op, $note, json_encode($execResult, JSON_UNESCAPED_UNICODE), $now, $gateId]
         );
-        return ['ok' => true, 'gate_id' => $gateId, 'status' => $nextStatus, 'decided_by' => trim($operator) ?: 'admin'];
+
+        if ($decision === 'approve' && class_exists('EventBus')) {
+            EventBus::publish('mflow.distribution.gate_approved', [
+                'gate_id'            => $gateId,
+                'task_id'            => (string)($gate['task_id'] ?? ''),
+                'decided_by'         => $op,
+                'distribution_count' => count($createdDistributions),
+            ], 'plugin:mflow-geo', 'mf_gate_approved:' . $gateId);
+        }
+
+        return [
+            'ok'                    => true,
+            'gate_id'               => $gateId,
+            'status'                => $nextStatus,
+            'decided_by'            => $op,
+            'distribution_count'    => count($createdDistributions),
+            'created_distributions' => $createdDistributions,
+            'published_owned_site'  => $publishedOwnedSite,
+        ];
     }
 }

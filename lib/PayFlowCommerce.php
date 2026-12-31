@@ -804,7 +804,29 @@ if (!function_exists('pf_commerce_ensure')) {
             [$now, $orderNo]
         );
 
-        // 对称撤销该订单通过 Offer 发放的所有多态权益（含课程/咨询/社群/数字/实体）
+        // 二期 9：退款与订阅联动 —— 停止该客户同商品下所有活跃/重试/宽限期订阅，避免退款后继续扣费
+        $cancelledSubs = 0;
+        try {
+            $subEmail = strtolower(trim((string)($order['email'] ?? '')));
+            $subProd = trim((string)($order['product_slug'] ?? ''));
+            if ($subEmail !== '' && $subProd !== '') {
+                $matchSubs = Database::query(
+                    "SELECT id FROM pf_subscriptions WHERE lower(email) = ? AND product_slug = ? AND status IN ('active','past_due','grace','pending_cancel')",
+                    [$subEmail, $subProd]
+                );
+                if ($matchSubs) {
+                    $cReason = $reason !== '' ? ('refund:' . $reason) : ('refund:' . $orderNo);
+                    Database::execute(
+                        "UPDATE pf_subscriptions SET status = 'cancelled', auto_renew = 0, cancel_at = ?, cancel_reason = ?, updated_at = ?
+                         WHERE lower(email) = ? AND product_slug = ? AND status IN ('active','past_due','grace','pending_cancel')",
+                        [$now, $cReason, $now, $subEmail, $subProd]
+                    );
+                    $cancelledSubs = count($matchSubs);
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        // 对称撤销该订单通过 Offer 发放的所有多态权益（含课程/会员订阅/咨询/社群/数字/实体）
         if (is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
             try {
                 require_once __DIR__ . '/OfferCampaignBackbone.php';
@@ -814,16 +836,23 @@ if (!function_exists('pf_commerce_ensure')) {
 
         if (class_exists('EventBus')) {
             EventBus::publish('commerce.refunded', [
-                'order_no' => $orderNo,
-                'email'    => (string)$order['email'],
-                'product'  => (string)$order['product_slug'],
-                'amount'   => (float)$order['amount'],
-                'reason'   => $reason,
-                'raw_type' => 'order.refunded',
+                'order_no'                => $orderNo,
+                'email'                   => (string)$order['email'],
+                'product'                 => (string)$order['product_slug'],
+                'amount'                  => (float)$order['amount'],
+                'reason'                  => $reason,
+                'cancelled_subscriptions' => $cancelledSubs,
+                'raw_type'                => 'order.refunded',
             ], 'plugin:payflow-commerce', 'pf_native_refund:' . $orderNo);
         }
 
-        return ['ok' => true, 'deduped' => false, 'order_no' => $orderNo, 'status' => 'refunded'];
+        return [
+            'ok'                      => true,
+            'deduped'                 => false,
+            'order_no'                => $orderNo,
+            'status'                  => 'refunded',
+            'cancelled_subscriptions' => $cancelledSubs,
+        ];
     }
 
     // ═══════════════════════════════════════════════════════════════════════

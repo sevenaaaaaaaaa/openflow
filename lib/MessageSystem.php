@@ -63,21 +63,66 @@ function inbox_unread(?array $member): int {
     return $n;
 }
 
-// 标记已读
+// 标记已读（状态从未读变为已读时，上报 inbox_read 采集事件）
 function inbox_mark_read(?array $member, string $msgId = ''): void {
     if (!$member) return;
     $id = $member['id'];
     $all = inbox_all();
+    $newlyRead = [];
     foreach ($all as &$m) {
         if ($msgId !== '' && $m['id'] !== $msgId) continue;
         if ($m['to'] === 'all') {
-            if (!in_array($id, $m['read_by'] ?? [])) $m['read_by'][] = $id;
+            if (!in_array($id, $m['read_by'] ?? [])) {
+                $m['read_by'][] = $id;
+                $newlyRead[] = $m;
+            }
         } elseif ($m['to'] === $id || (is_array($m['to']) && in_array($id, $m['to']))) {
-            if (empty($m['read_at'])) $m['read_at'] = date('Y-m-d H:i:s');
+            if (empty($m['read_at'])) {
+                $m['read_at'] = date('Y-m-d H:i:s');
+                $newlyRead[] = $m;
+            }
         }
     }
     unset($m);
     inbox_save_all($all);
+
+    if ($newlyRead) {
+        try {
+            if (!class_exists('CdpSystem') && is_file(__DIR__ . '/CdpSystem.php')) {
+                require_once __DIR__ . '/CdpSystem.php';
+            }
+            if (class_exists('CdpSystem')) {
+                foreach ($newlyRead as $rm) {
+                    CdpSystem::track('inbox_read', [
+                        'msg_id'   => (string)($rm['id'] ?? ''),
+                        'msg_type' => (string)($rm['type'] ?? 'system'),
+                        'title'    => (string)($rm['title'] ?? ''),
+                    ], (string)$id);
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+}
+
+// 站内信已读统计（C15 最小触达效果采集）
+function inbox_read_stats(?string $type = null): array {
+    $all = inbox_all();
+    $total = 0;
+    $read = 0;
+    foreach ($all as $m) {
+        if (!is_array($m)) continue;
+        if ($type !== null && $type !== '' && (string)($m['type'] ?? '') !== $type) continue;
+        $total++;
+        $isRead = ($m['to'] === 'all')
+            ? (!empty($m['read_by']) && is_array($m['read_by']))
+            : (!empty($m['read_at']));
+        if ($isRead) $read++;
+    }
+    return [
+        'total'     => $total,
+        'read'      => $read,
+        'read_rate' => $total > 0 ? round($read / $total, 4) : 0.0,
+    ];
 }
 
 // 删除消息（成员删除自己的个人消息，或管理员删任意）

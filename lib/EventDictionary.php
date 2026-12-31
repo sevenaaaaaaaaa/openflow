@@ -7,10 +7,15 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/../admin/config.php';
 require_once __DIR__ . '/CdpSystem.php';
+require_once __DIR__ . '/EventAliases.php';
 
 class EventDictionary {
     private static string $configFile = DATA_DIR . '/event-dictionary.json';
 
+    public static function aliasGroups(): array { return EventAliases::aliasGroups(); }
+    public static function aliasesOf(string $event): array { return EventAliases::aliasesOf($event); }
+    public static function sameEvent(string $a, string $b): bool { return EventAliases::sameEvent($a, $b); }
+    public static function canonicalTriggerList(): array { return EventAliases::canonicalTriggerList(); }
     /**
      * 内置事件字典（与 docs/TRACKING-PLAN.md 对齐）
      */
@@ -59,6 +64,10 @@ class EventDictionary {
             // ── 工具 ──
             ['name' => 'tool_use', 'category' => '工具', 'desc' => '使用工具箱', 'props' => 'tool_id,tool_name'],
             ['name' => 'seo_check', 'category' => '工具', 'desc' => 'SEO体检', 'props' => 'tool_id,score'],
+            // ── 触达 ──
+            ['name' => 'email_open', 'category' => '触达', 'desc' => '邮件打开', 'props' => 'campaign,email_id'],
+            ['name' => 'email_click', 'category' => '触达', 'desc' => '邮件链接点击', 'props' => 'campaign,email_id,url'],
+            ['name' => 'inbox_read', 'category' => '触达', 'desc' => '站内信已读', 'props' => 'msg_id,msg_type,title'],
             // ── 系统 ──
             ['name' => 'identify', 'category' => '系统', 'desc' => '用户识别', 'props' => 'email,name,phone'],
             ['name' => '$user_update', 'category' => '系统', 'desc' => '用户属性更新', 'props' => '自定义'],

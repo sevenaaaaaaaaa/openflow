@@ -363,6 +363,141 @@ foreach (['connection_action', 'update_lead:', 'step_params[]', 'render_intent_c
 }
 ok(str_contains($autoSrc, "\$_GET['tab'] ?? 'loop'"), 'automation.php 默认标签为 Loop 中心');
 
+// ── 10. 增量对照（holdout）：留出对照组，回验用「触达组 vs 对照组」判定 ──
+foreach ([['v_h1', 'h1@example.test'], ['v_h2', 'h2@example.test'], ['v_h3', 'h3@example.test'], ['v_h4', 'h4@example.test']] as [$vid, $em]) {
+    cdp_profile_put($vid, [
+        'visitor_id' => $vid, 'member_id' => '',
+        'first_seen' => $fmt(10), 'last_seen' => $fmt(1),
+        'properties' => ['email' => $em, 'name' => $em],
+        'tags'       => ['对照测试'],
+        'summaries'  => ['purchase_count' => 0],
+        'lifecycle'  => ['stage' => 'active'],
+        'segment_memberships' => [],
+    ]);
+}
+$cH = ulo_loop_create([
+    'name'        => '增量对照 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '对照测试'],
+    'action'      => ['type' => 'add_tag', 'tag' => '对照已触达'],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+    'holdout_pct' => 50,
+], 'tester');
+ok(!empty($cH['ok']) && (int)($cH['loop']['holdout_pct'] ?? -1) === 50, '建 Loop 时记录 holdout_pct=50');
+
+$runH = ulo_loop_run_round((string)$cH['loop']['id'], ['now_ts' => $now + 9000, 'operator' => 'tester']);
+$rh = (array)($runH['round'] ?? []);
+$touchedH = array_column((array)($rh['touched'] ?? []), 'key');
+$holdoutH = array_column((array)($rh['holdout'] ?? []), 'key');
+ok((int)($rh['holdout_count'] ?? -1) === count($holdoutH) && count($holdoutH) > 0, '轮次记录对照组名单与人数');
+ok(count($touchedH) > 0 && count(array_intersect($touchedH, $holdoutH)) === 0, '对照组与触达组不重叠');
+ok(count($touchedH) + count($holdoutH) === (int)($rh['audience_count'] ?? -1), '触达组 + 对照组 = 本轮人群');
+ok((int)($rh['action_result']['holdout'] ?? -1) === count($holdoutH), '动作结果记录对照组人数');
+
+$holdoutTagged = 0;
+foreach ($holdoutH as $hk) {
+    $p = cdp_profile_get((string)$hk);
+    if (is_array($p) && isset($p['tags']['对照已触达'])) $holdoutTagged++;
+}
+ok($holdoutTagged === 0, '对照组没有被执行动作');
+
+$verH = ulo_loop_verify((string)$rh['id'], $now + 9000 + 8 * 86400, true);
+$vj = (array)($verH['round']['verify'] ?? []);
+ok(($vj['compare_basis'] ?? '') === 'holdout', '回验按增量对照判定');
+ok(array_key_exists('holdout_rate', $vj) && (int)($vj['holdout_count'] ?? -1) === count($holdoutH), '回验记录对照组人数与转化率');
+ok(str_contains((string)($verH['note'] ?? ''), '对照组'), '结论文案说明对照组口径');
+
+$cH2 = ulo_loop_create([
+    'name' => '上限测试', 'source' => 'manual',
+    'audience' => ['type' => 'tag', 'tag' => '对照测试'],
+    'action' => ['type' => 'add_tag', 'tag' => 'x'],
+    'goal_event' => 'page_view', 'window_days' => 7, 'holdout_pct' => 90,
+], 'tester');
+ok((int)($cH2['loop']['holdout_pct'] ?? -1) === 50, 'holdout_pct 上限收敛到 50');
+$cH3 = ulo_loop_create([
+    'name' => '下限测试', 'source' => 'manual',
+    'audience' => ['type' => 'tag', 'tag' => '对照测试'],
+    'action' => ['type' => 'add_tag', 'tag' => 'y'],
+    'goal_event' => 'page_view', 'window_days' => 7, 'holdout_pct' => -5,
+], 'tester');
+ok((int)($cH3['loop']['holdout_pct'] ?? -1) === 0, '负值归 0（等于关闭对照）');
+
+// ── 11. 内容变体（个性化内容真的不同）：按 (实验,人) 稳定分流 ──
+ok(ulo_normalize_variants([['subject' => '只有一条']]) === [], '少于两条变体视为没做对照');
+ok(count(ulo_normalize_variants([['id' => 'A', 'subject' => '甲'], ['id' => 'B', 'body' => '乙']])) === 2, '两条有效变体被保留');
+ok(count(ulo_normalize_variants([['id' => 'A', 'subject' => '甲'], ['id' => 'A', 'subject' => '重复'], ['id' => 'B', 'body' => '乙']])) === 2, '重复 id 只留一条');
+ok(count(ulo_normalize_variants([['subject' => ''], ['body' => ''], ['id' => 'C', 'subject' => '丙'], ['id' => 'D', 'body' => '丁']])) === 2, '空变体被跳过');
+
+// 固定实验 id + 固定人群键：输入确定 → 结果确定，用来锁住「按权重分桶」本身
+if (!function_exists('ab_assign_variant') && is_file(SITE_ROOT . '/lib/AbTestStats.php')) {
+    require_once SITE_ROOT . '/lib/AbTestStats.php';
+}
+$fixedSplit = ['A' => 0, 'B' => 0];
+$fixedWeighted = ['A' => 0, 'B' => 0];
+for ($fi = 1; $fi <= 200; $fi++) {
+    $fid = 'fixed_user_' . $fi;
+    $p50 = (string)(ab_assign_variant('exp_fixed_split_check', $fid, [['id' => 'A', 'weight' => 50], ['id' => 'B', 'weight' => 50]])['id'] ?? '');
+    if (isset($fixedSplit[$p50])) $fixedSplit[$p50]++;
+    $p80 = (string)(ab_assign_variant('exp_fixed_split_check', $fid, [['id' => 'A', 'weight' => 80], ['id' => 'B', 'weight' => 20]])['id'] ?? '');
+    if (isset($fixedWeighted[$p80])) $fixedWeighted[$p80]++;
+}
+ok($fixedSplit['A'] > 0 && $fixedSplit['B'] > 0, '固定实验分流覆盖两个变体（A ' . $fixedSplit['A'] . ' / B ' . $fixedSplit['B'] . '）');
+ok($fixedSplit['A'] >= 70 && $fixedSplit['A'] <= 130, '50/50 权重下分流大致均衡（A ' . $fixedSplit['A'] . ' / B ' . $fixedSplit['B'] . '）');
+ok($fixedWeighted['A'] >= 140 && $fixedWeighted['A'] <= 180, '80/20 权重被尊重（A ' . $fixedWeighted['A'] . ' / B ' . $fixedWeighted['B'] . '）');
+
+// 人群放大到 40 人：哈希分桶下「两个变体都出现」在 4 人时仍有约 12.5% 概率全落同一变体，
+// 会让阻断门禁偶发失败；40 人时该概率约 1.8e-12，等价于确定性。
+$variantProfiles = [];
+for ($vi = 1; $vi <= 40; $vi++) {
+    $variantProfiles[] = ['v_v' . $vi, 'v' . $vi . '@example.test'];
+}
+foreach ($variantProfiles as [$vid, $em]) {
+    cdp_profile_put($vid, [
+        'visitor_id' => $vid, 'member_id' => '',
+        'first_seen' => $fmt(10), 'last_seen' => $fmt(1),
+        'properties' => ['email' => $em, 'name' => $em],
+        'tags'       => ['变体测试'],
+        'summaries'  => ['purchase_count' => 0],
+        'lifecycle'  => ['stage' => 'active'],
+        'segment_memberships' => [],
+    ]);
+}
+$GLOBALS['OF_TEST_MAIL_SENT'] = [];
+$cV = ulo_loop_create([
+    'name'        => '内容变体 Loop',
+    'source'      => 'manual',
+    'audience'    => ['type' => 'tag', 'tag' => '变体测试'],
+    'action'      => [
+        'type'    => 'send_email',
+        'subject' => '默认标题',
+        'body'    => '默认正文',
+        'variants' => [
+            ['id' => 'A', 'weight' => 50, 'subject' => 'A 版标题', 'body' => 'A 版正文'],
+            ['id' => 'B', 'weight' => 50, 'subject' => 'B 版标题', 'body' => 'B 版正文'],
+        ],
+    ],
+    'goal_event'  => 'page_view',
+    'window_days' => 7,
+], 'tester');
+ok(!empty($cV['ok']) && count((array)($cV['loop']['action']['variants'] ?? [])) === 2, '建 Loop 时保留两条内容变体');
+
+$runV = ulo_loop_run_round((string)$cV['loop']['id'], ['now_ts' => $now + 12000, 'operator' => 'tester']);
+$rv = (array)($runV['round'] ?? []);
+$vCounts = (array)($rv['action_result']['variants'] ?? []);
+ok(array_sum($vCounts) === (int)($rv['touched_count'] ?? -1) && count($vCounts) >= 1, '动作结果按变体统计触达人数');
+$subjects = array_values(array_unique(array_map(static fn(array $m): string => (string)($m['subject'] ?? ''), $GLOBALS['OF_TEST_MAIL_SENT'])));
+ok(count($subjects) >= 2 && in_array('A 版标题', $subjects, true) && in_array('B 版标题', $subjects, true), '不同人收到不同文案', json_encode($subjects));
+
+$assignRows = Database::query("SELECT variant FROM ul_ab_assignments WHERE experiment_id = ?", ['loop_' . (string)$cV['loop']['id']]);
+ok(count($assignRows) === (int)($rv['touched_count'] ?? -1), '分流结果落到 A/B 分配表');
+$firstVariant = [];
+foreach (Database::query("SELECT user_key, variant FROM ul_ab_assignments WHERE experiment_id = ?", ['loop_' . (string)$cV['loop']['id']]) as $ar) {
+    $firstVariant[(string)$ar['user_key']] = (string)$ar['variant'];
+}
+$againAsg = ul_ab_record_assignment('loop_' . (string)$cV['loop']['id'], (string)array_key_first($firstVariant));
+ok(($againAsg['variant'] ?? '') === (string)reset($firstVariant) && !empty($againAsg['reused']), '同一人再次分流保持同一变体（稳定）');
+
 // ── 清理 ──
 $rm = static function (string $d) use (&$rm): void {
     if (!is_dir($d)) return;

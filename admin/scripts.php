@@ -7,7 +7,11 @@ require_login();
 require_any_perm(['scripts', 'tracking', 'analytics', 'settings'], 'tracking');
 
 $scriptsFile = DATA_DIR . '/scripts.json';
-$scripts = json_read($scriptsFile);
+$rawScripts = json_read($scriptsFile);
+// 仅保留全站埋点脚本条目（过滤掉历史误存入同文件的口播脚本条目，主存储已独立为 video-scripts.json）
+$scripts = is_array($rawScripts)
+    ? array_values(array_filter($rawScripts, static fn($it): bool => is_array($it) && (isset($it['position']) || isset($it['content']) || !isset($it['topic']))))
+    : [];
 
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) {

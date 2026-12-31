@@ -228,6 +228,10 @@ class DynamicContent {
             if ($type === 'replace_text') {
                 $action['text_find'] = $finds[$i] ?? '';
                 $action['text_replace'] = $replaces[$i] ?? '';
+            } elseif (in_array($type, ['add_class', 'change_bg'], true)) {
+                // 这两类动作此前没有取值字段（表单只有一个隐藏的「替换为」输入），等于配了也生效不了；
+                // 现在把该输入复用为「类名 / 颜色」，前台加载器才会真正执行。
+                $action['value'] = trim((string)($replaces[$i] ?? ''));
             }
             $actions[] = $action;
         }

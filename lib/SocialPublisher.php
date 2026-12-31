@@ -38,7 +38,15 @@ class SocialPublisher {
     public static function variantFor(array $article, string $platform): array {
         $title = $article['title'] ?? '';
         $excerpt = $article['excerpt'] ?? '';
-        $url = SITE_URL . '/article/' . ($article['slug'] ?? '');
+        // 内容矩阵：对象自带规范地址时用它，否则回落到文章地址（兼容旧调用）
+        $explicitUrl = trim((string)($article['url'] ?? ''));
+        if ($explicitUrl === '') {
+            $url = SITE_URL . '/article/' . ($article['slug'] ?? '');
+        } elseif (str_starts_with($explicitUrl, 'http://') || str_starts_with($explicitUrl, 'https://')) {
+            $url = $explicitUrl;
+        } else {
+            $url = rtrim((string)SITE_URL, '/') . $explicitUrl;
+        }
         $tags = $article['tags'] ?? [];
 
         $out = ['title' => $title, 'excerpt' => $excerpt, 'tags' => $tags, 'url' => $url];
@@ -72,6 +80,14 @@ class SocialPublisher {
             case 'email':
                 $out['excerpt'] = $excerpt;
                 break;
+            case 'bilibili':
+            case 'video':
+            case 'douyin':
+                // 视频平台：标题控制在 30 字内，摘要压到一行，不塞外链（外链放评论区/简介）
+                $out['title'] = mb_substr($title, 0, 30);
+                $out['excerpt'] = mb_substr($excerpt, 0, 80);
+                $out['video_hint'] = '视频类内容：标题≤30 字、简介≤80 字，外链放评论区或简介末尾';
+                break;
         }
         return $out;
     }
@@ -91,6 +107,30 @@ class SocialPublisher {
             'douyin'      => 'https://creator.douyin.com/creator-micro/content/upload',
             'wechat'      => 'https://mp.weixin.qq.com/',
         ][$platform] ?? '';
+    }
+
+    /**
+     * 内容矩阵：按 (type,id) 发布任意内容对象（视频/幻灯片/下载/播客…）。
+     * 复用既有 publish()：对象先规整成「文章形状」，链接与文案仍按平台改写。
+     */
+    public static function publishObject(string $type, string $id, string $platform, array $opts = []): array {
+        if (!function_exists('mflow_publish_item')) require_once __DIR__ . '/MFlowFactory.php';
+        if (!function_exists('mflow_publish_item')) return ['ok' => false, 'message' => '内容对象解析不可用'];
+        $item = mflow_publish_item($type, $id);
+        if (!is_array($item)) return ['ok' => false, 'message' => '内容对象不存在：' . $type . ':' . $id];
+        $r = self::publish($item, $platform, $opts);
+        $r['content_type'] = $type;
+        $r['object_id'] = $id;
+        return $r;
+    }
+
+    /** 内容矩阵：按 (type,id) 取某平台的改写文案（手动平台用） */
+    public static function variantForObject(string $type, string $id, string $platform): array {
+        if (!function_exists('mflow_publish_item')) require_once __DIR__ . '/MFlowFactory.php';
+        if (!function_exists('mflow_publish_item')) return ['ok' => false, 'message' => '内容对象解析不可用'];
+        $item = mflow_publish_item($type, $id);
+        if (!is_array($item)) return ['ok' => false, 'message' => '内容对象不存在：' . $type . ':' . $id];
+        return self::variantFor($item, $platform);
     }
 
     /**

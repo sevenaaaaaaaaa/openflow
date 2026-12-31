@@ -512,15 +512,18 @@ PluginSystem::register_mcp_tool(
 PluginSystem::register_mcp_tool(
     $PID,
     'mflow_plan_distribution',
-    '为内容任务按渠道（wechat/xiaohongshu/zhihu/x/linkedin/newsletter/blog）与 UserLoop 受众分群规划或提交个性化改写变体、语气、CTA、UTM 与错峰排期',
+    '为内容任务按渠道（wechat/xiaohongshu/zhihu/x/linkedin/newsletter/blog/video/douyin/bilibili）与 UserLoop 受众分群规划或提交个性化改写变体、语气、CTA、UTM 与错峰排期；内容对象按 (content_type, object_id) 引用，省略时继承所属任务的对象',
     [
         'type'       => 'object',
         'required'   => ['channel'],
         'properties' => [
             'task_id'          => ['type' => 'string'],
             'article_id'       => ['type' => 'string'],
-            'channel'          => ['type' => 'string', 'description' => 'wechat / xiaohongshu / zhihu / x / linkedin / newsletter / blog'],
-            'audience_segment' => ['type' => 'string', 'description' => '目标人群分群，如 all / paying_users / churn_risk / opc_founders'],
+            'content_type'     => ['type' => 'string', 'description' => '内容对象类型：article / page / deck / script / download / podcast / topic / course / asset / live / cpt；省略则继承所属任务'],
+            'object_id'        => ['type' => 'string', 'description' => '内容对象 id（cpt 用 "type:id" 复合键）；省略则继承所属任务'],
+            'channel'          => ['type' => 'string', 'description' => 'wechat / xiaohongshu / zhihu / x / linkedin / newsletter / blog / video / douyin / bilibili'],
+            'audience_segment'    => ['type' => 'string', 'description' => '目标人群分群（CDP 分群 id 或名称，全部用户传 all）'],
+            'audience_segment_id' => ['type' => 'string', 'description' => 'CDP 分群 id（真源，可选；传入时自动回填关联）'],
             'tone'             => ['type' => 'string', 'description' => '渠道语气/切入角度'],
             'lang'             => ['type' => 'string'],
             'headline'         => ['type' => 'string'],
@@ -542,8 +545,11 @@ PluginSystem::register_mcp_tool(
         'properties' => [
             'task_id'          => ['type' => 'string'],
             'channel'          => ['type' => 'string'],
-            'audience_segment' => ['type' => 'string'],
+            'audience_segment'    => ['type' => 'string'],
+            'audience_segment_id' => ['type' => 'string'],
             'status'           => ['type' => 'string'],
+            'content_type'     => ['type' => 'string'],
+            'object_id'        => ['type' => 'string'],
             'project_id'       => ['type' => 'string'],
         ],
     ],
@@ -551,6 +557,36 @@ PluginSystem::register_mcp_tool(
         'matrix'        => mflow_distribution_matrix((string)($args['task_id'] ?? ''), isset($args['project_id']) ? (string)$args['project_id'] : null),
         'distributions' => mflow_distribution_list($args, 100),
     ]
+);
+
+PluginSystem::register_mcp_tool(
+    $PID,
+    'mflow_record_distribution_metrics',
+    '回写单条分发记录的真实效果指标（visits / opens / clicks / leads / conversions / impressions / reads / likes / shares / revenue）或触发站内 UTM 效果聚合同步',
+    [
+        'type'       => 'object',
+        'properties' => [
+            'id'          => ['type' => 'string', 'description' => '分发记录 id（省略且 sync=true 时全量按 UTM 同步）'],
+            'sync'        => ['type' => 'boolean', 'description' => '是否按 utm_campaign 聚合站内 events 与 mail_stats 回写'],
+            'visits'      => ['type' => 'integer'],
+            'opens'       => ['type' => 'integer'],
+            'clicks'      => ['type' => 'integer'],
+            'leads'       => ['type' => 'integer'],
+            'conversions' => ['type' => 'integer'],
+            'impressions' => ['type' => 'integer'],
+            'reads'       => ['type' => 'integer'],
+            'likes'       => ['type' => 'integer'],
+            'shares'      => ['type' => 'integer'],
+            'revenue'     => ['type' => 'number'],
+        ],
+    ],
+    function (array $args): array {
+        $id = trim((string)($args['id'] ?? ''));
+        if (!empty($args['sync'])) {
+            return mflow_distribution_sync_metrics($id);
+        }
+        return mflow_distribution_record_metrics($id, $args);
+    }
 );
 
 PluginSystem::register_mcp_tool(

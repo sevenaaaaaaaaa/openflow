@@ -87,6 +87,11 @@ function pub_adapter_publish(string $id, array $article, array $opts = []): arra
 function pub_ad_webhook(array $a, array $c): array {
     $url = (string)($c['url'] ?? '');
     $payload = ['title' => (string)($a['title'] ?? ''), 'excerpt' => (string)($a['excerpt'] ?? ''), 'url' => pub_article_url($a), 'content' => (string)($a['content'] ?? ''), 'article_id' => (string)($a['id'] ?? '')];
+    // 内容矩阵：附带对象类型与 id，接收方才能区分文章以外的形态（article_id 保留兼容）
+    if (!empty($a['content_type'])) {
+        $payload['content_type'] = (string)$a['content_type'];
+        $payload['object_id'] = (string)($a['object_id'] ?? $a['id'] ?? '');
+    }
     $headers = [];
     if (!empty($c['token'])) $headers[] = 'Authorization: Bearer ' . $c['token'];
     $r = pub_http_json($url, $payload, $headers);
@@ -115,6 +120,12 @@ function pub_ad_wordpress(array $a, array $c): array {
 
 function pub_article_url(array $a): string {
     $base = function_exists('site_config_get') ? rtrim((string)site_config_get('site_url'), '/') : '';
+    // 内容矩阵：非文章对象自带规范地址（deck / 落地页 / 下载…），不再硬拼 /article/{slug}
+    $explicit = trim((string)($a['url'] ?? ''));
+    if ($explicit !== '') {
+        if (str_starts_with($explicit, 'http://') || str_starts_with($explicit, 'https://')) return $explicit;
+        return $base . $explicit;
+    }
     return $base . '/article/' . urlencode((string)($a['slug'] ?? ($a['id'] ?? '')));
 }
 

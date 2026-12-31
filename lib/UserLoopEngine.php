@@ -50,6 +50,7 @@ if (!function_exists('ulo_ensure')) {
             effective_rounds     INTEGER NOT NULL DEFAULT 0,
             ineffective_rounds   INTEGER NOT NULL DEFAULT 0,
             last_verdict         TEXT NOT NULL DEFAULT '',
+            holdout_pct          INTEGER NOT NULL DEFAULT 0,
             created_by           TEXT NOT NULL DEFAULT 'admin',
             created_at           TEXT NOT NULL DEFAULT '',
             updated_at           TEXT NOT NULL DEFAULT ''
@@ -72,10 +73,18 @@ if (!function_exists('ulo_ensure')) {
             verify_due_at      TEXT NOT NULL DEFAULT '',
             verified_at        TEXT NOT NULL DEFAULT '',
             touched_json       TEXT NOT NULL DEFAULT '[]',
+            holdout_count      INTEGER NOT NULL DEFAULT 0,
+            holdout_json       TEXT NOT NULL DEFAULT '[]',
+            holdout_rate       REAL NOT NULL DEFAULT 0,
             action_result_json TEXT NOT NULL DEFAULT '{}',
             verify_json        TEXT NOT NULL DEFAULT '{}',
             note               TEXT NOT NULL DEFAULT ''
         )");
+        // 增量对照（第三期）：老库平滑补齐
+        try { $conn->exec("ALTER TABLE ul_growth_loops ADD COLUMN holdout_pct INTEGER NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE ul_growth_loop_rounds ADD COLUMN holdout_count INTEGER NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE ul_growth_loop_rounds ADD COLUMN holdout_json TEXT NOT NULL DEFAULT '[]'"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE ul_growth_loop_rounds ADD COLUMN holdout_rate REAL NOT NULL DEFAULT 0"); } catch (\Throwable $e) {}
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_ul_gl_round_loop ON ul_growth_loop_rounds(loop_id, round_no)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_ul_gl_status ON ul_growth_loops(status, auto_scale)");
 
@@ -112,6 +121,7 @@ if (!function_exists('ulo_ensure')) {
             'effective_rounds'   => (int)($r['effective_rounds'] ?? 0),
             'ineffective_rounds' => (int)($r['ineffective_rounds'] ?? 0),
             'last_verdict'       => (string)($r['last_verdict'] ?? ''),
+            'holdout_pct'        => (int)($r['holdout_pct'] ?? 0),
             'created_by'         => (string)($r['created_by'] ?? 'admin'),
             'created_at'         => (string)($r['created_at'] ?? ''),
             'updated_at'         => (string)($r['updated_at'] ?? ''),
@@ -138,6 +148,9 @@ if (!function_exists('ulo_ensure')) {
             'verify_due_at'      => (string)($r['verify_due_at'] ?? ''),
             'verified_at'        => (string)($r['verified_at'] ?? ''),
             'touched'            => json_decode((string)($r['touched_json'] ?? '[]'), true) ?: [],
+            'holdout_count'      => (int)($r['holdout_count'] ?? 0),
+            'holdout'            => json_decode((string)($r['holdout_json'] ?? '[]'), true) ?: [],
+            'holdout_rate'       => (float)($r['holdout_rate'] ?? 0),
             'action_result'      => json_decode((string)($r['action_result_json'] ?? '{}'), true) ?: [],
             'verify'             => json_decode((string)($r['verify_json'] ?? '{}'), true) ?: [],
             'note'               => (string)($r['note'] ?? ''),
@@ -197,28 +210,65 @@ if (!function_exists('ulo_ensure')) {
      * @param array<string,mixed> $action
      * @return array<string,mixed>
      */
+    /**
+     * 内容变体（第三期 · 个性化内容真的不同）：每条变体可覆盖 subject / body，
+     * 按 (实验, 人) 稳定分流——同一人跨轮次保持同一变体，才能比较不同文案的效果。
+     * 少于两条等于没做对照，直接忽略。
+     *
+     * @return list<array{id:string,weight:int,name:string,subject:string,body:string}>
+     */
+    function ulo_normalize_variants($in): array {
+        if (!is_array($in)) return [];
+        $out = [];
+        $seen = [];
+        foreach (array_values($in) as $i => $v) {
+            if (!is_array($v)) continue;
+            $id = trim((string)($v['id'] ?? ''));
+            if ($id === '') $id = chr(65 + (int)$i);
+            if (isset($seen[$id])) continue;
+            $seen[$id] = true;
+            $vs = trim((string)($v['subject'] ?? ''));
+            $vb = trim((string)($v['body'] ?? ''));
+            if ($vs === '' && $vb === '') continue;
+            $out[] = [
+                'id'      => $id,
+                'weight'  => max(1, (int)($v['weight'] ?? 50)),
+                'name'    => trim((string)($v['name'] ?? $id)),
+                'subject' => $vs,
+                'body'    => $vb,
+            ];
+        }
+        return count($out) >= 2 ? $out : [];
+    }
+
     function ulo_normalize_action(array $action): array {
         $type = (string)($action['type'] ?? '');
         $subject = trim((string)($action['subject'] ?? ''));
         $body = trim((string)($action['body'] ?? ''));
+        $variants = ulo_normalize_variants($action['variants'] ?? null);
         switch ($type) {
-            case 'send_email':
-                return [
+            case 'send_email': {
+                $out = [
                     'type'    => 'send_email',
                     'subject' => $subject !== '' ? $subject : '来自 UserLoop 的消息',
                     'body'    => $body !== '' ? $body : "你好 {name}，\n\n这是来自 UserLoop 的一条消息。",
                 ];
+                if ($variants) $out['variants'] = $variants;
+                return $out;
+            }
             case 'send_coupon':
                 $kind = (string)($action['kind'] ?? 'percent');
                 if (!in_array($kind, ['percent', 'fixed'], true)) $kind = 'percent';
                 $val = (float)($action['value'] ?? 10.0);
-                return [
+                $out = [
                     'type'    => 'send_coupon',
                     'kind'    => $kind,
                     'value'   => max(0.0, $val),
                     'subject' => $subject !== '' ? $subject : '专属优惠已到账',
                     'body'    => $body !== '' ? $body : "你好 {name}，\n\n你的专属优惠已开通，下单时使用即可自动抵扣。",
                 ];
+                if ($variants) $out['variants'] = $variants;
+                return $out;
             case 'add_tag':
                 $tag = trim((string)($action['tag'] ?? ''));
                 if ($tag === '') return [];
@@ -273,6 +323,8 @@ if (!function_exists('ulo_ensure')) {
         $name = mb_substr($name, 0, 80);
         $autoScale = !empty($input['auto_scale']) ? 1 : 0;
         $maxRounds = max(1, min(20, (int)($input['max_rounds'] ?? 5)));
+        // 增量对照：每轮留出一定比例的人不触达，回验时用「触达组 vs 对照组」判定（0 = 关闭）
+        $holdoutPct = max(0, min(50, (int)($input['holdout_pct'] ?? 0)));
 
         $preview = count(ulo_audience_resolve($audience, 2000));
         $nowTs = time();
@@ -283,8 +335,8 @@ if (!function_exists('ulo_ensure')) {
             "INSERT INTO ul_growth_loops
              (id, name, status, source, insight_id, insight_title, insight_conclusion, audience_json, action_json,
               goal_event, window_days, auto_scale, scale_count, max_rounds, touched_total, converted_total,
-              effective_rounds, ineffective_rounds, last_verdict, created_by, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              effective_rounds, ineffective_rounds, last_verdict, holdout_pct, created_by, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 $id, $name, 'active', $source, $insightId,
                 (string)($insight['title'] ?? ''),
@@ -292,7 +344,7 @@ if (!function_exists('ulo_ensure')) {
                 json_encode($audience, JSON_UNESCAPED_UNICODE),
                 json_encode($action, JSON_UNESCAPED_UNICODE),
                 $goal, $window, $autoScale, 0, $maxRounds, 0, 0, 0, 0, '',
-                $operator !== '' ? $operator : 'admin', $nowIso, $nowIso,
+                $holdoutPct, $operator !== '' ? $operator : 'admin', $nowIso, $nowIso,
             ]
         );
         return ['ok' => true, 'loop' => ulo_loop_get($id), 'audience_preview' => $preview];
@@ -554,15 +606,42 @@ if (!function_exists('ulo_ensure')) {
             'now_ts'             => $nowTs,
         ];
 
+        // 内容变体：按 (实验, 人) 稳定分流；同一人跨轮次保持同一变体
+        $variantId = '';
+        $variantSubject = '';
+        $variantBody = '';
+        $variants = is_array($action['variants'] ?? null) ? array_values($action['variants']) : [];
+        if ($variants && $key !== '') {
+            $expId = 'loop_' . $loopId;
+            $asg = function_exists('ul_ab_record_assignment') ? ul_ab_record_assignment($expId, $key) : ['ok' => false];
+            if (!empty($asg['ok'])) {
+                $variantId = (string)($asg['variant'] ?? '');
+            } elseif (function_exists('ab_assign_variant')) {
+                $variantId = (string)(ab_assign_variant($expId, $key, $variants)['id'] ?? '');
+            }
+            foreach ($variants as $v) {
+                if ((string)($v['id'] ?? '') === $variantId) {
+                    $variantSubject = (string)($v['subject'] ?? '');
+                    $variantBody = (string)($v['body'] ?? '');
+                    break;
+                }
+            }
+        }
+
         if ($type === 'send_email') {
             if ($email === '' || !str_contains($email, '@')) return ['ok' => false, 'error' => 'missing_email'];
-            $subject = $render((string)($action['subject'] ?? ''));
-            $body = $render((string)($action['body'] ?? ''));
+            $subject = $render($variantSubject !== '' ? $variantSubject : (string)($action['subject'] ?? ''));
+            $body = $render($variantBody !== '' ? $variantBody : (string)($action['body'] ?? ''));
             $res = ae_execute($base + [
                 'action_type' => 'send_message',
                 'title'       => $title . ' · 邮件',
                 'target_ref'  => $email,
-                'params'      => ['to' => $email, 'subject' => $subject, 'body' => $body],
+                'params'      => [
+                    'to'      => $email,
+                    'subject' => $subject,
+                    'body'    => $body,
+                    'meta'    => ['track_campaign' => 'ulo:' . $roundId, 'loop_id' => $loopId, 'round_id' => $roundId],
+                ],
             ]);
             $mode = (string)($res['execution']['execution']['delivery_mode'] ?? '');
             $reached = $mode === 'mail_sent';   // 只有真的发出才算触达；outbox_queued 不算
@@ -573,6 +652,7 @@ if (!function_exists('ulo_ensure')) {
                 'ok'           => !empty($res['ok']) && $reached,
                 'mode'         => $mode !== '' ? $mode : 'queued',
                 'delivered'    => $reached,
+                'variant'      => $variantId,
                 'error'        => $reached ? (string)($res['error'] ?? '') : ('not_delivered:' . ($mode !== '' ? $mode : 'unknown')),
                 'execution_id' => (string)($res['execution']['id'] ?? ''),
             ];
@@ -581,8 +661,8 @@ if (!function_exists('ulo_ensure')) {
         if ($type === 'send_coupon') {
             if ($email === '' || !str_contains($email, '@')) return ['ok' => false, 'error' => 'missing_email'];
             $code = 'UL' . strtoupper(substr(hash('sha256', $loopId . '|' . $roundNo . '|' . $key), 0, 8));
-            $subject = $render((string)($action['subject'] ?? '专属优惠已到账'));
-            $body = $render((string)($action['body'] ?? '你好 {name}，你的专属优惠已开通。'));
+            $subject = $render($variantSubject !== '' ? $variantSubject : (string)($action['subject'] ?? '专属优惠已到账'));
+            $body = $render($variantBody !== '' ? $variantBody : (string)($action['body'] ?? '你好 {name}，你的专属优惠已开通。'));
             $res = ae_execute($base + [
                 'action_type' => 'issue_coupon',
                 'title'       => $title . ' · 发券',
@@ -595,6 +675,7 @@ if (!function_exists('ulo_ensure')) {
                     'expires_at'   => gmdate('Y-m-d\TH:i:s\Z', $nowTs + $windowDays * 86400),
                     'subject'      => $subject,
                     'body'         => $body,
+                    'meta'         => ['track_campaign' => 'ulo:' . $roundId, 'loop_id' => $loopId, 'round_id' => $roundId],
                 ],
             ]);
             // 券已真实发放，但用户只有收到通知才知道；未真正发出时不得计为触达
@@ -607,6 +688,7 @@ if (!function_exists('ulo_ensure')) {
                 'ok'           => !empty($res['ok']) && $reached,
                 'mode'         => 'coupon:' . $code,
                 'delivered'    => $reached,
+                'variant'      => $variantId,
                 'error'        => $reached ? (string)($res['error'] ?? '') : ('not_delivered:' . ($mode !== '' ? $mode : 'unknown')),
                 'execution_id' => (string)($res['execution']['id'] ?? ''),
             ];
@@ -718,10 +800,57 @@ if (!function_exists('ulo_ensure')) {
         }
 
         $targets = array_slice($fresh, 0, $maxTouch);
+        $audienceCount = count($targets);
         $roundId = 'glr_' . gmdate('YmdHis', $nowTs) . '_' . substr(bin2hex(random_bytes(4)), 0, 6);
+
+        // 增量对照（第三期）：按比例留出对照组，本轮不触达；回验时用「触达组 vs 对照组」判定，
+        // 才能回答「不做这次触达会怎样」。分组用稳定哈希（Loop+轮次+人），重跑不会重新洗牌。
+        $holdoutPct = max(0, min(50, (int)($loop['holdout_pct'] ?? 0)));
+        $holdout = [];
+        if ($holdoutPct > 0) {
+            $treatment = [];
+            foreach ($targets as $u) {
+                $k = (string)($u['key'] ?? '');
+                $bucket = abs(crc32($loopId . '|' . $roundNo . '|' . $k)) % 100;
+                if ($k !== '' && $bucket < $holdoutPct) {
+                    $holdout[] = [
+                        'key'        => $k,
+                        'email'      => (string)($u['email'] ?? ''),
+                        'member_id'  => (string)($u['member_id'] ?? ''),
+                        'visitor_id' => (string)($u['visitor_id'] ?? ''),
+                    ];
+                } else {
+                    $treatment[] = $u;
+                }
+            }
+            $targets = $treatment;
+        }
         $nowIso = gmdate('Y-m-d\TH:i:s\Z', $nowTs);
         $dueIso = gmdate('Y-m-d\TH:i:s\Z', $nowTs + $windowDays * 86400);
         $type = (string)($action['type'] ?? '');
+
+        // 内容变体：先登记实验定义（每轮一次），再由逐人执行按 (实验,人) 稳定分流
+        $actionVariants = is_array($action['variants'] ?? null) ? array_values($action['variants']) : [];
+        $variantCounts = [];
+        if ($actionVariants) {
+            if (!function_exists('ul_ab_save_experiment') && is_file(__DIR__ . '/AbTestStats.php')) {
+                require_once __DIR__ . '/AbTestStats.php';
+            }
+            if (function_exists('ul_ab_save_experiment')) {
+                ul_ab_save_experiment([
+                    'id'         => 'loop_' . $loopId,
+                    'name'       => (string)($loop['name'] ?? $loopId),
+                    'channel'    => 'userloop',
+                    'goal_event' => $goalEvent,
+                    'variants'   => array_map(static fn(array $v): array => [
+                        'id'     => (string)($v['id'] ?? 'A'),
+                        'weight' => (int)($v['weight'] ?? 50),
+                        'name'   => (string)($v['name'] ?? ($v['id'] ?? 'A')),
+                    ], $actionVariants),
+                    'enabled'    => 1,
+                ]);
+            }
+        }
 
         $touched = [];
         $failed = 0;
@@ -753,6 +882,8 @@ if (!function_exists('ulo_ensure')) {
         } else {
             foreach ($targets as $u) {
                 $r = ulo_execute_action_for_user($type, $action, $loop, $roundId, $roundNo, $u, $operator, $nowTs, $windowDays);
+                $vid = (string)($r['variant'] ?? '');
+                if ($vid !== '') $variantCounts[$vid] = ($variantCounts[$vid] ?? 0) + 1;
                 if (!empty($r['ok'])) {
                     $touched[] = [
                         'key'        => (string)$u['key'],
@@ -802,6 +933,9 @@ if (!function_exists('ulo_ensure')) {
             'failed'                   => $failed,
             'not_delivered'            => $notDelivered,
             'skipped'                  => $skipped,
+            'holdout'                  => count($holdout),
+            'holdout_pct'              => $holdoutPct,
+            'variants'                 => $variantCounts,
             'admin_notified'           => $adminNotified,
             'notified_targets'         => $type === 'notify' ? count($targets) : 0,
             'sample'                   => $results,
@@ -812,12 +946,14 @@ if (!function_exists('ulo_ensure')) {
             "INSERT INTO ul_growth_loop_rounds
              (id, loop_id, round_no, status, audience_count, touched_count, failed_count, converted_count, revenue,
               baseline_rate, rate, goal_event, window_days, started_at, verify_due_at, verified_at,
-              touched_json, action_result_json, verify_json, note)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              touched_json, holdout_count, holdout_json, action_result_json, verify_json, note)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
-                $roundId, $loopId, $roundNo, $status, count($targets), $touchedCount, $failed, 0, 0.0,
+                $roundId, $loopId, $roundNo, $status, $audienceCount, $touchedCount, $failed, 0, 0.0,
                 0.0, 0.0, $goalEvent, $windowDays, $nowIso, $dueIso, '',
                 json_encode($touched, JSON_UNESCAPED_UNICODE),
+                count($holdout),
+                json_encode($holdout, JSON_UNESCAPED_UNICODE),
                 json_encode($actionResult, JSON_UNESCAPED_UNICODE),
                 '{}', $note,
             ]
@@ -914,24 +1050,74 @@ if (!function_exists('ulo_ensure')) {
             if ($base['converted']) $baselineConverted++;
         }
 
+        // 内容变体实验：把转化回写到 A/B 分配表，ul_ab_evaluate() 才能给出显著性结论
+        if ($convertedKeys && function_exists('ul_ab_record_conversion')) {
+            foreach ($convertedKeys as $ck) {
+                try { ul_ab_record_conversion('loop_' . (string)$loop['id'], (string)$ck); } catch (\Throwable $e) {}
+            }
+        }
+
         $rate = round($converted / $denom, 4);
         $baselineRate = round($baselineConverted / $denom, 4);
         $revenue = round($revenue, 2);
-        $isEffective = $converted > 0 && $rate > $baselineRate;
+
+        // 增量对照：本轮留出的对照组（未触达）在同一时间窗内的转化率
+        $holdout = (array)($round['holdout'] ?? []);
+        $hasHoldout = count($holdout) > 0;
+        $holdoutConverted = 0;
+        foreach ($holdout as $raw) {
+            $hu = is_array($raw) ? $raw : ['key' => (string)$raw];
+            $hc = ulo_user_converted($hu, $goal, $startTs, $windowEnd, $paidOrders, $goalEvents);
+            if ($hc['converted']) $holdoutConverted++;
+        }
+        $holdoutRate = $hasHoldout ? round($holdoutConverted / max(1, count($holdout)), 4) : 0.0;
+
+        // 有对照组 → 用增量对照判定；没有 → 回落到历史基线对比（保持既有行为）
+        $compareBasis = $hasHoldout ? 'holdout' : 'baseline';
+        $compareRate = $hasHoldout ? $holdoutRate : $baselineRate;
+        $isEffective = $converted > 0 && $rate > $compareRate;
         $isDue = $force || $now >= $dueTs;
 
         $status = 'verifying';
         $note = '';
         if ($isEffective) {
             $status = 'effective';
-            $note = '转化率 ' . round($rate * 100, 1) . '% 高于基线 ' . round($baselineRate * 100, 1) . '%，Loop 验证有效';
+            $note = $hasHoldout
+                ? '触达组转化率 ' . round($rate * 100, 1) . '% 高于对照组 ' . round($holdoutRate * 100, 1) . '%，本次触达有增量'
+                : '转化率 ' . round($rate * 100, 1) . '% 高于基线 ' . round($baselineRate * 100, 1) . '%，Loop 验证有效';
         } elseif ($isDue) {
             $status = 'ineffective';
-            $note = $converted === 0
-                ? '验证期满暂无转化（基线 ' . round($baselineRate * 100, 1) . '%）'
-                : '转化率 ' . round($rate * 100, 1) . '% 未超过基线 ' . round($baselineRate * 100, 1) . '%';
+            if ($hasHoldout) {
+                $note = $converted === 0
+                    ? '验证期满触达组无转化（对照组 ' . round($holdoutRate * 100, 1) . '%）'
+                    : '触达组 ' . round($rate * 100, 1) . '% 未超过对照组 ' . round($holdoutRate * 100, 1) . '%，没有增量';
+            } else {
+                $note = $converted === 0
+                    ? '验证期满暂无转化（基线 ' . round($baselineRate * 100, 1) . '%）'
+                    : '转化率 ' . round($rate * 100, 1) . '% 未超过基线 ' . round($baselineRate * 100, 1) . '%';
+            }
         } else {
-            $note = '验证进行中：已转化 ' . $converted . ' 人，等待更多数据或窗口到期';
+            $note = '验证进行中：已转化 ' . $converted . ' 人'
+                . ($hasHoldout ? '（对照组已转化 ' . $holdoutConverted . ' 人）' : '')
+                . '，等待更多数据或窗口到期';
+        }
+
+        // C15 最小打开/点击采集：从 mail_stats 拉取本轮邮件真实打开/点击指标
+        $openedCount = 0;
+        $clickedCount = 0;
+        $openRate = 0.0;
+        $clickRate = 0.0;
+        if (is_file(__DIR__ . '/MailCampaign.php')) {
+            require_once __DIR__ . '/MailCampaign.php';
+            if (function_exists('mailc_campaign_stats')) {
+                try {
+                    $ms = mailc_campaign_stats('ulo:' . $roundId, $denom);
+                    $openedCount = (int)($ms['opens'] ?? 0);
+                    $clickedCount = (int)($ms['clicks'] ?? 0);
+                    $openRate = round($openedCount / $denom, 4);
+                    $clickRate = round($clickedCount / $denom, 4);
+                } catch (\Throwable $e) {}
+            }
         }
 
         $nowIso = gmdate('Y-m-d\TH:i:s\Z', $now);
@@ -942,23 +1128,31 @@ if (!function_exists('ulo_ensure')) {
             'baseline_converted' => $baselineConverted,
             'rate'               => $rate,
             'baseline_rate'      => $baselineRate,
+            'compare_basis'      => $compareBasis,
+            'holdout_count'      => count($holdout),
+            'holdout_converted'  => $holdoutConverted,
+            'holdout_rate'       => $holdoutRate,
+            'opened_count'       => $openedCount,
+            'clicked_count'      => $clickedCount,
+            'open_rate'          => $openRate,
+            'click_rate'         => $clickRate,
             'revenue'            => $revenue,
             'note'               => $note,
         ];
 
         if ($status === 'verifying') {
             Database::execute(
-                "UPDATE ul_growth_loop_rounds SET converted_count = ?, revenue = ?, rate = ?, baseline_rate = ?, verify_json = ?, note = ? WHERE id = ?",
-                [$converted, $revenue, $rate, $baselineRate, json_encode($verifyJson, JSON_UNESCAPED_UNICODE), $note, $roundId]
+                "UPDATE ul_growth_loop_rounds SET converted_count = ?, revenue = ?, rate = ?, baseline_rate = ?, holdout_rate = ?, verify_json = ?, note = ? WHERE id = ?",
+                [$converted, $revenue, $rate, $baselineRate, $holdoutRate, json_encode($verifyJson, JSON_UNESCAPED_UNICODE), $note, $roundId]
             );
             return ['ok' => true, 'verdict' => 'verifying', 'note' => $note, 'round' => ulo_loop_round($roundId), 'loop' => $loop];
         }
 
         Database::execute(
             "UPDATE ul_growth_loop_rounds
-             SET status = ?, converted_count = ?, revenue = ?, rate = ?, baseline_rate = ?, verified_at = ?, verify_json = ?, note = ?
+             SET status = ?, converted_count = ?, revenue = ?, rate = ?, baseline_rate = ?, holdout_rate = ?, verified_at = ?, verify_json = ?, note = ?
              WHERE id = ?",
-            [$status, $converted, $revenue, $rate, $baselineRate, $nowIso, json_encode($verifyJson, JSON_UNESCAPED_UNICODE), $note, $roundId]
+            [$status, $converted, $revenue, $rate, $baselineRate, $holdoutRate, $nowIso, json_encode($verifyJson, JSON_UNESCAPED_UNICODE), $note, $roundId]
         );
         Database::execute(
             "UPDATE ul_growth_loops
@@ -1045,6 +1239,33 @@ if (!function_exists('ulo_ensure')) {
             'updated_at'      => date('Y-m-d H:i:s', $nowTs),
         ];
         ulo_feedback_upsert($insight);
+
+        // 二期 6：UserLoop 回验结论同步回写 inFlow（insights 表），让洞察中心直接看到触达回验结果
+        try {
+            if (!function_exists('insight_store_upsert') && is_file(__DIR__ . '/InsightStore.php')) {
+                require_once __DIR__ . '/InsightStore.php';
+            }
+            if (function_exists('insight_store_upsert')) {
+                $nextAction = $status === 'effective'
+                    ? "继续放量「{$loopName}」，覆盖新流入「{$audLabel}」的用户"
+                    : "调整「{$loopName}」的动作或更换人群后重试，避免重复无效触达";
+                insight_store_upsert([
+                    'insight_id'         => 'ulo_round_' . (string)($round['id'] ?? ''),
+                    'type'               => 'loop_verification',
+                    'title'              => $title,
+                    'claim'              => $conclusion,
+                    'summary'            => $conclusion,
+                    'severity'           => $status === 'effective' ? 'high' : 'medium',
+                    'confidence'         => $denom >= 10 ? 0.85 : 0.65,
+                    'evidence'           => $insight['evidence'],
+                    'actions'            => [['title' => $nextAction, 'loop_id' => (string)($loop['id'] ?? '')]],
+                    'recommended_action' => $nextAction,
+                    'stage_tags'         => ['userloop', $status],
+                    'status'             => $status,
+                    'url'                => '/automation?tab=loop',
+                ], 'userloop');
+            }
+        } catch (\Throwable $e) {}
     }
 
     /** 更新 Loop 状态（active / paused / archived） */

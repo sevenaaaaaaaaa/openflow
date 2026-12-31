@@ -663,6 +663,49 @@
       });
     });
 
+    // 编排记录 → 自动化草稿：显式确认后落库（默认停用），并给出管理入口
+    root.querySelectorAll('[data-icw-automation]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!state.nodes || !state.nodes.length) { showNotice('err', '画布上还没有能力节点'); return; }
+        var go = function () {
+          btn.disabled = true;
+          fetch('/api/intent-canvas.php?action=automation_draft', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              _csrf_token: initData.csrf,
+              confirm: 1,
+              node_ids: state.nodes,
+              configs: state.configs,
+              trigger: 'form_submit'
+            })
+          }).then(function (r) { return r.json(); }).then(function (d) {
+            btn.disabled = false;
+            if (!d.ok) {
+              if (d.error === 'unsupported_nodes') {
+                showNotice('err', '这些节点是一次性管理动作，不能转成自动化：' + esc((d.unsupported || []).join('、')) + '。请用「保存为编排记录」逐步执行。');
+              } else {
+                showNotice('err', esc(d.error || '生成失败'));
+              }
+              return;
+            }
+            showNotice('ok', '<strong>✅ 已生成自动化草稿「' + esc(d.name || '') + '」（默认停用）</strong>'
+              + '<div class="text-sm text-muted" style="margin-top:4px">触发器默认 form_submit，请在自动化流程里确认并按需修改后再启用。</div>'
+              + '<div style="margin-top:8px"><a class="btn btn-ghost btn-sm" href="' + esc(d.manage_url || '/automation?tab=flows') + '">去自动化流程管理 →</a></div>');
+          }).catch(function () { btn.disabled = false; showNotice('err', '生成请求失败'); });
+        };
+        if (window.ofConfirm) {
+          window.ofConfirm({
+            title: '生成自动化草稿',
+            message: '会把这条能力链转成一条自动化流程（默认停用，触发器默认 form_submit），确认后可在自动化流程里调整并启用。',
+            okText: '确认生成'
+          }).then(function (ok) { if (ok) go(); });
+        } else if (window.confirm('确认生成自动化草稿（默认停用）？')) {
+          go();
+        }
+      });
+    });
+
     render();
   };
 

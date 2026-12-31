@@ -26,6 +26,20 @@ $topic  = trim((string)($_POST['topic'] ?? ''));
 
 if ($topic === '' && $action !== 'calendar_fill') { echo json_encode(['ok' => false, 'error' => '主题不能为空']); exit; }
 
+// 知识库进写作链路（二期 4）：创作台生成时引用知识库并带出处；use_kb=0 可关闭
+$kbCtx = '';
+$kbSources = [];
+if (($_POST['use_kb'] ?? '1') !== '0' && $topic !== '') {
+    require_once __DIR__ . '/../lib/KnowledgeSystem.php';
+    if (function_exists('knowledge_build_context_cited')) {
+        $kb = knowledge_build_context_cited($topic, 3);
+        if (!empty($kb['context'])) {
+            $kbCtx = "\n\n" . $kb['context'];
+            $kbSources = (array)($kb['sources'] ?? []);
+        }
+    }
+}
+
 try {
     switch ($action) {
 
@@ -35,11 +49,11 @@ try {
         $r = AiCenter::json(
             '你是资深专栏主编，擅长写有观点、有信息密度的深度专栏。输出 JSON：'
             . '{"title":"专栏标题(有观点,不是说明书)","outline":["小节标题1","小节标题2",...5-7个小节],"thesis":"核心论点(50字内)"}',
-            "主题：{$topic}" . ($angle ? "\n作者观点/角度：{$angle}" : ''),
+            "主题：{$topic}" . ($angle ? "\n作者观点/角度：{$angle}" : '') . $kbCtx,
             ['max_tokens' => 1200, 'feature' => 'create_outline', 'tier' => 'standard']
         );
         if (empty($r['ok'])) throw new RuntimeException($r['error'] ?? 'AI 生成失败');
-        echo json_encode(['ok' => true, 'data' => $r['data']], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'data' => $r['data'], 'sources' => $kbSources], JSON_UNESCAPED_UNICODE);
         break;
     }
 
@@ -53,7 +67,7 @@ try {
             . '有具体例子或数据感；不堆术语；结尾给出可执行建议。输出 JSON：'
             . '{"title":"最终标题","slug":"英文slug","excerpt":"100字内摘要","seo_title":"30字内","seo_desc":"80字内",'
             . '"tags":["3-5个"],"content":"HTML正文,<h2>分节,<p>段落,适当<strong>与列表"}',
-            "标题：{$title}\n主题：{$topic}\n观点：{$angle}\n大纲：\n- " . implode("\n- ", array_map('strval', $outline)),
+            "标题：{$title}\n主题：{$topic}\n观点：{$angle}\n大纲：\n- " . implode("\n- ", array_map('strval', $outline)) . $kbCtx,
             ['max_tokens' => 4000, 'feature' => 'create_column', 'tier' => 'standard']
         );
         if (empty($r['ok']) || empty($r['data']['content'])) throw new RuntimeException($r['error'] ?? 'AI 生成失败');
@@ -73,7 +87,7 @@ try {
             'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
         ];
         json_write(ARTICLES_DIR . '/index.json', $articles);
-        echo json_encode(['ok' => true, 'id' => $id, 'title' => $d['title'] ?: $title], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'id' => $id, 'title' => $d['title'] ?: $title, 'sources' => $kbSources], JSON_UNESCAPED_UNICODE);
         break;
     }
 
@@ -87,29 +101,35 @@ try {
             . '要求：前3秒必须有钩子；口语化短句；给出镜头/情绪提示。输出 JSON：'
             . '{"title":"视频标题(适合B站/视频号)","hook":"开场钩子原文","beats":[{"t":"0:00","say":"台词","note":"镜头/情绪提示"}],'
             . '"cta":"结尾行动号召","caption":"发布文案(含话题标签)","shot_list":["拍摄物料清单"]}',
-            "主题：{$topic}",
+            "主题：{$topic}" . $kbCtx,
             ['max_tokens' => 3000, 'feature' => 'create_script', 'tier' => 'standard']
         );
         if (empty($r['ok']) || empty($r['data'])) throw new RuntimeException($r['error'] ?? 'AI 生成失败');
 
-        $scripts = json_read(DATA_DIR . '/scripts.json');
+        $vFile = DATA_DIR . '/video-scripts.json';
+        $scripts = json_read($vFile);
+        if (!is_array($scripts)) $scripts = [];
         $id = 'script_' . date('Ymd_His') . '_' . substr(bin2hex(random_bytes(3)), 0, 5);
         $scripts[$id] = [
             'id' => $id, 'topic' => $topic, 'duration' => $duration, 'style' => $style,
             'data' => $r['data'], 'created_at' => date('Y-m-d H:i:s'),
         ];
-        json_write(DATA_DIR . '/scripts.json', $scripts);
-        echo json_encode(['ok' => true, 'id' => $id, 'data' => $r['data']], JSON_UNESCAPED_UNICODE);
+        json_write($vFile, $scripts);
+        echo json_encode(['ok' => true, 'id' => $id, 'data' => $r['data'], 'sources' => $kbSources], JSON_UNESCAPED_UNICODE);
         break;
     }
 
     /* ── 2b. 口播脚本 → 一键转文章草稿（闭环：脚本→公众号/专栏） ── */
     case 'script_to_article': {
         $sid = trim((string)($_POST['id'] ?? ''));
-        $scripts = json_read(DATA_DIR . '/scripts.json');
-        if ($sid === '' || empty($scripts[$sid])) throw new RuntimeException('脚本不存在');
-        $sd = (array)($scripts[$sid]['data'] ?? []);
-        $topic = (string)($scripts[$sid]['topic'] ?? '');
+        $vScripts = json_read(DATA_DIR . '/video-scripts.json');
+        $legacyScripts = json_read(DATA_DIR . '/scripts.json');
+        $sc = ($sid !== '' && is_array($vScripts) && !empty($vScripts[$sid]))
+            ? $vScripts[$sid]
+            : (($sid !== '' && is_array($legacyScripts) && !empty($legacyScripts[$sid])) ? $legacyScripts[$sid] : null);
+        if (!is_array($sc)) throw new RuntimeException('脚本不存在');
+        $sd = (array)($sc['data'] ?? []);
+        $topic = (string)($sc['topic'] ?? '');
         $title = (string)($sd['title'] ?? $topic);
         // 把脚本节拍转成文章段落（去掉时间戳与镜头提示，保留台词为主干）
         $html = '<p>' . htmlspecialchars((string)($sd['hook'] ?? '')) . '</p>';
@@ -152,7 +172,7 @@ try {
             . '规则：第1页cover，第2页agenda(议程)，最后1页end(行动号召)；至少1页stat(大数字)和1页split(左右分栏)；'
             . 'chart页points格式["标签|数值",...]；list页给points；quote页给quote；image页image留空即可。'
             . $brandCtx,
-            "主题：{$topic}" . ($audience ? "\n观众：{$audience}" : ''),
+            "主题：{$topic}" . ($audience ? "\n观众：{$audience}" : '') . $kbCtx,
             ['max_tokens' => 3200, 'feature' => 'create_slides', 'tier' => 'standard']
         );
         if (empty($r['ok']) || empty($r['data']['slides'])) throw new RuntimeException($r['error'] ?? 'AI 生成失败');
@@ -168,7 +188,7 @@ try {
             'created_at' => date('Y-m-d H:i:s'),
         ];
         json_write(DATA_DIR . '/slide-decks.json', $decks);
-        echo json_encode(['ok' => true, 'id' => $id, 'title' => $decks[$id]['title'], 'pages' => count($decks[$id]['slides'])], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'id' => $id, 'title' => $decks[$id]['title'], 'pages' => count($decks[$id]['slides']), 'sources' => $kbSources], JSON_UNESCAPED_UNICODE);
         break;
     }
 

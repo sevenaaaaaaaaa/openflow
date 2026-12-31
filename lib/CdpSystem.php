@@ -576,6 +576,117 @@ class CdpSystem {
     }
 
     /**
+     * NL 条件 → CDP 分群规则；返回 [rules, unmapped]。
+     *
+     * 只映射能**无损**表达的条件，其余一律列入 unmapped——
+     * 宁可拒绝落库，也不要静默少一个条件导致圈错人。
+     *
+     * @return array{0:list<array<string,mixed>>,1:list<string>}
+     */
+    public static function rulesFromNlConditions(array $conds): array {
+        $rules = [];
+        $unmapped = [];
+        foreach ($conds as $k => $v) {
+            switch ((string)$k) {
+                case 'active_within_days':
+                    $rules[] = ['type' => 'last_seen', 'operator' => 'lte', 'value' => max(1, (int)$v)];
+                    break;
+                case 'has_paid':
+                    $rules[] = $v
+                        ? ['type' => 'summary', 'field' => 'purchase_count', 'operator' => 'gte', 'value' => 1]
+                        : ['type' => 'summary', 'field' => 'purchase_count', 'operator' => 'lt', 'value' => 1];
+                    break;
+                case 'min_score':
+                    $rules[] = ['type' => 'summary', 'field' => 'score', 'operator' => 'gte', 'value' => (int)$v];
+                    break;
+                case 'tenant_id':
+                    $unmapped[] = '租户隔离（不是 CDP 分群规则）';
+                    break;
+                case 'churn_risk':
+                    $unmapped[] = '流失风险（CDP 画像没有 churn_score）';
+                    break;
+                case 'is_student':
+                    $unmapped[] = '学员身份（CDP 画像没有该字段）';
+                    break;
+                case 'tag_or_level':
+                    $unmapped[] = 'VIP/等级（CDP 只能匹配标签，覆盖不到等级）';
+                    break;
+                case 'keyword':
+                    $unmapped[] = '兴趣/行为关键词（CDP 只能匹配姓名/邮箱/标签，覆盖不到行为）';
+                    break;
+                default:
+                    $unmapped[] = (string)$k;
+            }
+        }
+        return [$rules, $unmapped];
+    }
+
+    /**
+     * Agent 定制分群落库（数据真源 = CDP 分群存储）。
+     * 有无法无损表达的条件时**拒绝落库并说明**，不做静默降级。
+     *
+     * @return array<string,mixed>
+     */
+    public static function createSegmentFromNl(string $query, string $operator = 'admin'): array {
+        $query = trim($query);
+        if ($query === '') return ['ok' => false, 'error' => 'empty_query'];
+        if (!function_exists('ul_nl_parse_segment')) {
+            $lib = __DIR__ . '/UserLoopNlSegment.php';
+            if (is_file($lib)) require_once $lib;
+        }
+        if (!function_exists('ul_nl_parse_segment')) return ['ok' => false, 'error' => 'nl_parser_unavailable'];
+
+        $spec = ul_nl_parse_segment($query);
+        $conds = (array)($spec['conditions'] ?? []);
+        if (!$conds) {
+            return ['ok' => false, 'error' => 'no_conditions', 'message' => '这句描述没有解析出可用的筛选条件'];
+        }
+
+        [$rules, $unmapped] = self::rulesFromNlConditions($conds);
+        if ($unmapped) {
+            return [
+                'ok'        => false,
+                'error'     => 'unmappable_conditions',
+                'unmapped'  => $unmapped,
+                'message'   => '这些条件无法无损落成 CDP 分群规则：' . implode('、', $unmapped)
+                    . '。请换一种说法（例如「近 7 天活跃且未付费」「评分 ≥ 70 的已付费用户」）。',
+            ];
+        }
+
+        // 同一句话不重复建分群
+        $segments = self::allSegments();
+        foreach ($segments as $s) {
+            if (is_array($s) && (string)($s['nl_query'] ?? '') === $query) {
+                return [
+                    'ok'       => true,
+                    'deduped'  => true,
+                    'segment'  => $s,
+                    'count'    => self::countSegment((array)($s['rules'] ?? [])),
+                ];
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $segment = [
+            'id'          => 'segnl_' . bin2hex(random_bytes(5)),
+            'name'        => mb_substr($query, 0, 60),
+            'description' => (string)($spec['explanation'] ?? ''),
+            'operator'    => 'and',
+            'rules'       => $rules,
+            'source'      => 'agent_nl',
+            'nl_query'    => $query,
+            'nl_spec'     => $conds,
+            'created_by'  => $operator,
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ];
+        $segments[] = $segment;
+        json_write(self::$segmentsFile, $segments);
+
+        return ['ok' => true, 'segment' => $segment, 'count' => self::countSegment($rules)];
+    }
+
+    /**
      * 计算分群用户数
      */
     public static function countSegment(array $rules): int {

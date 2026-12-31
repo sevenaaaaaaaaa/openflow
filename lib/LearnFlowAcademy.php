@@ -418,6 +418,39 @@ if (!function_exists('lf_academy_ensure')) {
         ];
     }
 
+    /**
+     * 查询测验列表（二期 9：供后台测验管理入口使用）
+     *
+     * @return list<array<string,mixed>>
+     */
+    function lf_quiz_list(string $courseSlug = '', int $limit = 100): array {
+        lf_academy_ensure();
+        $limit = max(1, min(300, $limit));
+        $rows = $courseSlug !== ''
+            ? Database::query("SELECT * FROM lf_quizzes WHERE course_slug = ? ORDER BY created_at DESC LIMIT {$limit}", [$courseSlug])
+            : Database::query("SELECT * FROM lf_quizzes ORDER BY created_at DESC LIMIT {$limit}");
+        foreach ($rows as &$r) {
+            $r['questions'] = json_decode((string)($r['questions_json'] ?? '[]'), true) ?: [];
+            $r['is_final'] = !empty($r['is_final']);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /**
+     * 查询测验作答记录（供后台查看学员答题分与证书发放情况）
+     *
+     * @return list<array<string,mixed>>
+     */
+    function lf_quiz_attempts_list(string $quizId = '', int $limit = 100): array {
+        lf_academy_ensure();
+        $limit = max(1, min(300, $limit));
+        if ($quizId !== '') {
+            return Database::query("SELECT * FROM lf_quiz_attempts WHERE quiz_id = ? ORDER BY created_at DESC LIMIT {$limit}", [$quizId]);
+        }
+        return Database::query("SELECT * FROM lf_quiz_attempts ORDER BY created_at DESC LIMIT {$limit}");
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // 四、防盗水印与签名限时 URL（HMAC-SHA256）
     // ═══════════════════════════════════════════════════════════════════════

@@ -120,11 +120,36 @@ if (!function_exists('ae_ensure')) {
         $subject = trim($subject) ?: 'OpenFlow 通知';
         $mode = 'outbox_queued';
         $sent = false;
+        $trackCampaign = trim((string)($meta['track_campaign'] ?? ''));
+        $emailId = '';
+        $sendBody = $body;
+
+        // C15 最小打开/点击采集：当传入 track_campaign 时，自动注入 1x1 打开像素并包装外部链接
+        if ($trackCampaign !== '' && $to !== '' && str_contains($to, '@') && is_file(__DIR__ . '/MailCampaign.php')) {
+            require_once __DIR__ . '/MailCampaign.php';
+            if (function_exists('mailc_pixel_id') && function_exists('mailc_pixel') && function_exists('mailc_wrap_link')) {
+                $emailId = mailc_pixel_id($to);
+                $meta['email_id'] = $emailId;
+                $sendBody = (string)preg_replace_callback(
+                    '/href=["\'](https?:\/\/[^"\']+)["\']/i',
+                    static function (array $m) use ($trackCampaign, $to): string {
+                        $u = $m[1];
+                        if (str_contains($u, 'mail-track.php') || str_contains($u, 'unsubscribe.php')) return $m[0];
+                        return 'href="' . htmlspecialchars(mailc_wrap_link($u, $trackCampaign, $to), ENT_QUOTES, 'UTF-8') . '"';
+                    },
+                    $sendBody
+                );
+                $pixelUrl = mailc_pixel($trackCampaign, $to);
+                if ($pixelUrl !== '' && !str_contains($sendBody, 't=open')) {
+                    $sendBody .= "\n<img src=\"" . htmlspecialchars($pixelUrl, ENT_QUOTES, 'UTF-8') . '" width="1" height="1" alt="" style="display:none">';
+                }
+            }
+        }
 
         if ($to !== '' && str_contains($to, '@')) {
             if (function_exists('of_mail_deliver')) {
                 try {
-                    $sent = (bool)of_mail_deliver($to, $subject, $body);
+                    $sent = (bool)of_mail_deliver($to, $subject, $sendBody);
                     if ($sent) $mode = 'mail_sent';
                 } catch (\Throwable $e) {
                     $sent = false;
@@ -133,7 +158,7 @@ if (!function_exists('ae_ensure')) {
                 require_once __DIR__ . '/MailChannel.php';
                 if (function_exists('mail_available') && mail_available() && function_exists('mail_send')) {
                     try {
-                        $sent = (bool)mail_send($to, $subject, $body);
+                        $sent = (bool)mail_send($to, $subject, $sendBody);
                         if ($sent) $mode = 'mail_sent';
                     } catch (\Throwable $e) {
                         $sent = false;
@@ -168,12 +193,14 @@ if (!function_exists('ae_ensure')) {
         }
 
         return [
-            'delivered'     => $sent,   // 只有真的发出才算送达；落发件队列不算
-            'queued'        => !$sent,
-            'delivery_mode' => $mode,
-            'to'            => $to,
-            'subject'       => $subject,
-            'outbox_id'     => $outboxId,
+            'delivered'      => $sent,   // 只有真的发出才算送达；落发件队列不算
+            'queued'         => !$sent,
+            'delivery_mode'  => $mode,
+            'to'             => $to,
+            'subject'        => $subject,
+            'outbox_id'      => $outboxId,
+            'track_campaign' => $trackCampaign,
+            'email_id'       => $emailId,
         ];
     }
 
@@ -267,14 +294,16 @@ if (!function_exists('ae_ensure')) {
                     if ($targetRef !== '' && str_contains($targetRef, '@')) {
                         $subj = trim((string)($params['subject'] ?? ('您的专属优惠码已生效：' . $code)));
                         $body = trim((string)($params['body'] ?? ('优惠码 ' . $code . ' 已为您开通，下单输入即可自动抵扣。')));
-                        $execDetail['message'] = ae_deliver_message($targetRef, $subj, $body, ['coupon_code' => $code]);
+                        $msgMeta = array_merge(is_array($params['meta'] ?? null) ? $params['meta'] : [], ['coupon_code' => $code]);
+                        $execDetail['message'] = ae_deliver_message($targetRef, $subj, $body, $msgMeta);
                     }
                 }
             } elseif ($actionType === 'send_message') {
                 $to = trim((string)($params['to'] ?? $targetRef));
                 $subj = trim((string)($params['subject'] ?? $title));
                 $body = trim((string)($params['body'] ?? $title));
-                $execDetail = ae_deliver_message($to, $subj, $body, ['decision_id' => $decisionId]);
+                $msgMeta = array_merge(is_array($params['meta'] ?? null) ? $params['meta'] : [], ['decision_id' => $decisionId]);
+                $execDetail = ae_deliver_message($to, $subj, $body, $msgMeta);
             } elseif ($actionType === 'publish_content') {
                 $execDetail = [
                     'published' => true,

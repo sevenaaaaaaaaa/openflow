@@ -126,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ulo_action'])) {
             'window_days' => (int)($_POST['window_days'] ?? 7),
             'auto_scale'  => !empty($_POST['auto_scale']),
             'max_rounds'  => (int)($_POST['max_rounds'] ?? 5),
+            'holdout_pct' => (int)($_POST['holdout_pct'] ?? 0),
         ], $uloOperator);
         if (empty($created['ok'])) {
             flash('error', '创建 Loop 失败：' . (string)($created['error'] ?? 'unknown'));
@@ -333,8 +334,9 @@ if (isset($_GET['edit'])) {
 }
 
 $log = array_reverse(json_read(automation_log_file()));
-$triggerLabels = ['form_submit'=>'表单提交','member_register'=>'用户注册','nps_submit'=>'NPS 评分','page_view'=>'页面访问','article_view'=>'文章浏览','element_click'=>'元素点击','download'=>'资料下载','purchase'=>'购买成功','course_complete'=>'课程学完','course_enroll'=>'课程报名','lesson_complete'=>'完成课时','role_selected'=>'选择角色','tool_use'=>'使用工具','segment_enter'=>'进入分群','segment_exit'=>'退出分群'];
-$behavList = ['page_view','article_view','element_click','download','purchase','course_complete','course_enroll','lesson_complete','role_selected','tool_use','segment_enter','segment_exit'];
+if (!class_exists('EventDictionary')) require_once __DIR__ . '/../lib/EventDictionary.php';
+$triggerLabels = EventDictionary::canonicalTriggerList();
+$behavList = ['page_view','article_view','element_click','download','purchase','course_complete','course_start','course_enroll','lesson_complete','role_selected','tool_use','segment_enter','segment_exit','event_register'];
 
 // ── 增长 Loop 中心数据 ──
 $uloInsights = [];
@@ -452,6 +454,7 @@ $pf = array_merge([
     'window_days'         => 7,
     'auto_scale'          => 1,
     'max_rounds'          => 5,
+    'holdout_pct'         => 0,
     'source'              => 'manual',
     'explanation'         => '',
     'audience_label'      => '',
@@ -851,6 +854,10 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
                   <input type="checkbox" name="auto_scale" value="1" <?=!empty($pf['auto_scale']) ? 'checked' : ''?> style="width:15px;height:15px"> 回验有效后自动放量（最多
                 </label>
                 <input type="number" name="max_rounds" value="<?=(int)$pf['max_rounds']?>" min="1" max="20" style="width:64px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--fg);padding:0 8px;font-size:12.5px"> 轮）
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="每轮留出这一比例的人不触达，回验时用「触达组 vs 对照组」判定，才能看出这次触达有没有增量。0 = 关闭。">
+                  留对照组
+                  <input type="number" name="holdout_pct" value="<?=(int)$pf['holdout_pct']?>" min="0" max="50" style="width:56px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--fg);padding:0 8px;font-size:12.5px"> %
+                </label>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="submit" name="run_now" value="1" class="btn btn-primary btn-sm">创建并跑第一轮</button>
@@ -1164,21 +1171,14 @@ userloop_loops { loop_id } → 看每轮触达、转化率与基线</div>
           <h3 class="au-h3">触发器 <span class="hint">· 什么事发生时启动这条流程</span></h3>
           <div class="field-row">
             <div class="field"><label>触发类型</label><select name="trigger" onchange="triggerChange(this)">
-              <option value="form_submit" <?=($edit['trigger']??'')==='form_submit'?'selected':''?>>表单提交</option>
-              <option value="member_register" <?=($edit['trigger']??'')==='member_register'?'selected':''?>>用户注册</option>
-              <option value="nps_submit" <?=($edit['trigger']??'')==='nps_submit'?'selected':''?>>NPS 评分</option>
-              <option value="page_view" <?=($edit['trigger']??'')==='page_view'?'selected':''?>>页面访问</option>
-              <option value="article_view" <?=($edit['trigger']??'')==='article_view'?'selected':''?>>文章浏览</option>
-              <option value="element_click" <?=($edit['trigger']??'')==='element_click'?'selected':''?>>元素点击</option>
-              <option value="download" <?=($edit['trigger']??'')==='download'?'selected':''?>>资料下载</option>
-              <option value="purchase" <?=($edit['trigger']??'')==='purchase'?'selected':''?>>购买成功</option>
-              <option value="course_complete" <?=($edit['trigger']??'')==='course_complete'?'selected':''?>>课程学完</option>
-              <option value="course_enroll" <?=($edit['trigger']??'')==='course_enroll'?'selected':''?>>课程报名</option>
-              <option value="lesson_complete" <?=($edit['trigger']??'')==='lesson_complete'?'selected':''?>>完成课时</option>
-              <option value="role_selected" <?=($edit['trigger']??'')==='role_selected'?'selected':''?>>选择角色</option>
-              <option value="tool_use" <?=($edit['trigger']??'')==='tool_use'?'selected':''?>>使用工具</option>
-              <option value="segment_enter" <?=($edit['trigger']??'')==='segment_enter'?'selected':''?>>进入分群</option>
-              <option value="segment_exit" <?=($edit['trigger']??'')==='segment_exit'?'selected':''?>>退出分群</option>
+              <?php
+                $curTrig = (string)($edit['trigger'] ?? 'form_submit');
+                $trigOpts = $triggerLabels;
+                if ($curTrig !== '' && !isset($trigOpts[$curTrig])) $trigOpts[$curTrig] = $curTrig;
+                foreach ($trigOpts as $tk => $tl):
+              ?>
+                <option value="<?=htmlspecialchars($tk)?>" <?=$curTrig===$tk?'selected':''?>><?=htmlspecialchars($tl)?></option>
+              <?php endforeach; ?>
             </select></div>
             <div class="field" id="formSelBox" style="display:<?=($edit['trigger']??'')==='form_submit'?'block':'none'?>">
               <label>指定表单 <span class="hint">· 留空=全部</span></label>

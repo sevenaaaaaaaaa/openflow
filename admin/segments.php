@@ -105,6 +105,31 @@ $totalMembers = array_sum(array_column($segments, 'member_count'));
       <div class="sg-kpi"><div class="n" style="color:var(--muted)"><?=count($templates)?></div><div class="l">预设模板</div></div>
     </div>
 
+    <?php
+      // 分群真源 = CDP（含 Agent 定制分群）；本页下方是旧版规则分群，独立存储、不删。
+      if (!class_exists('CdpSystem')) { $__cdpLib = __DIR__ . '/../lib/CdpSystem.php'; if (is_file($__cdpLib)) require_once $__cdpLib; }
+      $cdpSegs = class_exists('CdpSystem') ? CdpSystem::allSegments() : [];
+      $agentSegs = array_values(array_filter($cdpSegs, static fn($s) => is_array($s) && ($s['source'] ?? '') === 'agent_nl'));
+    ?>
+    <div class="card" style="margin-bottom:18px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+        <h2 style="margin:0;font-size:15px">CDP 分群（真源）</h2>
+        <span class="text-sm text-muted">共 <?=count($cdpSegs)?> 个 · 其中 Agent 定制 <?=count($agentSegs)?> 个</span>
+        <a class="btn btn-ghost btn-sm" style="margin-left:auto" href="/cdp?tab=segments">去 CDP 分群管理 →</a>
+      </div>
+      <p class="text-sm text-muted" style="margin:0 0 10px">分群数据的唯一真源是 CDP，Agent 用自然语言生成的分群也落在这里。下方「旧版规则分群」是独立存储，历史配置继续可用。</p>
+      <?php if ($agentSegs): ?>
+        <div class="sg-rules">
+          <?php foreach ($agentSegs as $as): ?>
+            <span class="sg-rule" title="<?=h((string)($as['description'] ?? ''))?>">🧭 <?=h((string)($as['name'] ?? ''))?></span>
+          <?php endforeach; ?>
+        </div>
+      <?php else: ?>
+        <p class="text-sm text-muted" style="margin:0">还没有 Agent 定制分群——在任意 Agent 画布里用「一句话圈人」即可生成并落库。</p>
+      <?php endif; ?>
+    </div>
+
+    <h2 style="font-size:15px;margin:0 0 10px">旧版规则分群（独立存储）</h2>
     <?php $__ops = ['eq'=>'=','neq'=>'≠','gt'=>'>','gte'=>'≥','lt'=>'<','lte'=>'≤','contains'=>'包含','in'=>'∈','not_in'=>'∉','between'=>'介于']; ?>
     <?php if (!empty($segments)): ?>
       <div class="sg-grid">

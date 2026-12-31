@@ -141,13 +141,15 @@ function automation_shadow_log(array $shadow, string $status, array $result = []
 function automation_trigger(string $trigger, array $context): void {
     // 归一化触发器名（flow_handle 会加 flow_ 前缀）
     if (str_starts_with($trigger, 'flow_')) $trigger = substr($trigger, 5);
+    if (!class_exists('EventAliases')) require_once __DIR__ . '/EventAliases.php';
 
     $flows = automation_get();
     foreach ($flows as $flow) {
         if (($flow['enabled'] ?? false) !== true) continue;
-        if (($flow['trigger'] ?? '') !== $trigger) continue;
-        // 触发器匹配（按类型 + 条件）
-        if (!automation_match_trigger($flow, $trigger, $context)) continue;
+        $flowTrigger = (string)($flow['trigger'] ?? '');
+        if (!EventAliases::sameEvent($flowTrigger, $trigger)) continue;
+        // 触发器匹配（按类型 + 条件；用流程声明的触发器名做分支判断，兼容别名）
+        if (!automation_match_trigger($flow, $flowTrigger, $context)) continue;
         if (class_exists('PluginSystem')) {
             PluginSystem::do_action('ma_flow_triggered', $flow['id'] ?? '', $trigger, $context, $flow);
         }

@@ -127,6 +127,22 @@ function mailc_stats_ensure(): bool {
     return $ready;
 }
 
+// 记录打开/点击（mail_stats 原子计数 + 可选 CDP 事件流回写）
+function mailc_record_engagement(string $campaign, string $emailId, string $type, string $url = ''): void {
+    $evType = $type === 'click' ? 'click' : 'open';
+    mailc_track($campaign, $emailId, $evType);
+    try {
+        if (!class_exists('CdpSystem') && is_file(__DIR__ . '/CdpSystem.php')) {
+            require_once __DIR__ . '/CdpSystem.php';
+        }
+        if (class_exists('CdpSystem')) {
+            $props = ['campaign' => $campaign, 'email_id' => $emailId];
+            if ($evType === 'click' && $url !== '') $props['url'] = $url;
+            CdpSystem::track($evType === 'click' ? 'email_click' : 'email_open', $props, 'mail_' . $emailId);
+        }
+    } catch (\Throwable $e) {}
+}
+
 // 记录打开/点击
 function mailc_track(string $campaign, string $emailId, string $type): void {
     $type = $type === 'click' ? 'click' : 'open';

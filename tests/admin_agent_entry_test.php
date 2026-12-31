@@ -117,8 +117,8 @@ $check(str_contains($js, 'window.__ofInitIntentCanvas') && str_contains($js, 'wi
     'assets/admin-ui.js 提供画布初始化、ofAgentOpen、data-of-agent-open 委托、Esc 收起与 ⌘/Ctrl+J');
 $cfgSrc = (string)file_get_contents($root . '/admin/config.php');
 $check(str_contains($cfgSrc, 'function admin_page_head(') && str_contains($cfgSrc, 'function admin_help(')
-    && str_contains($cfgSrc, "OF_ADMIN_UI_VER', '20261230a'"),
-    'admin/config.php 新增 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已 bump 至 20261230a');
+    && str_contains($cfgSrc, "OF_ADMIN_UI_VER', '20261231a'"),
+    'admin/config.php 新增 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已 bump 至 20261231a');
 
 // ── 2. P2-2 / P2-3 七大入口页统一挂载、页头与短文案 ──
 echo "\n── 2. 七个入口页统一页头 / Agent 挂载 / 短文案 ──\n";

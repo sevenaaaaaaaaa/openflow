@@ -58,7 +58,23 @@ if (!function_exists('payflow_handle_post')) {
         } elseif ($act === 'refund_order') {
             $r = pf_request_refund(trim((string)($_POST['order_no'] ?? '')), 'admin_refund');
             $msgType = !empty($r['ok']) || !empty($r['processing']) ? 'success' : 'error';
-            $msg = !empty($r['ok']) ? '已登记退款并回收权益。人工收款需另行核实资金退回。' : (string)($r['error'] ?? '退款失败');
+            $msg = !empty($r['ok']) ? '已登记退款并回收权益（含关联订阅取消）。人工收款需另行核实资金退回。' : (string)($r['error'] ?? '退款失败');
+        } elseif ($act === 'shipment_transition') {
+            require_once __DIR__ . '/OfferCampaignBackbone.php';
+            $r = of_physical_shipment_transition(
+                trim((string)($_POST['grant_id'] ?? '')),
+                trim((string)($_POST['next_status'] ?? '')),
+                [
+                    'carrier'     => trim((string)($_POST['carrier'] ?? '')),
+                    'tracking_no' => trim((string)($_POST['tracking_no'] ?? '')),
+                    'note'        => trim((string)($_POST['note'] ?? '')),
+                    'operator'    => $operator,
+                ]
+            );
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? ('实体发货状态已推进至：' . (string)($r['status'] ?? ''))
+                : ('发货状态推进失败：' . (string)($r['error'] ?? 'unknown'));
         } elseif ($act === 'save_coupon') {
             $r = pf_coupon_save([
                 'code'       => (string)($_POST['code'] ?? ''),
@@ -269,6 +285,13 @@ if (!function_exists('payflow_handle_post')) {
         $comms = $tab === 'commissions' ? Database::query("SELECT * FROM pf_commissions ORDER BY created_at DESC LIMIT 100") : [];
         $wds = $tab === 'commissions' ? Database::query("SELECT * FROM pf_withdrawals ORDER BY created_at DESC LIMIT 50") : [];
         $deliveries = $tab === 'deliveries' ? Database::query("SELECT * FROM pf_deliveries ORDER BY created_at DESC LIMIT 100") : [];
+        $physicalShipments = [];
+        if ($tab === 'deliveries' && is_file(__DIR__ . '/OfferCampaignBackbone.php')) {
+            require_once __DIR__ . '/OfferCampaignBackbone.php';
+            if (function_exists('of_physical_shipments_list')) {
+                $physicalShipments = of_physical_shipments_list('', 100);
+            }
+        }
         $mapLines = [];
         foreach ((array)($cfg['sku_level_map'] ?? []) as $k => $v) $mapLines[] = $k . '=' . $v;
         ?>
@@ -706,7 +729,7 @@ if (!function_exists('payflow_handle_post')) {
             </table>
           </div>
         <?php elseif ($tab === 'deliveries'): ?>
-          <div class="card">
+          <div class="card mb-4">
             <h2>虚拟货自动发货记录（License Key / 限时下载 / 电子发票，<?=count($deliveries)?>）</h2>
             <table>
               <thead><tr><th>订单号</th><th>买家</th><th>SKU</th><th>License Key</th><th>发票号</th><th>下载过期时间</th></tr></thead>
@@ -723,6 +746,47 @@ if (!function_exists('payflow_handle_post')) {
                 <?php endforeach; ?>
               </tbody>
             </table>
+          </div>
+          <div class="card">
+            <h2>实体商品发货状态机（待发货 → 已打包 → 已发出 → 已签收，<?=count($physicalShipments)?>）</h2>
+            <?php if (!$physicalShipments): ?>
+              <?=empty_state('暂无实体商品待发货单', '包含 physical_good 权益的 Offer 成交后将自动生成待发货记录，并支持在此推进打包 / 物流单号发货 / 签收闭环。', '查看订单列表', $mkUrl([$tabParam => 'orders']))?>
+            <?php else: ?>
+              <?php $shipLabels = ['pending_shipment' => '待发货', 'packed' => '已打包', 'shipped' => '已发出', 'delivered' => '已签收', 'cancelled' => '已取消']; ?>
+              <table>
+                <thead><tr><th>订单号</th><th>买家</th><th>商品</th><th>发货状态</th><th>物流信息</th><th>状态推进</th></tr></thead>
+                <tbody>
+                  <?php foreach ($physicalShipments as $ps): ?>
+                  <tr>
+                    <td><code><?=htmlspecialchars((string)$ps['order_no'])?></code></td>
+                    <td><?=htmlspecialchars((string)$ps['email'])?></td>
+                    <td><?=htmlspecialchars((string)$ps['entitlement_target'])?></td>
+                    <td><span class="badge <?=$ps['fulfillment_status'] === 'delivered' ? 'badge-green' : 'badge-gray'?>"><?=htmlspecialchars($shipLabels[$ps['fulfillment_status']] ?? $ps['fulfillment_status'])?></span></td>
+                    <td class="text-sm"><?=htmlspecialchars(trim(($ps['carrier'] ? $ps['carrier'] . ' · ' : '') . $ps['tracking_no']) ?: '-')?></td>
+                    <td>
+                      <?php if (!empty($ps['allowed_next'])): ?>
+                        <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'deliveries']))?>" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                          <?=csrf_field()?>
+                          <input type="hidden" name="pf_action" value="shipment_transition">
+                          <input type="hidden" name="grant_id" value="<?=htmlspecialchars((string)$ps['id'])?>">
+                          <select name="next_status">
+                            <?php foreach ($ps['allowed_next'] as $ns): ?>
+                              <option value="<?=htmlspecialchars((string)$ns)?>"><?=htmlspecialchars($shipLabels[$ns] ?? $ns)?></option>
+                            <?php endforeach; ?>
+                          </select>
+                          <input name="carrier" value="<?=htmlspecialchars((string)$ps['carrier'])?>" placeholder="快递公司" style="width:90px">
+                          <input name="tracking_no" value="<?=htmlspecialchars((string)$ps['tracking_no'])?>" placeholder="物流单号" style="width:130px">
+                          <button class="btn btn-primary btn-sm">推进</button>
+                        </form>
+                      <?php else: ?>
+                        <span class="muted text-sm">终态</span>
+                      <?php endif; ?>
+                    </td>
+                  </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            <?php endif; ?>
           </div>
         <?php elseif ($tab === 'sandbox'): $chCfg = pf_channels_config(); $siteBase = function_exists('site_config_get') ? rtrim((string)site_config_get('site_url', 'https://nownexts.com'), '/') : 'https://nownexts.com'; ?>
           <div class="card mb-4">

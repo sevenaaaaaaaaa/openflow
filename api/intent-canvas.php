@@ -71,6 +71,38 @@ if ($action === 'execute') {
     exit;
 }
 
+if ($action === 'automation_draft') {
+    // 编排记录 → 自动化草稿：必须显式确认，落库默认停用，创建后给出管理入口
+    if (empty($body['confirm'])) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'need_confirm'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $nodeIds = is_array($body['node_ids'] ?? null) ? $body['node_ids'] : [];
+    $configs = is_array($body['configs'] ?? null) ? $body['configs'] : [];
+    $draft = ic_automation_draft($nodeIds, $configs, (string)($body['trigger'] ?? 'form_submit'));
+    if (empty($draft['ok'])) {
+        http_response_code(422);
+        echo json_encode($draft, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    require_once __DIR__ . '/../lib/CopilotActions.php';
+    $created = copilot_create_flow($draft['flow']);
+    if (empty($created['ok'])) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => (string)($created['error'] ?? 'create_failed')], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    echo json_encode([
+        'ok'         => true,
+        'flow_id'    => (string)($created['flow_id'] ?? ''),
+        'name'       => (string)($created['flow']['name'] ?? ''),
+        'enabled'    => !empty($created['flow']['enabled']),
+        'manage_url' => '/automation?tab=flows',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if ($action === 'save_flow') {
     $res = ic_save_as_flow($body, $operator);
     http_response_code(!empty($res['ok']) ? 200 : 422);

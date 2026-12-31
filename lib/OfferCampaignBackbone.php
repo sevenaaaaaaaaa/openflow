@@ -481,6 +481,8 @@ if (!function_exists('of_backbone_ensure')) {
         $now = date('c');
         $cnt = 0;
         foreach ($rows as $r) {
+            $payload = json_decode((string)($r['payload_json'] ?? '{}'), true);
+            if (!is_array($payload)) $payload = [];
             if ((string)$r['entitlement_type'] === 'course' && $email !== '') {
                 try {
                     if (!function_exists('lf_enrollment_upsert')) require_once __DIR__ . '/LearnFlowAcademy.php';
@@ -491,11 +493,173 @@ if (!function_exists('of_backbone_ensure')) {
                         ]);
                     }
                 } catch (\Throwable $e) {}
+            } elseif ((string)$r['entitlement_type'] === 'membership') {
+                // 退款联动：对称取消关联订阅，防止退款后继续自动续费
+                $subId = trim((string)($payload['subscription_id'] ?? ''));
+                if ($subId !== '') {
+                    try {
+                        Database::execute(
+                            "UPDATE pf_subscriptions SET status = 'cancelled', auto_renew = 0, cancel_at = ?, cancel_reason = ?, updated_at = ?
+                             WHERE id = ? AND status IN ('active','past_due','grace','pending_cancel')",
+                            [$now, $reason !== '' ? ('refund:' . $reason) : 'order_refunded', $now, $subId]
+                        );
+                    } catch (\Throwable $e) {}
+                }
+            } elseif ((string)$r['entitlement_type'] === 'physical_good') {
+                // 实体货未签收前退款 → 自动取消发货状态
+                $curShip = (string)($payload['fulfillment_status'] ?? 'pending_shipment');
+                if ($curShip !== 'delivered' && $curShip !== 'cancelled') {
+                    $payload['fulfillment_status'] = 'cancelled';
+                    $payload['cancelled_at'] = $now;
+                    $payload['cancel_reason'] = $reason ?: 'order_refunded';
+                    $hist = is_array($payload['history'] ?? null) ? $payload['history'] : [];
+                    $hist[] = ['from' => $curShip, 'to' => 'cancelled', 'at' => $now, 'note' => $reason ?: 'order_refunded'];
+                    $payload['history'] = $hist;
+                    Database::execute("UPDATE of_offer_grants SET payload_json = ? WHERE id = ?", [json_encode($payload, JSON_UNESCAPED_UNICODE), (string)$r['id']]);
+                }
             }
             Database::execute("UPDATE of_offer_grants SET status = 'revoked', revoked_at = ? WHERE id = ?", [$now, (string)$r['id']]);
             $cnt++;
         }
         return ['ok' => true, 'revoked_count' => $cnt];
+    }
+
+    /**
+     * 二期 9：实体商品发货状态机合法流转表（pending_shipment → packed → shipped → delivered / cancelled）。
+     *
+     * @return array<string,list<string>>
+     */
+    function of_physical_shipment_transitions(): array {
+        return [
+            'pending_shipment' => ['packed', 'shipped', 'cancelled'],
+            'packed'           => ['shipped', 'cancelled'],
+            'shipped'          => ['delivered'],
+            'delivered'        => [],
+            'cancelled'        => [],
+        ];
+    }
+
+    /**
+     * 推进实体商品 Offer 履约记录的发货状态机（带状态合法性校验、物流单号留痕与 shipments 表同步）。
+     *
+     * @param array<string,mixed> $meta carrier / tracking_no / note / operator
+     * @return array<string,mixed>
+     */
+    function of_physical_shipment_transition(string $grantId, string $nextStatus, array $meta = []): array {
+        of_backbone_ensure();
+        $grantId = trim($grantId);
+        $nextStatus = strtolower(trim($nextStatus));
+        $rows = Database::query("SELECT * FROM of_offer_grants WHERE id = ? LIMIT 1", [$grantId]);
+        if (!$rows) return ['ok' => false, 'error' => 'grant_not_found'];
+        $g = $rows[0];
+        if ((string)($g['entitlement_type'] ?? '') !== 'physical_good') {
+            return ['ok' => false, 'error' => 'not_physical_good'];
+        }
+        $payload = json_decode((string)($g['payload_json'] ?? '{}'), true);
+        if (!is_array($payload)) $payload = [];
+        $cur = (string)($payload['fulfillment_status'] ?? 'pending_shipment');
+        $allowed = of_physical_shipment_transitions()[$cur] ?? [];
+        if (!in_array($nextStatus, $allowed, true)) {
+            return ['ok' => false, 'error' => 'invalid_shipment_transition', 'from' => $cur, 'to' => $nextStatus, 'allowed' => $allowed];
+        }
+
+        $carrier = trim((string)($meta['carrier'] ?? ($payload['carrier'] ?? '')));
+        $trackingNo = trim((string)($meta['tracking_no'] ?? ($payload['tracking_no'] ?? '')));
+        if ($nextStatus === 'shipped' && $trackingNo === '') {
+            return ['ok' => false, 'error' => 'tracking_no_required'];
+        }
+
+        $now = date('c');
+        $payload['fulfillment_status'] = $nextStatus;
+        if ($carrier !== '') $payload['carrier'] = $carrier;
+        if ($trackingNo !== '') $payload['tracking_no'] = $trackingNo;
+        $payload[$nextStatus . '_at'] = $now;
+        $hist = is_array($payload['history'] ?? null) ? $payload['history'] : [];
+        $hist[] = [
+            'from'        => $cur,
+            'to'          => $nextStatus,
+            'at'          => $now,
+            'operator'    => trim((string)($meta['operator'] ?? 'admin')) ?: 'admin',
+            'carrier'     => $carrier,
+            'tracking_no' => $trackingNo,
+            'note'        => trim((string)($meta['note'] ?? '')),
+        ];
+        $payload['history'] = $hist;
+
+        Database::execute(
+            "UPDATE of_offer_grants SET payload_json = ? WHERE id = ?",
+            [json_encode($payload, JSON_UNESCAPED_UNICODE), $grantId]
+        );
+
+        // 同步写入通用 shipments 表（如存在）
+        if (in_array($nextStatus, ['shipped', 'delivered'], true)) {
+            try {
+                $t = Database::query("SELECT name FROM sqlite_master WHERE type='table' AND name='shipments' LIMIT 1");
+                if ($t) {
+                    $orderNo = (string)($g['order_no'] ?? '');
+                    $ex = Database::query("SELECT id FROM shipments WHERE order_id = ? LIMIT 1", [$orderNo]);
+                    if ($ex) {
+                        Database::execute(
+                            "UPDATE shipments SET company = ?, tracking_no = ?, status = ?, updated_at = ? WHERE order_id = ?",
+                            [$carrier, $trackingNo, $nextStatus, date('Y-m-d H:i:s'), $orderNo]
+                        );
+                    } else {
+                        Database::execute(
+                            "INSERT INTO shipments (order_id, company, tracking_no, status, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                            [$orderNo, $carrier, $trackingNo, $nextStatus, date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]
+                        );
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if (class_exists('EventBus')) {
+            EventBus::publish('commerce.shipment.updated', [
+                'grant_id'    => $grantId,
+                'order_no'    => (string)($g['order_no'] ?? ''),
+                'email'       => (string)($g['email'] ?? ''),
+                'from'        => $cur,
+                'status'      => $nextStatus,
+                'carrier'     => $carrier,
+                'tracking_no' => $trackingNo,
+            ], 'core:offer-backbone');
+        }
+
+        return [
+            'ok'          => true,
+            'grant_id'    => $grantId,
+            'from'        => $cur,
+            'status'      => $nextStatus,
+            'carrier'     => $carrier,
+            'tracking_no' => $trackingNo,
+            'payload'     => $payload,
+        ];
+    }
+
+    /**
+     * 查询实体商品履约发货列表（可按 fulfillment_status 筛选）。
+     *
+     * @return list<array<string,mixed>>
+     */
+    function of_physical_shipments_list(string $fulfillmentStatus = '', int $limit = 100): array {
+        of_backbone_ensure();
+        $rows = Database::query(
+            "SELECT * FROM of_offer_grants WHERE entitlement_type = 'physical_good' ORDER BY granted_at DESC LIMIT " . max(1, min(300, $limit))
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            $p = json_decode((string)($r['payload_json'] ?? '{}'), true);
+            if (!is_array($p)) $p = [];
+            $st = (string)($p['fulfillment_status'] ?? 'pending_shipment');
+            if ($fulfillmentStatus !== '' && $st !== $fulfillmentStatus) continue;
+            $r['payload'] = $p;
+            $r['fulfillment_status'] = $st;
+            $r['carrier'] = (string)($p['carrier'] ?? '');
+            $r['tracking_no'] = (string)($p['tracking_no'] ?? '');
+            $r['allowed_next'] = of_physical_shipment_transitions()[$st] ?? [];
+            $out[] = $r;
+        }
+        return $out;
     }
 
     /** 查询某客户或某订单的所有全品类权益发放记录 */

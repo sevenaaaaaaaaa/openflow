@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/../lib/CanvasSystem.php';
+require_once __DIR__ . '/../lib/EventDictionary.php';
 require_login();
 require_any_perm(['canvas', 'settings'], 'canvas');
 
@@ -295,7 +296,14 @@ function canvas_render_node(array $n, int $i, array $forms): void {
     echo '<input type="hidden" name="node_type[]" value="' . $type . '">';
     switch ($type) {
         case 'trigger':
-            echo '<select name="node_trigger[]"><option value="form_submit" ' . ($n['trigger']=='form_submit'?'selected':'') . '>表单提交</option><option value="member_register" ' . ($n['trigger']=='member_register'?'selected':'') . '>用户注册</option><option value="nps_submit" ' . ($n['trigger']=='nps_submit'?'selected':'') . '>NPS评分</option></select>';
+            $canvasTrigList = EventDictionary::canonicalTriggerList();
+            $curNodeTrig = (string)($n['trigger'] ?? 'form_submit');
+            if ($curNodeTrig !== '' && !isset($canvasTrigList[$curNodeTrig])) $canvasTrigList[$curNodeTrig] = $curNodeTrig;
+            echo '<select name="node_trigger[]">';
+            foreach ($canvasTrigList as $tk => $tl) {
+                echo '<option value="' . htmlspecialchars($tk) . '" ' . ($curNodeTrig === $tk ? 'selected' : '') . '>' . htmlspecialchars($tl) . '</option>';
+            }
+            echo '</select>';
             echo '<select name="node_form[]"><option value="">全部表单</option>';
             foreach ($forms as $f) echo '<option value="' . htmlspecialchars($f['slug']) . '" ' . (($n['form_slug']??'')===$f['slug']?'selected':'') . '>' . htmlspecialchars($f['title']) . '</option>';
             echo '</select>';
@@ -374,6 +382,7 @@ function canvas_render_node(array $n, int $i, array $forms): void {
 ?>
 <script>
 var FORMS = <?=json_encode(array_map(fn($f)=>(['slug'=>$f['slug'],'title'=>$f['title']]), $forms), JSON_UNESCAPED_UNICODE)?>;
+var CANONICAL_TRIGGERS = <?=json_encode(EventDictionary::canonicalTriggerList(), JSON_UNESCAPED_UNICODE)?>;
 var dragNode = null;
 var CANVAS_CONN_ACTIONS = <?php require_once __DIR__ . '/../lib/ConnectionActions.php'; echo json_encode(action_options(), JSON_UNESCAPED_UNICODE); ?>;
 function addNode(type) {
@@ -389,7 +398,7 @@ function addNode(type) {
   body += '<input type="hidden" name="node_x[]" value="0"><input type="hidden" name="node_y[]" value="0">';
   d.setAttribute('data-x','0'); d.setAttribute('data-y','0');
   if (type === 'trigger') {
-    body += '<select name="node_trigger[]"><option value="form_submit">表单提交</option><option value="member_register">用户注册</option><option value="nps_submit">NPS评分</option></select>';
+    body += '<select name="node_trigger[]">' + Object.keys(CANONICAL_TRIGGERS).map(function(k){return '<option value="' + k + '">' + CANONICAL_TRIGGERS[k] + '</option>';}).join('') + '</select>';
     body += '<select name="node_form[]"><option value="">全部表单</option>' + FORMS.map(function(f){return '<option value="' + f.slug + '">' + f.title + '</option>';}).join('') + '</select>';
     body += '<label style="font-size:11px;color:var(--text-3)">NPS阈值</label><input type="number" name="node_threshold[]" value="7">';
   } else if (type === 'send_email') {

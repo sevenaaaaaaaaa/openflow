@@ -71,6 +71,36 @@ function learnflow_handle_post(): array {
         );
         $msgType = !empty($r['ok']) ? 'success' : 'error';
         $msg = !empty($r['ok']) ? '已记录双点评。' : ('点评失败：' . (string)($r['error'] ?? ''));
+    } elseif ($act === 'submit_checkin') {
+        $r = lf_checkin_submit(
+            trim((string)($_POST['camp_id'] ?? '')),
+            trim((string)($_POST['email'] ?? '')),
+            max(1, (int)($_POST['day_no'] ?? 1)),
+            trim((string)($_POST['content'] ?? ''))
+        );
+        $msgType = !empty($r['ok']) ? 'success' : 'error';
+        $msg = !empty($r['ok']) ? '已登记学员打卡记录。' : ('打卡登记失败：' . (string)($r['error'] ?? ''));
+    } elseif ($act === 'save_quiz') {
+        $rawQs = preg_split('/\r?\n/', trim((string)($_POST['questions_text'] ?? ''))) ?: [];
+        $questions = [];
+        foreach ($rawQs as $line) {
+            $line = trim($line);
+            if ($line === '') continue;
+            $parts = array_map('trim', explode('|', $line));
+            if (count($parts) < 3) continue;
+            $opts = array_values(array_filter(array_map('trim', explode(';', $parts[1])), static fn($x) => $x !== ''));
+            if (!$opts) continue;
+            $questions[] = ['q' => $parts[0], 'options' => $opts, 'answer' => (string)$parts[2]];
+        }
+        $r = lf_quiz_save([
+            'course_slug' => trim((string)($_POST['course_slug'] ?? '')),
+            'title'       => trim((string)($_POST['title'] ?? '')),
+            'pass_score'  => (int)($_POST['pass_score'] ?? 60),
+            'is_final'    => !empty($_POST['is_final']),
+            'questions'   => $questions,
+        ]);
+        $msgType = !empty($r['ok']) ? 'success' : 'error';
+        $msg = !empty($r['ok']) ? ('测验已保存：' . (string)$r['quiz_id']) : ('保存测验失败：' . (string)($r['error'] ?? ''));
     } elseif ($act === 'sign_media') {
         $signedDemo = lf_sign_media_url((string)($_POST['media_path'] ?? '/uploads/lesson.m3u8'), (string)($_POST['email'] ?? 'student@example.com'), (int)($_POST['ttl'] ?? 3600));
         $msg = '已生成带学员水印的防盗签名链接。';
@@ -125,6 +155,8 @@ function learnflow_render_workspace(array $opts = []): void {
     $enrollments = lf_enrollment_list('', '', 200);
     $camps = lf_camp_list();
     $checkins = $tab === 'camps' ? lf_checkin_list('', 50) : [];
+    $quizzes = ($tab === 'camps' && function_exists('lf_quiz_list')) ? lf_quiz_list('', 50) : [];
+    $quizAttempts = ($tab === 'camps' && function_exists('lf_quiz_attempts_list')) ? lf_quiz_attempts_list('', 50) : [];
     $health = lf_daily_health_check(3);
     $skuLines = [];
     foreach ((array)($cfg['sku_course_map'] ?? []) as $k => $v) $skuLines[] = $k . '=' . $v;
@@ -198,8 +230,27 @@ function learnflow_render_workspace(array $opts = []): void {
         </table>
       </div>
       <?php endif; ?>
-      <div class="card">
+      <div class="card mb-4">
         <h2>林下学院 LearnFlow · 作业打卡与双点评（讲师点评 + 同学互评）</h2>
+        <details style="margin-bottom:10px">
+          <summary class="btn btn-ghost btn-sm" style="cursor:pointer;list-style:none">+ 后台补录学员打卡</summary>
+          <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'camps']))?>" style="display:grid;gap:8px;margin-top:8px">
+            <?=csrf_field()?>
+            <input type="hidden" name="lf_action" value="submit_checkin">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">
+              <select name="camp_id" required>
+                <option value="">选择训练营…</option>
+                <?php foreach ($camps as $cp): ?>
+                  <option value="<?=htmlspecialchars((string)($cp['id'] ?? ''))?>"><?=htmlspecialchars((string)($cp['title'] ?? ''))?></option>
+                <?php endforeach; ?>
+              </select>
+              <input type="email" name="email" placeholder="学员邮箱" required>
+              <input type="number" name="day_no" min="1" value="1" placeholder="Day 编号">
+            </div>
+            <textarea name="content" rows="2" placeholder="打卡内容 / 作业链接" required></textarea>
+            <button class="btn btn-primary btn-sm" style="width:fit-content">记录打卡</button>
+          </form>
+        </details>
         <?php if (!$checkins): ?>
           <?=empty_state('暂无打卡作业', '学员提交训练营每日任务后将展示于此，支持讲师打分与同学互评双点评。', '查看课程目录', '/manage-courses')?>
         <?php else: ?>
@@ -236,6 +287,54 @@ function learnflow_render_workspace(array $opts = []): void {
               <?php endforeach; ?>
             </tbody>
           </table></div>
+        <?php endif; ?>
+      </div>
+      <div class="card">
+        <h2>章节测验与结业测验管理（及格自动触发防伪证书，<?=count($quizzes)?>）</h2>
+        <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'camps']))?>" style="display:grid;gap:8px;margin-bottom:14px">
+          <?=csrf_field()?>
+          <input type="hidden" name="lf_action" value="save_quiz">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">
+            <input name="course_slug" placeholder="关联课程 slug（如 growth-camp）" required>
+            <input name="title" placeholder="测验名称（如：结业综合测验）" required>
+            <input type="number" name="pass_score" min="1" max="100" value="60" placeholder="及格分 (1-100)">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" name="is_final" value="1"> 结业测验（及格自动出证）</label>
+          </div>
+          <textarea name="questions_text" rows="3" placeholder="每行一题：题干 | 选项0;选项1;选项2 | 正确选项索引（如 0）" required></textarea>
+          <button class="btn btn-primary btn-sm" style="width:fit-content">保存测验</button>
+        </form>
+        <?php if ($quizzes): ?>
+          <table class="mb-4">
+            <thead><tr><th>测验名称</th><th>课程</th><th>类型</th><th>及格线</th><th>题数</th></tr></thead>
+            <tbody>
+              <?php foreach ($quizzes as $qz): ?>
+              <tr>
+                <td><strong><?=htmlspecialchars((string)$qz['title'])?></strong></td>
+                <td><code><?=htmlspecialchars((string)$qz['course_slug'])?></code></td>
+                <td><span class="badge <?=!empty($qz['is_final']) ? 'badge-green' : 'badge-gray'?>"><?=!empty($qz['is_final']) ? '结业测验' : '章节测验'?></span></td>
+                <td><?=(int)$qz['pass_score']?> 分</td>
+                <td><?=count((array)($qz['questions'] ?? []))?> 题</td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        <?php endif; ?>
+        <?php if ($quizAttempts): ?>
+          <h3 style="margin:10px 0 6px;font-size:14px">最近作答记录（<?=count($quizAttempts)?>）</h3>
+          <table>
+            <thead><tr><th>测验 ID</th><th>学员</th><th>分数</th><th>结果</th><th>提交时间</th></tr></thead>
+            <tbody>
+              <?php foreach ($quizAttempts as $qa): ?>
+              <tr>
+                <td><code><?=htmlspecialchars((string)$qa['quiz_id'])?></code></td>
+                <td><?=htmlspecialchars((string)$qa['email'])?></td>
+                <td><?=(int)$qa['score']?> 分</td>
+                <td><span class="badge <?=!empty($qa['passed']) ? 'badge-green' : 'badge-gray'?>"><?=!empty($qa['passed']) ? '通过' : '未通过'?></span></td>
+                <td class="text-sm text-muted"><?=htmlspecialchars(substr((string)$qa['created_at'], 0, 19))?></td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
         <?php endif; ?>
       </div>
     <?php elseif ($tab === 'health'): ?>

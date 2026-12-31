@@ -37,6 +37,36 @@ if (($_GET['action'] ?? '') === 'reset' || ($input['action'] ?? '') === 'reset')
     exit;
 }
 
+// ─── 确认创建自动化流程（不允许草率上线）：必须显式确认 + CSRF，落库一律默认停用 ───
+if (($_GET['action'] ?? ($input['action'] ?? '')) === 'confirm_flow') {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => '需要 POST 请求'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (function_exists('csrf_verify')) {
+        if (!isset($_POST['_csrf_token']) && isset($input['_csrf_token'])) $_POST['_csrf_token'] = (string)$input['_csrf_token'];
+        csrf_verify();
+    }
+    require_once __DIR__ . '/../lib/CopilotActions.php';
+    $flowIn = is_array($input['flow'] ?? null) ? $input['flow'] : [];
+    $created = copilot_create_flow($flowIn);
+    if (empty($created['ok'])) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => (string)($created['error'] ?? 'create_failed')], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    echo json_encode([
+        'ok'         => true,
+        'flow_id'    => (string)($created['flow_id'] ?? ''),
+        'name'       => (string)($created['flow']['name'] ?? ''),
+        'enabled'    => !empty($created['flow']['enabled']),
+        'manage_url' => '/automation?tab=flows',
+        'message'    => '流程已创建（默认停用）。确认内容后到自动化流程里启用。',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $message = trim($input['message'] ?? '');
 if (empty($message)) {
     http_response_code(400);
@@ -148,13 +178,19 @@ $actions = [];
 $m = mb_strtolower($message);
 
 // ─── Copilot 动作：自然语言 → 创建自动化流程（数据问答已在调用模型前注入）───
-// 建自动化流程
+// 建自动化流程：只给「确认创建」提案，不直接落库（不允许草率上线）
 $parsedFlow = copilot_parse_flow($message);
 if ($parsedFlow) {
-    $created = copilot_create_flow($parsedFlow);
-    if ($created['ok']) {
-        $actions[] = ['label' => '⚡ 已创建流程：「' . $parsedFlow['name'] . '」', 'url' => '/automation', 'icon' => '🤖'];
-    }
+    $stepNames = array_map(static fn($s): string => (string)($s['action'] ?? ''), (array)($parsedFlow['steps'] ?? []));
+    $actions[] = [
+        'kind'    => 'confirm_flow',
+        'icon'    => '🤖',
+        'label'   => '确认创建自动化：「' . (string)($parsedFlow['name'] ?? '未命名') . '」（默认停用）',
+        'flow'    => $parsedFlow,
+        'summary' => '触发：' . (string)($parsedFlow['trigger'] ?? '') . '；动作：' . implode(' → ', $stepNames),
+    ];
+    // 同一句话也可以走画布一步步做（编排记录，不会自动运行）
+    $actions[] = ['kind' => 'agent_canvas', 'icon' => '🧭', 'label' => '用画布一步步做', 'intent' => $message];
 }
 // 快捷入口一律给规范地址：不再输出 admin/*.php 原始路径（绕过统一入口，且 admin/wechat.php 根本不存在＝死链）
 $want = [

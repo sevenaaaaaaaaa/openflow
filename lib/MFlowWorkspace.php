@@ -75,17 +75,24 @@ function mflow_handle_post(): array {
             $msg = !empty($r['ok']) ? '已送入「衰减回炉」看板列，外部 Agent 可直接认领重写。' : '创建回炉任务失败。';
         } elseif ($act === 'add_dist' && $canEdit) {
             $r = mflow_distribution_upsert([
-                'task_id'          => (string)($_POST['task_id'] ?? ''),
-                'channel'          => (string)($_POST['channel'] ?? 'wechat'),
-                'audience_segment' => (string)($_POST['audience_segment'] ?? 'all'),
-                'tone'             => (string)($_POST['tone'] ?? ''),
-                'headline'         => (string)($_POST['headline'] ?? ''),
-                'cta'              => (string)($_POST['cta'] ?? ''),
-                'scheduled_date'   => (string)($_POST['scheduled_date'] ?? ''),
-                'status'           => (string)($_POST['status'] ?? 'planned'),
+                'task_id'             => (string)($_POST['task_id'] ?? ''),
+                'channel'             => (string)($_POST['channel'] ?? 'wechat'),
+                'audience_segment'    => (string)($_POST['audience_segment'] ?? 'all'),
+                'audience_segment_id' => (string)($_POST['audience_segment_id'] ?? ''),
+                'tone'                => (string)($_POST['tone'] ?? ''),
+                'headline'            => (string)($_POST['headline'] ?? ''),
+                'cta'                 => (string)($_POST['cta'] ?? ''),
+                'scheduled_date'      => (string)($_POST['scheduled_date'] ?? ''),
+                'status'              => (string)($_POST['status'] ?? 'planned'),
             ], 'user:' . (string)($_SESSION['admin_user'] ?? 'editor'));
             $msgType = !empty($r['ok']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '已创建个性化渠道分发计划（自动生成归因 UTM）。' : ('创建失败：' . (string)($r['error'] ?? ''));
+        } elseif ($act === 'sync_dist_metrics' && $canEdit) {
+            $sr = function_exists('mflow_distribution_sync_metrics') ? mflow_distribution_sync_metrics() : ['ok' => false];
+            $msgType = !empty($sr['ok']) ? 'success' : 'error';
+            $msg = !empty($sr['ok'])
+                ? ('已回流分发效果：扫描 ' . (int)($sr['scanned'] ?? 0) . ' 条，更新 ' . (int)($sr['updated'] ?? 0) . ' 条。')
+                : '同步分发效果失败。';
         } elseif ($act === 'move_task' && $canEdit) {
             $tid = trim((string)($_POST['task_id'] ?? ''));
             $patch = [];
@@ -334,6 +341,10 @@ function mflow_render_workspace(array $opts = []): void {
             <div class="mf-col-empty" <?=count($items) > 0 ? 'hidden' : ''?>>暂无卡片</div>
             <?php foreach ($items as $card):
               $metaBadges = [];
+              $cardType = (string)($card['content_type'] ?? 'article');
+              $typeLabel = $cardType !== 'article' ? (string)((mflow_object_types()[$cardType]['label'] ?? $cardType)) : '';
+              $cardObj = ($cardType !== 'article' || !empty($card['object_id'])) ? mflow_task_object($card) : null;
+              if ($typeLabel !== '') array_unshift($metaBadges, ['text' => $typeLabel, 'class' => '']);
               if (!empty($card['source']) && $card['source'] !== 'manual' && $card['source'] !== 'admin' && $card['source'] !== 'article_projection') {
                   $metaBadges[] = ['text' => '源: ' . (string)$card['source'], 'class' => ''];
               }
@@ -383,6 +394,10 @@ function mflow_render_workspace(array $opts = []): void {
                   <div class="mf-card-actions">
                     <?php if (!str_starts_with((string)$card['id'], 'article:')): ?><button type="button" class="btn btn-ghost btn-sm" data-mf-quick-view="<?=htmlspecialchars((string)$card['id'])?>">👁 速览</button><?php endif; ?>
                     <?php if (!empty($card['article_id'])): ?><a class="btn btn-ghost btn-sm" href="/article-edit?id=<?=urlencode((string)$card['article_id'])?>">编辑原文 ↗</a><?php endif; ?>
+                    <?php if ($cardType !== 'article'): ?>
+                      <?php if (is_array($cardObj)): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$cardObj['edit_url'])?>">打开<?=htmlspecialchars($typeLabel)?> ↗</a>
+                      <?php else: ?><span class="text-sm text-muted">对象已不存在</span><?php endif; ?>
+                    <?php endif; ?>
                   </div>
                 </div>
               </details>
@@ -427,7 +442,15 @@ function mflow_render_workspace(array $opts = []): void {
               <?php endforeach; ?>
             </select>
           </div>
-          <div class="field"><label>目标受众分群（UserLoop）</label><input name="audience_segment" value="all" placeholder="如 paying_users / opc_founders"></div>
+          <?php $segOpts = function_exists('mflow_segment_options') ? mflow_segment_options() : []; ?>
+          <div class="field"><label>目标受众分群（CDP 真源）</label>
+            <select name="audience_segment">
+              <option value="all">全部用户（不限分群）</option>
+              <?php foreach ($segOpts as $so): ?>
+                <option value="<?=htmlspecialchars($so['id'])?>"><?=htmlspecialchars($so['name'])?>（<?=htmlspecialchars($so['id'])?>）</option>
+              <?php endforeach; ?>
+            </select>
+          </div>
           <div class="field"><label>渠道语气 / 切入角度</label><input name="tone" placeholder="如 实战拆解 / 老板视角"></div>
           <div class="field"><label>定制标题</label><input name="headline" placeholder="该渠道专属标题"></div>
           <div class="field"><label>错峰分发日</label><input type="date" name="scheduled_date"></div>
@@ -436,21 +459,87 @@ function mflow_render_workspace(array $opts = []): void {
       </details>
       <?php endif; ?>
       <div class="card mf-section-card">
-        <h2>个性化分发变体清单（<?=count($distList)?>）</h2>
+        <div class="of-row-between" style="margin-bottom:8px">
+          <h2 style="margin:0">个性化分发变体清单（<?=count($distList)?>）</h2>
+          <?php if ($canEdit && $distList): ?>
+          <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'distributions']))?>" style="margin:0">
+            <?=csrf_field()?>
+            <input type="hidden" name="mf_action" value="sync_dist_metrics">
+            <button class="btn btn-ghost btn-sm">↻ 同步分发效果</button>
+          </form>
+          <?php endif; ?>
+        </div>
         <?php if (!$distList): ?>
           <?=empty_state('暂无个性化渠道分发变体', '在上方新建分发计划，或让外部 Agent 调用 MCP mflow_plan_distribution 批量按渠道与人群分群生成改写变体。', '查看外部 Agent API', $mkUrl([$tabParam => 'agent-api']), '创建内容选题并分发到公众号和小红书')?>
         <?php else: ?>
           <div class="of-table-wrap"><table>
-            <thead><tr><th>渠道</th><th>受众分群 / 语气</th><th>定制标题</th><th>排期日</th><th>状态</th><th>归因 UTM</th></tr></thead>
+            <thead><tr><th>渠道</th><th>内容对象</th><th>受众分群 / 语气</th><th>定制标题</th><th>排期日</th><th>状态</th><th>归因 UTM / 效果</th><th>平台文案</th></tr></thead>
             <tbody>
               <?php foreach ($distList as $dl): ?>
+              <?php
+                $dlType = (string)($dl['content_type'] ?? 'article') ?: 'article';
+                $dlTypeLabel = $dlType !== 'article' ? (string)((mflow_object_types()[$dlType]['label'] ?? $dlType)) : '';
+                $dlObj = mflow_distribution_object($dl);
+                $dlVariant = mflow_distribution_variant($dl);
+                $dlCopy = '';
+                if (is_array($dlVariant)) {
+                    $dlCopy = (string)($dlVariant['title'] ?? '') . "\n\n" . (string)($dlVariant['excerpt'] ?? '') . "\n" . (string)($dlVariant['url'] ?? '');
+                }
+              ?>
               <tr>
                 <td><strong><?=htmlspecialchars((string)(MFLOW_DIST_CHANNELS[$dl['channel']]['label'] ?? $dl['channel']))?></strong></td>
-                <td><code><?=htmlspecialchars((string)$dl['audience_segment'])?></code><?=!empty($dl['tone']) ? ' · ' . htmlspecialchars((string)$dl['tone']) : ''?></td>
+                <td>
+                  <?php if (is_array($dlObj)): ?>
+                    <?php if ($dlTypeLabel !== ''): ?><span class="mf-badge"><?=htmlspecialchars($dlTypeLabel)?></span> <?php endif; ?>
+                    <?php if ((string)$dlObj['edit_url'] !== ''): ?><a href="<?=htmlspecialchars((string)$dlObj['edit_url'])?>"><?=htmlspecialchars(mb_substr((string)$dlObj['title'], 0, 24))?></a>
+                    <?php else: ?><?=htmlspecialchars(mb_substr((string)$dlObj['title'], 0, 24))?><?php endif; ?>
+                  <?php elseif ($dlTypeLabel !== ''): ?>
+                    <span class="mf-badge"><?=htmlspecialchars($dlTypeLabel)?></span> <span class="text-sm text-muted">对象已不存在</span>
+                  <?php else: ?>
+                    <span class="text-sm text-muted">未关联对象</span>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <?php
+                    $dlSeg = (string)($dl['audience_segment'] ?? 'all');
+                    $dlSegId = (string)($dl['audience_segment_id'] ?? '');
+                    $dlSegName = (string)($dl['audience_segment_name'] ?? '');
+                  ?>
+                  <?php if ($dlSeg === '' || strtolower($dlSeg) === 'all'): ?>
+                    <span class="mf-badge">全部用户</span>
+                  <?php elseif ($dlSegId !== ''): ?>
+                    <a class="mf-badge" href="<?=htmlspecialchars(admin_url('/segments'))?>" title="CDP 分群：<?=htmlspecialchars($dlSegId)?>"><?=htmlspecialchars($dlSegName !== '' ? $dlSegName : $dlSegId)?></a>
+                  <?php else: ?>
+                    <code><?=htmlspecialchars($dlSeg)?></code> <span class="text-sm text-muted">（未匹配分群）</span>
+                  <?php endif; ?>
+                  <?=!empty($dl['tone']) ? ' · ' . htmlspecialchars((string)$dl['tone']) : ''?>
+                </td>
                 <td><?=htmlspecialchars((string)($dl['headline'] ?: $dl['id']))?></td>
                 <td><?=htmlspecialchars((string)($dl['scheduled_date'] ?: '待定'))?></td>
                 <td><span class="mf-badge"><?=htmlspecialchars((string)$dl['status'])?></span></td>
-                <td><code class="mf-code-xs"><?=htmlspecialchars((string)$dl['utm_campaign'])?></code></td>
+                <td>
+                  <code class="mf-code-xs"><?=htmlspecialchars((string)$dl['utm_campaign'])?></code>
+                  <?php
+                    $dm = is_array($dl['metrics'] ?? null) ? $dl['metrics'] : [];
+                    $dmParts = [];
+                    if (!empty($dm['visits'])) $dmParts[] = '访问 ' . (int)$dm['visits'];
+                    if (!empty($dm['opens'])) $dmParts[] = '打开 ' . (int)$dm['opens'];
+                    if (!empty($dm['clicks'])) $dmParts[] = '点击 ' . (int)$dm['clicks'];
+                    if (!empty($dm['leads'])) $dmParts[] = '线索 ' . (int)$dm['leads'];
+                    if (!empty($dm['conversions'])) $dmParts[] = '转化 ' . (int)$dm['conversions'];
+                  ?>
+                  <?php if ($dmParts): ?>
+                    <div class="text-sm text-muted"><?=htmlspecialchars(implode(' · ', $dmParts))?></div>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <?php if (is_array($dlVariant)): ?>
+                    <button type="button" class="btn btn-ghost btn-sm" data-of-copy-text="<?=htmlspecialchars($dlCopy, ENT_QUOTES)?>">📋 复制文案</button>
+                    <?php if ((string)($dlVariant['url'] ?? '') !== ''): ?><a class="btn btn-ghost btn-sm" href="<?=htmlspecialchars((string)$dlVariant['url'])?>" target="_blank" rel="noopener">查看 ↗</a><?php endif; ?>
+                  <?php else: ?>
+                    <span class="text-sm text-muted">无（对象缺失或该渠道无直发平台）</span>
+                  <?php endif; ?>
+                </td>
               </tr>
               <?php endforeach; ?>
             </tbody>

@@ -85,6 +85,7 @@ function render_intent_canvas_widget(array $opts = []): void {
         <input id="<?=htmlspecialchars($uid)?>-flowname" type="text" class="icw-flow-name" data-icw-flow-name value="<?=htmlspecialchars((string)($initialPlan['flow_name'] ?? '编排记录'))?>" placeholder="为这条编排记录命名">
         <button type="button" class="btn btn-primary btn-sm" data-icw-save="flow">保存为编排记录</button>
         <button type="button" class="btn btn-ghost btn-sm" data-icw-save="loop">另存为 Loop 定义</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-icw-automation title="把这条能力链转成自动化草稿（默认停用，需确认后启用）；只有事件触发语义的动作能转">生成自动化草稿</button>
       </div>
       <p class="text-sm text-muted" style="margin:6px 0 0">编排记录只保存这条能力链，<strong>不会自动运行</strong>；要让它自己跑，请在「自动化流程」里确认创建并启用。</p>
     </div>

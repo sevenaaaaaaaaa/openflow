@@ -277,7 +277,15 @@ LearnFlow 成交自动开课 / 退款自动撤权、CRM 报价单 → `/pay` →
 
 ### 第一期 · 让数字是真的 + 统一"建流程"落点 + 修小助手与死链（6–8 人日）
 
-**第 0 步（线上只读确认，0.5 人日）**：插件启用状态、各表真实行数、`page-usage` 页面打开量。
+**第 0 步（线上只读确认）** ✅ **已完成（2026-12-31 通过 Tailscale 只读查询 `agent@nas`）**：
+- **插件启用状态**（`data/plugins.json`）：已启用 5 个核心引擎（`userloop-engine` / `mflow-geo` / `websflow-builder` / `learnflow-academy` / `payflow-commerce`）；未启用 `binwiederhier-ntfy`、`example-plugin`；`insight-flow`、`conflow-bridge` 等在代码目录内未在 `enabled` 显式打开。
+- **各表真实行数**（`data/db/openflow.db`，580 MB）：
+  - **高活数据**：`cdp_profiles` 132,639、`cdp_raw_events` 129,005、`cdp_identities` 101,732、`events_bot` 76,419、`events` 59,845、`cdp_canonical` 50,857、`ai_usage` 17,062、`cdp_customers` 4,486、`articles/index.json` 4,838、`geo/topics.json` 6,951、`rh_views` 709、`rh_versions` 120、`rh_projects` 26、`of_ecoflow_plugins` 79。
+  - **三引擎与销售表**：`mf_tasks` 16（10 `decay_rework` + 6 `qa_review`）、`mf_distributions` 0；`insights` 12（全部 `cdp-local` / `new`，证明第一期本地洞察落库在线上已跑出真实数据）；`ul_loops` 1、`ul_growth_loops` 0、`of_action_executions` 0；`pf_orders` 3（均为 0.01 元测试单且已退款）、`orders` 1（demo）；`lf_enrollments` / `lf_quizzes` / `lf_checkins` 均为 0。
+  - **五组重叠存储现状**：`builder-pages.json` **15 页全部 published**（含全线产品/首页落地页），`wf_pages` 仅 1 条 `draft`、`landing-pages.json` 0 条 → **落地页当前真实生产流量在 `builder-pages.json`，切勿草率下线或强行迁移**；`scripts.json` 仅 1 条埋点脚本（无口播混写）；`slide-decks.json` / `page-modules.json` / `dam.json` 均为空或不存在；`topics.json` 14 条 vs `geo/topics.json` 6,951 条。
+- **`page-usage` 页面打开量**（2026-10-07 至 2026-12-29，16 个有记录日，仅用户 `Seven`，共 53 个页面、累计 267 PV）：
+  - Top 入口：`workspace` 25、`prodeck` 20、`plugin-page` 20、`automation` 20、`insights` 19、`studio` 17、`content-hub` 12、`dashboard` 11、`command` 11、`today` 7、`inflow-reports` 7、`cdp` 7、`ecoflow` 7、`create` 5、`landing-pages` 5、`content-calendar` 4。
+  - 零访问入口（观察期内 0 PV）：`publish`、`segments`、`canvas`、`page-builder`、`page-modules`、`scripts`、`quotes`、`commission`、`dynamic-content`、`onboarding`、`action-approvals` 等——说明当前高频使用已自然集中在 Studio / TIPS 顶栏工作台与 ProDeck。
 
 **A. 统一"一句话建流程"的落点（本轮最高优先，v4 重写）**
 
@@ -336,20 +344,42 @@ LearnFlow 成交自动开课 / 退款自动撤权、CRM 报价单 → `/pay` →
 
 ### 第二期 · 接闭环 + 内容对象统一引用（8–10 人日）
 
-1. **内容对象引用约定**（内容矩阵的前置，已确认采用 CPT 范式）：给任务卡加 `content_type` + 目标对象引用，
-   并补一个 **\`(type,id)\`** 复合键解析器（与 `lib/CptSystem.php:16,138,241` 一致），
+**进度**：第 1–9 项全部已完成（含一期遗留 B6 / A4 / C10 / C14 / C15），等待全量验收后提交与同步 NAS。
+
+1. ~~**内容对象引用约定**~~ ✅ **已完成**：任务卡加 `content_type` + `object_id`（`article` 兼容旧 `article_id`），
+   并补一个 **`(type,id)`** 复合键解析器（与 `lib/CptSystem.php:16,138,241` 一致），
    **向后兼容、不改状态机、不改页签**；视频 / 脚本 / 幻灯片 / 课程 / 下载都能成为一等任务。
-2. **完成态回写按类型**：非文章对象也要能回写状态（今天只回写文章）。
-3. **分发链路按类型分支**：`publish.php` / `SocialPublisher` / `PublishAdapters` 不再固定拼 `/article/{slug}`；
-   现有 manual 适配器（视频号 / 抖音 / B站）纳入统一分发矩阵。
-4. **知识库进写作链路**：编辑器 AI、创作台、一键复用、MCP 工具都能引用知识库并带出处。
-5. **两套存储的收敛评估**（不删）：落地页三套、模块两套、幻灯片两套、专题两套、脚本共用文件——
-   先做同源与主次标注，再评估是否合并。
-6. 分发效果回流（`metrics_json` 写入方）；UserLoop 回验结果回写 inFlow；
-   洞察卡加「建选题」「建触达」两个按钮（同一张卡，不新增页面）。
-7. **Agent 定制分群**：NL 圈人落库成为可复用分群（数据来自 CDP，方案由 Agent 生成），三个入口读同一真源。
-8. 验证项到期自动结算。
-9. 销售侧交付补齐：实体发货状态机、测验 / 打卡后台入口、退款与订阅联动。
+   落地：`mflow_object_types()` 登记 11 种类型、`mflow_object_resolve()` 解析、`mflow_task_object()` 反查；
+   未知类型落库即拒（`unknown_content_type`），对象不存在时解析返回 `null`、界面显示「对象已不存在」而不是拿旧标题假装有。
+2. ~~**完成态回写按类型**~~ ✅ **已完成**：`mflow_object_sync_stage()` 只回写「对象自身真有 status 字段」的类型
+   （article 走既有 `save_article` 通道，其余走 JSON 存储），已发布对象**不会**被降级回草稿，外部 Agent 仍被发布闸门拦住。
+3. ~~**分发链路按类型分支**~~ ✅ **已完成**：
+   - `pub_article_url()` / `SocialPublisher::variantFor()` 尊重对象自带规范地址，不再硬拼 `/article/{slug}`；
+   - `SocialPublisher::publishObject()` / `variantForObject()` 按 `(type,id)` 发布任意对象；webhook 载荷附带 `content_type` / `object_id`；
+   - 视频号 / 抖音 / B站纳入 `MFLOW_DIST_CHANNELS`，`variantFor` 补三平台改写规则（标题≤30 字、简介≤80 字、外链放评论区）；
+   - 分发记录加 `content_type` / `object_id`（可显式指定，省略则从所属任务继承），`mflow_distribution_object()` / `mflow_distribution_variant()` 取对象与平台文案；
+   - `mflow_dist_platform()` 只做「渠道 → 平台」映射（`x`→`twitter`、`newsletter`→`email`、`blog` 无直发平台），**两侧都不重命名**；
+   - 人工在分发记录上定制的 `headline` / `adapted_copy` 优先于自动改写；对象缺失或渠道无直发平台时**不编文案**。
+   - 遗留：`admin/publish.php` 的发布表单仍只列已发布文章（按类型列对象的入口未做），分发效果回流已在第 6 项完成。
+4. ~~**知识库进写作链路**~~ ✅ **已完成**：编辑器 AI、创作台（大纲/成文/脚本/幻灯片）、MCP `knowledge_search` 均接入知识库检索并返回出处（`tests/knowledge_writing_chain_test.php` 17 项全绿）。
+5. ~~**两套存储的收敛评估**~~ ✅ **已完成（评估 + 防覆盖拆分，不删旧存储）**：见下方「二期 5 · 五组存储重叠收敛评估表」；其中唯一存在互相覆盖风险的「口播脚本 vs 全站埋点脚本共用 `data/scripts.json`」已将口播脚本新写入独立至 `data/video-scripts.json` 并兼容读取历史文件。
+6. ~~**闭环回流 + 洞察卡双按钮**~~ ✅ **已完成**：
+   - `mflow_distribution_sync_metrics()`（按 `utm_campaign` 从 `events` / `mail_stats` 聚合）+ `mflow_distribution_record_metrics()`（外部平台回传与 MCP `mflow_record_distribution_metrics`）成为 `metrics_json` 写入方并接入 `FlowCron`；
+   - `ulo_write_feedback_insight()` 同步把 UserLoop 回验结论写入 `insights` 表（`source=userloop`）；
+   - 洞察卡同一行新增「建选题」「建触达」两个按钮，分别真实落库 MFlow 任务与 UserLoop Loop 并挂入 14 天验证。
+7. ~~**Agent 定制分群**~~ ✅ **已完成**：NL 圈人仅落库可无损表达的 CDP 条件（其余拒绝并说明），三入口同源 CDP 真源（`tests/agent_segment_persist_test.php` 20 项全绿）；MFlow 分发受众同步改为 CDP 分群引用（C14，`tests/mflow_segment_ref_test.php` 16 项全绿）。
+8. ~~**验证项到期自动结算**~~ ✅ **已完成**：`inflow_settle_due_verifications()` 核对下游 UserLoop / ActionExecutor / MFlow 发布+分发效果证据，自动结算到期验证项并接入 `FlowCron`（`tests/feedback_loop_and_settlement_test.php` 17 项全绿）。
+9. ~~**销售侧交付补齐**~~ ✅ **已完成**：实体商品发货状态机（`pending_shipment → packed → shipped → delivered / cancelled`，含物流单号校验与 PayFlow 工作台 UI）、LearnFlow 测验与打卡后台管理入口、退款与订阅自动联动取消（`tests/sales_fulfillment_gaps_test.php` 20 项全绿）。
+
+#### 二期 5 · 五组存储重叠收敛评估表（不删旧存储，先标主次与消险）
+
+| 重叠组 | 现有存储 | 主真源 | 兼容/历史源 | 评估结论 |
+|---|---|---|---|---|
+| **脚本共用文件（最高风险）** | `data/scripts.json`（埋点脚本数组 + 口播脚本对象混写） | 埋点：`data/scripts.json`；口播：`data/video-scripts.json`（已独立） | `data/scripts.json` 历史口播条目（只读兼容） | **已消除互相覆盖**：口播新写 `video-scripts.json`，`admin/scripts.php` 过滤非埋点条目，`admin/create.php` 与 `MFlowFactory` 双读兼容 |
+| **落地页三套** | `wf_pages`（WebsFlow SQLite）、`data/builder-pages.json`、`data/landing-pages.json` | `wf_pages`（WebsFlow `/landing-pages` 主工作台） | `builder-pages.json` / `landing-pages.json`（只读投影与兼容编辑） | **暂不合并**：`UnifiedObjects` 与 `MFlowFactory` 均已兼容解析；保持 `wf_pages` 主入口标注，待线上用量确认后再决定迁移 |
+| **模块两套** | `data/block-types.json`（Schema 定义）、`data/page-modules.json`（实例库） | 两者分工不同（Schema vs 实例），`BlockRegistry` 已统一读取 | 无冗余写入 | **不合并**：语义上是「类型定义」与「可复用实例」，保持清晰边界即可 |
+| **幻灯片两套** | `data/slide-decks.json`（创作台轻量化 Deck）、ProDeck `rh_projects`（交互式报告） | 轻量化放映：`slide-decks.json`；交互数据报告：`rh_projects` | 各自承担不同渲染协议（`/deck` vs ProDeck iframe） | **不合并**：数据结构与交互能力不同，通过 `mflow_object_resolve('deck', ...)` 统一纳入内容矩阵引用 |
+| **专题两套** | `data/topics.json`（站内内容专题）、`data/geo/topics.json`（GEO 引用追踪主题） | 站内聚合：`data/topics.json`；GEO 信号：`data/geo/topics.json` | 前者面向读者聚合，后者面向 AI 搜索引擎追踪 | **不合并**：用途正交，仅在文档与后台提示中明确各自定位，避免混用 |
 
 **第二期验收**：一个洞察 → 一个动作 → 一个结果 → 回到洞察，全程无人工搬数据；
 一条视频类任务能走完 MFlow 全流程。
@@ -365,6 +395,51 @@ LearnFlow 成交自动开课 / 退款自动撤权、CRM 报价单 → `/pay` →
 6. 现有 `DynamicContent` / `AiPersonalize` 前台加载点接上。
 
 **第三期验收**：一句话能建出可运行流程并看到结果；一条 Loop 的个性化效果有对照结论。
+
+### 第三期 1 · 动作库对照表（2026-12-31 实测，不新建第五套）
+
+> 目的：让用户和 Agent 知道"这件事在哪个形态能做"，而不是再抽象一层。
+
+| 能力 | 自动化流程 | 画布流程 | Growth Loop | ActionExecutor | 小助手白名单 |
+|---|---|---|---|---|---|
+| 发邮件 | ✅ `send_email` | ✅ `send_email` | ✅ `send_email` | ✅ `send_message` | ✅ |
+| 打标签 | ✅ `add_tag` | ✅ `tag` | ✅ `add_tag` | ✅ `add_tag` | ✅ |
+| 发券 | ✅ `send_coupon` | ✅ `issue_coupon` | ✅ `send_coupon` | ✅ `issue_coupon` | ✅ |
+| 通知 | ✅ `notify` | ✅ `notify` | ✅ `notify` | ❌ | ✅ |
+| 延迟 | ✅ `delay` | ✅ `delay` | ❌ | ❌ | ✅ |
+| 站内信 | ✅ `inbox` | ❌ | ❌ | ❌ | ✅ |
+| 积分 / 加分 | ✅ `award_points` | ✅ `score` | ❌ | ❌ | ✅ |
+| 企微 / 公众号 | ✅ `send_wecom` / `send_wechat` | ❌ | ❌ | ❌ | ❌ |
+| 连接动作 | ✅ `connection_action` | ✅ `connection` | ❌ | ❌ | ❌ |
+| 更新线索 / 改阶段 | ✅ `update_lead` | ✅ `stage` | ❌ | ❌ | ✅ |
+| 建任务 | ✅ `create_task` | ❌ | ❌ | ❌ | ✅ |
+| 加 / 移出分群 | ✅ `add_segment` / `remove_segment` | ❌ | ❌ | ❌ | ✅ |
+| 发布内容 | ✅ `publish_content` | ✅ `mflow_enqueue` | ❌ | ✅ `publish_content` | ✅ |
+| Webhook | ❌ | ✅ `webhook` | ❌ | ❌ | ❌ |
+| 条件分支 | ❌ | ✅ `condition` | ❌ | ❌ | ❌ |
+| A/B 分流 | ❌ | ✅ `split` | ❌ | ❌ | ❌ |
+| 审批闸门 | ❌ | ✅ `approval_gate` | ❌ | ❌ | ❌ |
+| Offer 履约 / 开课 | ❌ | ✅ `grant_offer` | ❌ | ✅ `grant_offer` | ❌ |
+| 裂变伙伴 | ❌ | ✅ `partner_invite` | ❌ | ✅ `activate_partner` | ❌ |
+| 核账结案 | ❌ | ❌ | ❌ | ✅ `close_case` | ❌ |
+
+**四套形态都有的公共动作只有 4 个**：发邮件 / 打标签 / 发券 / 通知；其中 ActionExecutor 已覆盖前三个。
+
+**评估结论：现在不把公共动作下沉到 ActionExecutor 单主干。**
+1. 三套执行语义不同——自动化的 `delay` 续流、画布的 `walk` + 审批闸门断点续跑、Loop 的轮次回验与放量；
+   强行统一要同时改三条已验证路径，风险大于收益。
+2. 公共动作只有 4 个，ActionExecutor 已覆盖 3 个，缺的只是"通知"。
+3. 真正缺的不是再抽象一层，而是这张对照表本身——它已经能回答"这件事该去哪个形态做"。
+
+**明确不做**：不新建第五套动作库；不为"统一"把自动化 / 画布的执行路径改写成走 ActionExecutor。
+
+### 第三期 2 · 形态转换评估（不做全量互转）
+
+| 转换方向 | 结论 | 理由 |
+|---|---|---|
+| 画布编排记录 → 自动化 | **不做自动转换**；只提供"生成自动化草稿（默认停用 + 需人工确认 + 可管理入口）"这一个显式入口 | 编排记录的节点是"管理员现在做一件事"，自动化是"事件触发对某个客户做动作"，语义不同；触发器必须由人指定 |
+| Growth Loop → 自动化 | **不做** | Loop 的轮次回验、增量对照、自动放量在自动化里没有对应物，转过去等于丢能力 |
+| 自动化 → 画布 / Loop | **不做** | 自动化已能跑，转成只存不跑的记录是倒退 |
 
 ---
 
@@ -408,7 +483,7 @@ LearnFlow 成交自动开课 / 退款自动撤权、CRM 报价单 → `/pay` →
 | 7 | 内容对象引用约定 | 采用 **CPT 的 `(type,id)`** 复合键范式 |
 | 8 | 事件命名 | **只加别名映射、不重命名**，避免不断引入不确定因素 |
 
-**开工状态**：第一期无阻塞决策；第 0 步（线上只读确认插件启用状态、各表真实行数、页面打开量）需要线上访问。
+**开工状态**：8 项口径全部确认，第 0 步线上只读确认已完成；B6 / A4 / C10 / C14 / C15 与二期 1–9、三期 1–6 已落地并通过全量契约（238/0），一期剩余 D/E/F 段（16–22）待定。
 
 ---
 

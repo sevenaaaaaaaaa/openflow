@@ -448,8 +448,15 @@ function addAction() {
 }
 function toggleActionFields(sel) {
   var row = sel.closest('.action-row');
-  var show = sel.value === 'replace_text';
-  row.querySelectorAll('.replace-fields').forEach(function(el) { el.style.display = show ? '' : 'none'; });
+  var t = sel.value;
+  var findEl = row.querySelector('input[name="action_find[]"]');
+  var repEl = row.querySelector('input[name="action_replace[]"]');
+  if (findEl) { findEl.style.display = (t === 'replace_text') ? '' : 'none'; findEl.placeholder = '查找文本'; }
+  if (repEl) {
+    var needValue = (t === 'replace_text' || t === 'add_class' || t === 'change_bg');
+    repEl.style.display = needValue ? '' : 'none';
+    repEl.placeholder = (t === 'add_class') ? '类名（如 is-vip）' : ((t === 'change_bg') ? '颜色（如 #f5f3e9）' : '替换为');
+  }
 }
 function toggleRule(id) {
   var fd = new FormData();

@@ -623,11 +623,41 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
             $spec = ul_nl_parse_segment($q);
             $eval = ul_nl_eval_segment($spec);
             $cnt = (int)($eval['matched_count'] ?? count((array)($eval['matches'] ?? [])));
+
+            // Agent 定制分群落库（真源 = CDP 分群）；无法无损表达的条件拒绝落库并说明，不做静默降级
+            $persist = ['ok' => false, 'error' => 'cdp_unavailable'];
+            if (!class_exists('CdpSystem')) require_once __DIR__ . '/CdpSystem.php';
+            if (class_exists('CdpSystem')) {
+                $persist = CdpSystem::createSegmentFromNl($q, 'canvas:' . $operator);
+            }
+
+            if (!empty($persist['ok'])) {
+                $seg = (array)($persist['segment'] ?? []);
+                $n = (int)($persist['count'] ?? 0);
+                return [
+                    'ok' => true, 'node_id' => $nodeId,
+                    'summary' => "已按「{$q}」创建可复用分群「" . (string)($seg['name'] ?? '') . "」，CDP 命中 {$n} 人。",
+                    'artifact_label' => '去 CDP 分群查看', 'artifact_url' => '/cdp?tab=segments',
+                    'data' => [
+                        'segment_id' => (string)($seg['id'] ?? ''),
+                        'matched'    => $n,
+                        'spec'       => $spec,
+                        'deduped'    => !empty($persist['deduped']),
+                    ],
+                ];
+            }
+
             return [
                 'ok' => true, 'node_id' => $nodeId,
-                'summary' => "已按「{$q}」实时解析分群规则，当前命中 {$cnt} 位客户，可直接用于下游邮件或发券触达。",
-                'artifact_label' => '查看命中名单与客户 360°', 'artifact_url' => '/command?tab=audience&nl_q=' . urlencode($q),
-                'data' => ['matched' => $cnt, 'spec' => $spec],
+                'summary' => "已按「{$q}」实时解析，当前命中 {$cnt} 位客户；但没有落库："
+                    . (string)($persist['message'] ?? $persist['error'] ?? '未知原因'),
+                'artifact_label' => '查看命中名单', 'artifact_url' => '/command?tab=audience&nl_q=' . urlencode($q),
+                'data' => [
+                    'matched'       => $cnt,
+                    'spec'          => $spec,
+                    'persist_error' => (string)($persist['error'] ?? ''),
+                    'unmapped'      => (array)($persist['unmapped'] ?? []),
+                ],
             ];
         }
 
@@ -776,6 +806,48 @@ function ic_execute_node(string $nodeId, array $params, string $operator = 'admi
  * @param array<string,mixed> $in
  * @return array<string,mixed>
  */
+/**
+ * 编排记录 → 自动化草稿（显式转换，需确认；落库一律默认停用）。
+ *
+ * 只有「事件触发后对客户做动作」语义的节点才可转换；其余节点是一次性管理动作
+ * （建落地页、圈人群、建 Offer…），转成自动化会失真，直接拒绝并说明。
+ *
+ * @return array{ok:bool,error?:string,unsupported?:list<string>,flow?:array<string,mixed>}
+ */
+function ic_automation_draft(array $nodeIds, array $configs = [], string $trigger = 'form_submit'): array {
+    $catalog = ic_node_catalog();
+    $steps = [];
+    $unsupported = [];
+    foreach ($nodeIds as $nid) {
+        $nid = (string)$nid;
+        if (!isset($catalog[$nid])) { $unsupported[] = $nid; continue; }
+        $cfg = is_array($configs[$nid] ?? null) ? $configs[$nid] : [];
+        if ($nid === 'userloop_email') {
+            $steps[] = [
+                'action'  => 'send_email',
+                'subject' => (string)($cfg['subject'] ?? '欢迎加入'),
+                'content' => (string)($cfg['body'] ?? "你好 {name}，\n\n感谢关注，这是为你准备的资料。"),
+            ];
+        } elseif ($nid === 'userloop_wechat') {
+            $steps[] = ['action' => 'add_tag', 'tag' => (string)($cfg['tag'] ?? '私域新客')];
+            $steps[] = ['action' => 'notify', 'title' => '私域新客提醒', 'link' => '/crm'];
+        } else {
+            $unsupported[] = (string)($catalog[$nid]['title'] ?? $nid);
+        }
+    }
+    if ($unsupported) {
+        return ['ok' => false, 'error' => 'unsupported_nodes', 'unsupported' => array_values(array_unique($unsupported))];
+    }
+    if (!$steps) return ['ok' => false, 'error' => 'no_steps'];
+
+    $trigger = trim($trigger) !== '' ? trim($trigger) : 'form_submit';
+    return ['ok' => true, 'flow' => [
+        'name'    => '画布草稿 · ' . date('m-d H:i'),
+        'trigger' => $trigger,
+        'steps'   => $steps,
+    ]];
+}
+
 function ic_save_as_flow(array $in, string $operator = 'admin'): array {
     $catalog = ic_node_catalog();
     $name = trim((string)($in['name'] ?? ''));

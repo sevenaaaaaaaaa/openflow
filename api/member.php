@@ -108,8 +108,8 @@ switch ($action) {
         try { cdp_merge_on_login($member['id'], $email, $_COOKIE['fc_uid'] ?? ''); } catch (Exception $e) {}
         automation_trigger('member_register', ['email' => $email, 'name' => $name, 'phone' => $phone]);
         canvas_trigger('member_register', ['email' => $email, 'name' => $name, 'phone' => $phone]);
-        // 数据流/价值流联动
-        try { flow_handle('register', ['member_id' => $member['id'], 'email' => $email, 'uid' => $_COOKIE['fc_uid'] ?? '', 'props' => ['name' => $name]]); } catch (Exception $e) {}
+        // 数据流/价值流联动（已由上方显式触发 member_register，跳过重复触发以免别名双发）
+        try { flow_handle('register', ['member_id' => $member['id'], 'email' => $email, 'uid' => $_COOKIE['fc_uid'] ?? '', 'props' => ['name' => $name], '_skip_triggers' => true]); } catch (Exception $e) {}
         if (class_exists('PluginSystem')) PluginSystem::do_action('user_registered', $member['id'], $email, $member);
         echo json_encode(['ok'=>true, 'message'=>'注册成功', 'member_id'=>$member['id']]);
         break;

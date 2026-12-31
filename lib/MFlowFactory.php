@@ -45,6 +45,9 @@ if (!defined('MFLOW_DIST_CHANNELS')) {
         'x'           => ['label' => 'X / Twitter', 'style' => '观点 Thread 串推 + 短句钩子'],
         'linkedin'    => ['label' => 'LinkedIn', 'style' => 'B2B 决策者视角 + 复盘洞察'],
         'newsletter'  => ['label' => '邮件简报', 'style' => '按 UserLoop 人群分群定制正文与 CTA'],
+        'video'       => ['label' => '视频号', 'style' => '标题≤30 字 · 简介≤80 字 · 外链放评论区'],
+        'douyin'      => ['label' => '抖音', 'style' => '前 3 秒钩子 · 短句口播 · 话题标签'],
+        'bilibili'    => ['label' => 'B站', 'style' => '简介分区导语 + 章节时间轴 + 资料链接'],
     ]);
 }
 
@@ -85,6 +88,8 @@ if (!function_exists('mflow_factory_ensure')) {
             distribution_json TEXT NOT NULL DEFAULT '{}',
             citation_json     TEXT NOT NULL DEFAULT '{}',
             sort_order        INTEGER NOT NULL DEFAULT 0,
+            content_type      TEXT NOT NULL DEFAULT 'article',
+            object_id         TEXT NOT NULL DEFAULT '',
             created_at        TEXT NOT NULL DEFAULT '',
             updated_at        TEXT NOT NULL DEFAULT ''
         )");
@@ -105,10 +110,13 @@ if (!function_exists('mflow_factory_ensure')) {
             adapted_copy     TEXT NOT NULL DEFAULT '',
             cta              TEXT NOT NULL DEFAULT '',
             utm_campaign     TEXT NOT NULL DEFAULT '',
+            audience_segment_id TEXT NOT NULL DEFAULT '',
             status           TEXT NOT NULL DEFAULT 'planned',
             scheduled_date   TEXT NOT NULL DEFAULT '',
             published_url    TEXT NOT NULL DEFAULT '',
             metrics_json     TEXT NOT NULL DEFAULT '{}',
+            content_type     TEXT NOT NULL DEFAULT 'article',
+            object_id        TEXT NOT NULL DEFAULT '',
             created_at       TEXT NOT NULL DEFAULT '',
             updated_at       TEXT NOT NULL DEFAULT ''
         )");
@@ -117,9 +125,340 @@ if (!function_exists('mflow_factory_ensure')) {
         // 兼容老库平滑补齐 project_id 列与索引
         try { $conn->exec("ALTER TABLE mf_tasks ADD COLUMN project_id TEXT NOT NULL DEFAULT 'nownexts'"); } catch (\Throwable $e) {}
         try { $conn->exec("ALTER TABLE mf_distributions ADD COLUMN project_id TEXT NOT NULL DEFAULT 'nownexts'"); } catch (\Throwable $e) {}
+        // 内容矩阵：任务不再只认文章，按 (type,id) 引用任意内容对象（与 CPT 的复合键一致）
+        try { $conn->exec("ALTER TABLE mf_tasks ADD COLUMN content_type TEXT NOT NULL DEFAULT 'article'"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE mf_tasks ADD COLUMN object_id TEXT NOT NULL DEFAULT ''"); } catch (\Throwable $e) {}
+        // 分发人群改为真实分群引用（真源 = CDP 分群）
+        try { $conn->exec("ALTER TABLE mf_distributions ADD COLUMN audience_segment_id TEXT NOT NULL DEFAULT ''"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE mf_distributions ADD COLUMN content_type TEXT NOT NULL DEFAULT 'article'"); } catch (\Throwable $e) {}
+        try { $conn->exec("ALTER TABLE mf_distributions ADD COLUMN object_id TEXT NOT NULL DEFAULT ''"); } catch (\Throwable $e) {}
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_tasks_proj ON mf_tasks(project_id, stage)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_mf_dist_proj ON mf_distributions(project_id, channel)");
         $readyConnId = $cid;
+    }
+
+    /**
+     * 内容对象类型登记表：任务卡按 (type,id) 引用内容对象。
+     * status_vocab 只登记「对象自身真的有这个状态字段」的类型，回写时才会动它。
+     *
+     * @return array<string,array{label:string,status_vocab?:list<string>}>
+     */
+    function mflow_object_types(): array {
+        return [
+            'article'  => ['label' => '文章',     'status_vocab' => ['draft', 'scheduled', 'published']],
+            'page'     => ['label' => '落地页'],
+            'deck'     => ['label' => '幻灯片'],
+            'script'   => ['label' => '口播脚本'],
+            'download' => ['label' => '下载资料', 'status_vocab' => ['draft', 'published']],
+            'podcast'  => ['label' => '播客',     'status_vocab' => ['draft', 'published']],
+            'topic'    => ['label' => '专题',     'status_vocab' => ['draft', 'published']],
+            'course'   => ['label' => '课程'],
+            'asset'    => ['label' => '素材'],
+            'live'     => ['label' => '直播'],
+            'cpt'      => ['label' => '自定义内容'],
+        ];
+    }
+
+    /** 在 JSON 存储里按 id 找一条记录（兼容「id 作键」与「数组列表」两种写法） */
+    function mflow_object_find_in_json(string $file, string $id): ?array {
+        if (!function_exists('json_read')) return null;
+        $data = json_read($file);
+        if (!is_array($data)) return null;
+        if (isset($data[$id]) && is_array($data[$id])) return $data[$id];
+        foreach ($data as $row) {
+            if (is_array($row) && (string)($row['id'] ?? '') === $id) return $row;
+        }
+        return null;
+    }
+
+    /**
+     * 解析一个内容对象：返回标题 / 状态 / 前台地址 / 后台编辑地址。
+     * 找不到对象时返回 null（调用方据此显示「对象已不存在」而不是假装有）。
+     *
+     * @return array{type:string,id:string,title:string,status:string,url:string,edit_url:string}|null
+     */
+    function mflow_object_resolve(string $type, string $id): ?array {
+        $type = strtolower(trim($type));
+        $id = trim($id);
+        if ($type === '' || $id === '') return null;
+
+        $row = null; $title = ''; $status = ''; $url = ''; $editUrl = '';
+        switch ($type) {
+            case 'article':
+                $row = function_exists('get_article') ? get_article($id) : null;
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $id);
+                $status = (string)($row['status'] ?? 'draft');
+                $slug = (string)($row['slug'] ?? '');
+                $url = $slug !== '' ? '/article/' . $slug : '';
+                $editUrl = '/article-edit?id=' . urlencode($id);
+                break;
+            case 'page':
+                $row = function_exists('wf_get_page') ? wf_get_page($id) : null;
+                if (!is_array($row) && function_exists('builder_page_get')) $row = builder_page_get($id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $id);
+                $status = (string)($row['status'] ?? '');
+                $slug = (string)($row['slug'] ?? $id);
+                $url = '/landing.php?wf=' . urlencode($slug);
+                $editUrl = '/landing-pages?tab=studio&slug=' . urlencode($slug);
+                break;
+            case 'deck':
+                $row = mflow_object_find_in_json(DATA_DIR . '/slide-decks.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['topic'] ?? $id);
+                $url = '/deck/' . $id;
+                $editUrl = '/create';
+                break;
+            case 'script':
+                $row = mflow_object_find_in_json(DATA_DIR . '/video-scripts.json', $id)
+                    ?? mflow_object_find_in_json(DATA_DIR . '/scripts.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['topic'] ?? $row['title'] ?? $id);
+                $editUrl = '/create';
+                break;
+            case 'download':
+                $row = mflow_object_find_in_json(DATA_DIR . '/downloads.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $id);
+                $status = (string)($row['status'] ?? '');
+                $editUrl = '/content-hub?tab=downloads';
+                break;
+            case 'podcast':
+                $row = mflow_object_find_in_json(DATA_DIR . '/podcasts.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $id);
+                $status = (string)($row['status'] ?? '');
+                $editUrl = '/content-hub?tab=podcasts';
+                break;
+            case 'topic':
+                $row = mflow_object_find_in_json(DATA_DIR . '/topics.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $id);
+                $status = (string)($row['status'] ?? '');
+                $editUrl = '/manage-topics';
+                break;
+            case 'course':
+                $row = function_exists('course_find') ? course_find($id) : null;
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $id);
+                $editUrl = '/manage-courses';
+                break;
+            case 'asset':
+                $row = mflow_object_find_in_json(DATA_DIR . '/dam.json', $id);
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $row['filename'] ?? $id);
+                $editUrl = '/content-hub?tab=assets';
+                break;
+            case 'live':
+                $row = function_exists('live_room') ? live_room($id) : null;
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $id);
+                $editUrl = '/manage-live';
+                break;
+            case 'cpt':
+                // object_id 形如 "type:id"（CPT 自身就是复合键）
+                $parts = explode(':', $id, 2);
+                if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') return null;
+                $row = function_exists('cpt_entry') ? cpt_entry($parts[0], $parts[1]) : null;
+                if (!is_array($row)) return null;
+                $title = (string)($row['title'] ?? $row['name'] ?? $id);
+                $status = (string)($row['status'] ?? '');
+                $editUrl = '/cpt?type=' . urlencode($parts[0]);
+                break;
+            default:
+                return null;
+        }
+
+        return [
+            'type'     => $type,
+            'id'       => $id,
+            'title'    => $title,
+            'status'   => $status,
+            'url'      => $url,
+            'edit_url' => $editUrl,
+        ];
+    }
+
+    /** 在 JSON 存储里按 id 写回 status（保留原有「id 作键 / 数组列表」结构） */
+    function mflow_object_write_status(string $file, string $id, string $status): bool {
+        if (!function_exists('json_read') || !function_exists('json_write')) return false;
+        $data = json_read($file);
+        if (!is_array($data)) return false;
+        $hit = false;
+        if (isset($data[$id]) && is_array($data[$id])) {
+            $data[$id]['status'] = $status;
+            $hit = true;
+        } else {
+            foreach ($data as $i => $row) {
+                if (is_array($row) && (string)($row['id'] ?? '') === $id) {
+                    $data[$i]['status'] = $status;
+                    $hit = true;
+                    break;
+                }
+            }
+        }
+        if (!$hit) return false;
+        return (bool)json_write($file, $data);
+    }
+
+    /**
+     * 按类型回写完成态：只动「对象自身真有 status 字段」的类型（article 走既有 save_article 通道）。
+     * 不把已发布对象降级回草稿；外部 Agent 不能推到 published（由 mflow_task_move 的闸门拦）。
+     *
+     * @return array{written:bool,reason:string,status?:string}
+     */
+    function mflow_object_sync_stage(string $type, string $id, string $stage): array {
+        $types = mflow_object_types();
+        $vocab = $types[$type]['status_vocab'] ?? null;
+        if ($type === 'article' || !is_array($vocab)) return ['written' => false, 'reason' => 'no_status_field'];
+
+        $target = $stage === 'published'
+            ? 'published'
+            : (($stage === 'scheduled' && in_array('scheduled', $vocab, true)) ? 'scheduled' : 'draft');
+
+        $file = [
+            'download' => DATA_DIR . '/downloads.json',
+            'podcast'  => DATA_DIR . '/podcasts.json',
+            'topic'    => DATA_DIR . '/topics.json',
+        ][$type] ?? '';
+        if ($file === '') return ['written' => false, 'reason' => 'no_store'];
+
+        $row = mflow_object_find_in_json($file, $id);
+        if (!is_array($row)) return ['written' => false, 'reason' => 'object_not_found'];
+
+        $cur = (string)($row['status'] ?? '');
+        if ($cur === $target) return ['written' => false, 'reason' => 'unchanged', 'status' => $target];
+        if ($cur === 'published' && $target !== 'published') return ['written' => false, 'reason' => 'keep_published', 'status' => $cur];
+
+        $ok = mflow_object_write_status($file, $id, $target);
+        return ['written' => $ok, 'status' => $target, 'reason' => $ok ? 'ok' : 'write_failed'];
+    }
+
+    /**
+     * 读取 CDP 分群选项列表（真源），供分发矩阵下拉框与名称反查使用。
+     *
+     * @return list<array{id:string,name:string}>
+     */
+    function mflow_segment_options(): array {
+        if (!class_exists('CdpSystem')) {
+            $lib = __DIR__ . '/CdpSystem.php';
+            if (is_file($lib)) require_once $lib;
+        }
+        if (!class_exists('CdpSystem')) return [];
+        $out = [];
+        try {
+            foreach (CdpSystem::allSegments() as $s) {
+                if (!is_array($s)) continue;
+                $id = trim((string)($s['id'] ?? ''));
+                if ($id === '') continue;
+                $out[] = ['id' => $id, 'name' => trim((string)($s['name'] ?? '')) ?: $id];
+            }
+        } catch (\Throwable $e) {}
+        return $out;
+    }
+
+    /**
+     * 按 CDP 分群 id 返回展示名称；找不到返回空串。
+     */
+    function mflow_segment_name(string $segmentId): string {
+        $sid = trim($segmentId);
+        if ($sid === '') return '';
+        foreach (mflow_segment_options() as $opt) {
+            if (strcasecmp($opt['id'], $sid) === 0) return $opt['name'];
+        }
+        return '';
+    }
+
+    /**
+     * 把人群值解析成 CDP 分群 id（真源）；解析不到返回空串。
+     * 兼容历史自由文本：既按 id 匹配，也按分群名匹配。
+     */
+    function mflow_resolve_segment_id(string $value): string {
+        $v = trim($value);
+        if ($v === '' || strtolower($v) === 'all') return '';
+        foreach (mflow_segment_options() as $opt) {
+            if (strcasecmp($opt['id'], $v) === 0) return $opt['id'];
+            if (strcasecmp($opt['name'], $v) === 0) return $opt['id'];
+        }
+        return '';
+    }
+
+    /**
+     * 把一个内容对象规整成分发器认的「文章形状」数组（title/excerpt/url/tags + content_type/object_id）。
+     * 分发链路据此对文章以外的形态也能生成各平台文案与正确链接（不再硬拼 /article/{slug}）。
+     *
+     * @return array<string,mixed>|null 对象不存在时返回 null
+     */
+    function mflow_publish_item(string $type, string $id): ?array {
+        $obj = mflow_object_resolve($type, $id);
+        if (!is_array($obj)) return null;
+
+        $excerpt = '';
+        $tags = [];
+        $extra = [];
+        switch ($type) {
+            case 'article':
+                $art = function_exists('get_article') ? get_article($id) : null;
+                if (is_array($art)) {
+                    $excerpt = (string)($art['excerpt'] ?? '');
+                    if ($excerpt === '') $excerpt = mb_substr(trim(strip_tags((string)($art['content'] ?? ''))), 0, 200);
+                    $tags = array_values((array)($art['tags'] ?? []));
+                    $extra = ['slug' => (string)($art['slug'] ?? ''), 'content' => (string)($art['content'] ?? '')];
+                }
+                break;
+            case 'deck':
+                $row = mflow_object_find_in_json(DATA_DIR . '/slide-decks.json', $id);
+                if (is_array($row)) {
+                    $sub = trim((string)($row['subtitle'] ?? ''));
+                    $excerpt = $sub !== '' ? $sub : ('共 ' . count((array)($row['slides'] ?? [])) . ' 页幻灯片');
+                }
+                break;
+            case 'script':
+                $row = mflow_object_find_in_json(DATA_DIR . '/video-scripts.json', $id)
+                    ?? mflow_object_find_in_json(DATA_DIR . '/scripts.json', $id);
+                if (is_array($row)) {
+                    $d = (array)($row['data'] ?? []);
+                    $excerpt = trim((string)($d['hook'] ?? $d['caption'] ?? ''));
+                }
+                break;
+            case 'podcast':
+                $row = mflow_object_find_in_json(DATA_DIR . '/podcasts.json', $id);
+                if (is_array($row)) {
+                    $excerpt = trim((string)($row['description'] ?? $row['summary'] ?? ''));
+                    if ((string)($row['type'] ?? '') === 'video') $tags[] = '视频';
+                }
+                break;
+            case 'download':
+                $row = mflow_object_find_in_json(DATA_DIR . '/downloads.json', $id);
+                if (is_array($row)) $excerpt = trim((string)($row['description'] ?? ''));
+                break;
+            case 'asset':
+                $row = mflow_object_find_in_json(DATA_DIR . '/dam.json', $id);
+                if (is_array($row)) $excerpt = trim((string)($row['description'] ?? $row['note'] ?? ''));
+                break;
+            default:
+                $excerpt = '';
+        }
+
+        return array_merge([
+            'id'           => $id,
+            'title'        => $obj['title'],
+            'excerpt'      => $excerpt,
+            'tags'         => $tags,
+            'url'          => $obj['url'],
+            'content_type' => $type,
+            'object_id'    => $id,
+        ], $extra);
+    }
+
+    /** 任务 → 它指向的内容对象（article 兼容旧字段 article_id） */
+    function mflow_task_object(array $task): ?array {
+        $type = (string)($task['content_type'] ?? 'article');
+        $id = (string)($task['object_id'] ?? '');
+        if ($id === '' && $type === 'article') $id = (string)($task['article_id'] ?? '');
+        if ($id === '') return null;
+        return mflow_object_resolve($type, $id);
     }
 
     /**
@@ -154,6 +493,8 @@ if (!function_exists('mflow_factory_ensure')) {
             'distribution'   => is_array($dist) ? $dist : [],
             'citation'       => is_array($cite) ? $cite : [],
             'sort_order'     => (int)($row['sort_order'] ?? 0),
+            'content_type'   => (string)($row['content_type'] ?? 'article') ?: 'article',
+            'object_id'      => (string)($row['object_id'] ?? ''),
             'created_at'     => (string)($row['created_at'] ?? ''),
             'updated_at'     => (string)($row['updated_at'] ?? ''),
         ];
@@ -248,6 +589,15 @@ if (!function_exists('mflow_factory_ensure')) {
         $dist = is_array($in['distribution'] ?? null) ? $in['distribution'] : (is_array($prev['distribution'] ?? null) ? $prev['distribution'] : []);
         $cite = is_array($in['citation'] ?? null) ? $in['citation'] : (is_array($prev['citation'] ?? null) ? $prev['citation'] : []);
         $sortOrder = isset($in['sort_order']) ? (int)$in['sort_order'] : (int)($prev['sort_order'] ?? 0);
+
+        // 内容矩阵：任务指向哪种内容对象（(type,id) 引用约定）
+        $contentType = strtolower(trim((string)($in['content_type'] ?? ($prev['content_type'] ?? 'article')))) ?: 'article';
+        if (!array_key_exists($contentType, mflow_object_types())) {
+            return ['ok' => false, 'error' => 'unknown_content_type:' . $contentType];
+        }
+        $objectId = array_key_exists('object_id', $in) ? trim((string)$in['object_id']) : (string)($prev['object_id'] ?? '');
+        if ($objectId === '' && $contentType === 'article') $objectId = $articleId;
+
         $now = date('c');
         $createdAt = (string)($prev['created_at'] ?? '') ?: $now;
 
@@ -255,8 +605,8 @@ if (!function_exists('mflow_factory_ensure')) {
             "INSERT OR REPLACE INTO mf_tasks
              (id, project_id, title, stage, category, scheduled_date, priority, languages_json, article_id, assigned_agent,
               qa_rounds, qa_score, qa_notes, circuit_broken, source, source_id, source_url, excerpt,
-              distribution_json, citation_json, sort_order, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              distribution_json, citation_json, sort_order, content_type, object_id, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 $id, $projectId, $title, $stage, $category, $sched, $priority,
                 json_encode($langs, JSON_UNESCAPED_UNICODE),
@@ -264,7 +614,7 @@ if (!function_exists('mflow_factory_ensure')) {
                 $source, $sourceId, $url, $excerpt,
                 json_encode($dist, JSON_UNESCAPED_UNICODE),
                 json_encode($cite, JSON_UNESCAPED_UNICODE),
-                $sortOrder, $createdAt, $now,
+                $sortOrder, $contentType, $objectId, $createdAt, $now,
             ]
         );
 
@@ -478,10 +828,19 @@ if (!function_exists('mflow_factory_ensure')) {
             }
         }
 
+        // 4. 非文章内容对象按类型回写完成态（只动真有 status 字段的类型）
+        $objectSynced = ['written' => false, 'reason' => 'not_applicable'];
+        $taskType = (string)($task['content_type'] ?? 'article');
+        $taskObjId = (string)($task['object_id'] ?? '');
+        if ($taskType !== 'article' && $taskObjId !== '' && isset($patch['stage'])) {
+            $objectSynced = mflow_object_sync_stage($taskType, $taskObjId, $nextStage);
+        }
+
         return [
             'ok'             => true,
             'task'           => mflow_task_get($taskOrArticleId),
             'article_synced' => $articleSynced,
+            'object_synced'  => $objectSynced,
         ];
     }
 
@@ -688,7 +1047,8 @@ if (!function_exists('mflow_factory_ensure')) {
         $projectId = project_profile_safe_id((string)($in['project_id'] ?? '')) ?: project_profile_active_id();
         $channel = strtolower(trim((string)($in['channel'] ?? 'blog')));
         if (!isset(MFLOW_DIST_CHANNELS[$channel])) $channel = 'blog';
-        $segment = trim((string)($in['audience_segment'] ?? 'all')) ?: 'all';
+        $inSegId = trim((string)($in['audience_segment_id'] ?? ''));
+        $segment = trim((string)($in['audience_segment'] ?? '')) ?: ($inSegId !== '' ? $inSegId : 'all');
         $lang = strtolower(trim((string)($in['lang'] ?? 'zh'))) ?: 'zh';
 
         $id = trim((string)($in['id'] ?? ''));
@@ -728,18 +1088,43 @@ if (!function_exists('mflow_factory_ensure')) {
         if (!is_array($prevMetrics)) $prevMetrics = [];
         $metrics = is_array($in['metrics'] ?? null) ? array_merge($prevMetrics, $in['metrics']) : $prevMetrics;
 
+        // 内容矩阵：分发对象按 (type,id) 引用；显式传了就用传的，否则从所属任务继承
+        $distType = strtolower(trim((string)($in['content_type'] ?? ($prev['content_type'] ?? ''))));
+        $distObjId = trim((string)($in['object_id'] ?? ($prev['object_id'] ?? '')));
+        if ($distType === '' || $distObjId === '') {
+            $linkedTask = $taskId !== '' ? mflow_task_get($taskId) : null;
+            if (is_array($linkedTask)) {
+                if ($distType === '') $distType = (string)($linkedTask['content_type'] ?? 'article') ?: 'article';
+                if ($distObjId === '') {
+                    $distObjId = (string)($linkedTask['object_id'] ?? '');
+                    if ($distObjId === '' && $distType === 'article') $distObjId = (string)($linkedTask['article_id'] ?? '');
+                }
+            }
+        }
+        if ($distType === '') $distType = 'article';
+        if (!array_key_exists($distType, mflow_object_types())) {
+            return ['ok' => false, 'error' => 'unknown_content_type:' . $distType];
+        }
+        if ($distObjId === '' && $distType === 'article') $distObjId = $articleId;
+
+        $segmentId = mflow_resolve_segment_id($inSegId !== '' ? $inSegId : $segment);
+        if ($segmentId !== '' && strtolower($segment) === 'all') {
+            $segment = $segmentId;
+        }
+
         $now = date('c');
         $createdAt = (string)($prev['created_at'] ?? '') ?: $now;
 
         Database::execute(
             "INSERT OR REPLACE INTO mf_distributions
-             (id, project_id, task_id, article_id, channel, audience_segment, tone, lang, headline, adapted_copy, cta,
-              utm_campaign, status, scheduled_date, published_url, metrics_json, created_at, updated_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+             (id, project_id, task_id, article_id, channel, audience_segment, audience_segment_id, tone, lang, headline, adapted_copy, cta,
+              utm_campaign, status, scheduled_date, published_url, metrics_json, content_type, object_id, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
-                $id, $projectId, $taskId, $articleId, $channel, $segment, $tone, $lang, $headline, $copy, $cta,
+                $id, $projectId, $taskId, $articleId, $channel, $segment, $segmentId, $tone, $lang, $headline, $copy, $cta,
                 $utm, $status, $sched, $pubUrl,
                 json_encode($metrics, JSON_UNESCAPED_UNICODE),
+                $distType, $distObjId,
                 $createdAt, $now,
             ]
         );
@@ -751,7 +1136,13 @@ if (!function_exists('mflow_factory_ensure')) {
 
         $saved = Database::query("SELECT * FROM mf_distributions WHERE id = ? LIMIT 1", [$id]);
         $row = $saved ? $saved[0] : [];
-        if ($row) $row['metrics'] = json_decode((string)($row['metrics_json'] ?? '{}'), true) ?: [];
+        if ($row) {
+            $row['metrics'] = json_decode((string)($row['metrics_json'] ?? '{}'), true) ?: [];
+            $row['audience_segment_id'] = (string)($row['audience_segment_id'] ?? '');
+            $segVal = strtolower(trim((string)($row['audience_segment'] ?? 'all')));
+            $row['audience_resolved'] = ($segVal === '' || $segVal === 'all') ? true : ($row['audience_segment_id'] !== '');
+            $row['audience_segment_name'] = $row['audience_segment_id'] !== '' ? mflow_segment_name($row['audience_segment_id']) : '';
+        }
         return ['ok' => true, 'distribution' => $row];
     }
 
@@ -773,7 +1164,7 @@ if (!function_exists('mflow_factory_ensure')) {
             $where[] = 'project_id = ?';
             $params[] = $projFilter;
         }
-        foreach (['task_id', 'article_id', 'channel', 'audience_segment', 'status', 'scheduled_date'] as $col) {
+        foreach (['task_id', 'article_id', 'channel', 'audience_segment', 'audience_segment_id', 'status', 'scheduled_date', 'content_type', 'object_id'] as $col) {
             if (!empty($filters[$col])) {
                 $where[] = "{$col} = ?";
                 $params[] = (string)$filters[$col];
@@ -783,11 +1174,225 @@ if (!function_exists('mflow_factory_ensure')) {
         if ($where) $sql .= " WHERE " . implode(' AND ', $where);
         $sql .= " ORDER BY updated_at DESC LIMIT {$limit}";
         $rows = Database::query($sql, $params);
+        $segNames = [];
+        foreach (mflow_segment_options() as $opt) {
+            $segNames[strtolower($opt['id'])] = $opt['name'];
+        }
         foreach ($rows as &$r) {
             $r['metrics'] = json_decode((string)($r['metrics_json'] ?? '{}'), true) ?: [];
+            $r['content_type'] = (string)($r['content_type'] ?? 'article') ?: 'article';
+            $r['object_id'] = (string)($r['object_id'] ?? '');
+            $r['audience_segment_id'] = (string)($r['audience_segment_id'] ?? '');
+            $segVal = strtolower(trim((string)($r['audience_segment'] ?? 'all')));
+            $r['audience_resolved'] = ($segVal === '' || $segVal === 'all') ? true : ($r['audience_segment_id'] !== '');
+            $r['audience_segment_name'] = $r['audience_segment_id'] !== '' ? ($segNames[strtolower($r['audience_segment_id'])] ?? $r['audience_segment_id']) : '';
         }
         unset($r);
         return $rows;
+    }
+
+    /**
+     * 内容矩阵：一条分发记录指向的内容对象（article 兼容旧字段 article_id）。
+     * 对象不存在时返回 null——界面据此显示「对象已不存在」而不是拿旧标题假装有。
+     *
+     * @return array{type:string,id:string,title:string,status:string,url:string,edit_url:string}|null
+     */
+    function mflow_distribution_object(array $dist): ?array {
+        $type = (string)($dist['content_type'] ?? 'article') ?: 'article';
+        $id = trim((string)($dist['object_id'] ?? ''));
+        if ($id === '' && $type === 'article') $id = trim((string)($dist['article_id'] ?? ''));
+        if ($id === '') return null;
+        return mflow_object_resolve($type, $id);
+    }
+
+    /**
+     * 内容矩阵：按分发记录的渠道取「按平台改写好的文案」。
+     * 分发记录今天只存了人工写的 headline/adapted_copy，没有平台原生文案；
+     * 这里统一走 SocialPublisher 的改写规则，对象不存在时返回 null（不编文案）。
+     *
+     * @return array<string,mixed>|null
+     */
+    function mflow_distribution_variant(array $dist): ?array {
+        $type = (string)($dist['content_type'] ?? 'article') ?: 'article';
+        $id = trim((string)($dist['object_id'] ?? ''));
+        if ($id === '' && $type === 'article') $id = trim((string)($dist['article_id'] ?? ''));
+        if ($id === '') return null;
+
+        $channel = strtolower(trim((string)($dist['channel'] ?? '')));
+        $platform = mflow_dist_platform($channel);
+        if ($platform === '') return null;
+
+        $item = mflow_publish_item($type, $id);
+        if (!is_array($item)) return null;
+        if (!class_exists('SocialPublisher')) require_once __DIR__ . '/SocialPublisher.php';
+        $var = SocialPublisher::variantFor($item, $platform);
+        if (!is_array($var)) return null;
+
+        // 分发记录上人工定制的标题 / 正文优先于自动改写（人工拍板过的不被覆盖）
+        $headline = trim((string)($dist['headline'] ?? ''));
+        if ($headline !== '') $var['title'] = $headline;
+        $copy = trim((string)($dist['adapted_copy'] ?? ''));
+        if ($copy !== '') $var['excerpt'] = $copy;
+        $var['cta'] = (string)($dist['cta'] ?? '');
+        $var['utm_campaign'] = (string)($dist['utm_campaign'] ?? '');
+        $var['content_type'] = $type;
+        $var['object_id'] = $id;
+        $var['channel'] = $channel;
+        $var['platform'] = $platform;
+        return $var;
+    }
+
+    /**
+     * 分发渠道 → 发布平台键（MFLOW_DIST_CHANNELS 与 SocialPublisher::platforms 的对照）。
+     * 两侧命名不完全一致（x/twitter、newsletter/email、blog 无直发平台），这里只做映射、不重命名任何一侧。
+     *
+     * @return string 未知渠道返回空串
+     */
+    function mflow_dist_platform(string $channel): string {
+        $channel = strtolower(trim($channel));
+        $map = [
+            'wechat'      => 'wechat',
+            'xiaohongshu' => 'xiaohongshu',
+            'zhihu'       => 'zhihu',
+            'x'           => 'twitter',
+            'linkedin'    => 'linkedin',
+            'newsletter'  => 'email',
+            'video'       => 'video',
+            'douyin'      => 'douyin',
+            'bilibili'    => 'bilibili',
+        ];
+        return $map[$channel] ?? '';
+    }
+
+    /**
+     * 写入/合并单条分发记录的真实效果指标（metrics_json 写入方：外部平台回传、MCP 或内部回流均可调用）。
+     *
+     * @param array<string,mixed> $metrics visits / clicks / opens / leads / conversions / impressions / likes / shares / revenue 等
+     * @return array<string,mixed>
+     */
+    function mflow_distribution_record_metrics(string $distId, array $metrics): array {
+        mflow_factory_ensure();
+        $distId = trim($distId);
+        if ($distId === '') return ['ok' => false, 'error' => 'missing_dist_id'];
+        $rows = Database::query("SELECT * FROM mf_distributions WHERE id = ? LIMIT 1", [$distId]);
+        if (!$rows) return ['ok' => false, 'error' => 'distribution_not_found'];
+        $prev = json_decode((string)($rows[0]['metrics_json'] ?? '{}'), true);
+        if (!is_array($prev)) $prev = [];
+        $allowed = ['visits', 'clicks', 'opens', 'leads', 'conversions', 'impressions', 'reads', 'likes', 'shares', 'comments', 'revenue'];
+        foreach ($allowed as $k) {
+            if (array_key_exists($k, $metrics) && is_numeric($metrics[$k])) {
+                $prev[$k] = $k === 'revenue' ? round(max(0.0, (float)$metrics[$k]), 2) : max(0, (int)$metrics[$k]);
+            }
+        }
+        $prev['updated_at'] = gmdate('Y-m-d\TH:i:s\Z');
+        $now = date('c');
+        Database::execute(
+            "UPDATE mf_distributions SET metrics_json = ?, updated_at = ? WHERE id = ?",
+            [json_encode($prev, JSON_UNESCAPED_UNICODE), $now, $distId]
+        );
+        return ['ok' => true, 'id' => $distId, 'metrics' => $prev];
+    }
+
+    /**
+     * 分发效果回流：按每条分发记录的 utm_campaign 从站内 events 表与 mail_stats 表真实聚合效果，写回 metrics_json。
+     *
+     * @return array{ok:bool,scanned:int,updated:int,items:list<array<string,mixed>>}
+     */
+    function mflow_distribution_sync_metrics(string $distId = '', ?string $projectId = null): array {
+        mflow_factory_ensure();
+        $where = [];
+        $params = [];
+        if ($distId !== '') {
+            $where[] = 'id = ?';
+            $params[] = $distId;
+        } elseif ($projectId !== null && $projectId !== '' && $projectId !== '*') {
+            $where[] = 'project_id = ?';
+            $params[] = $projectId;
+        }
+        $sql = "SELECT id, channel, utm_campaign, metrics_json FROM mf_distributions";
+        if ($where) $sql .= " WHERE " . implode(' AND ', $where);
+        $sql .= " ORDER BY updated_at DESC LIMIT 300";
+        $rows = Database::query($sql, $params);
+        if (!$rows) return ['ok' => true, 'scanned' => 0, 'updated' => 0, 'items' => []];
+
+        // 检查 events / mail_stats 表是否存在
+        $hasEvents = false;
+        $hasMailStats = false;
+        try {
+            $t1 = Database::query("SELECT name FROM sqlite_master WHERE type='table' AND name='events' LIMIT 1");
+            $hasEvents = !empty($t1);
+            $t2 = Database::query("SELECT name FROM sqlite_master WHERE type='table' AND name='mail_stats' LIMIT 1");
+            $hasMailStats = !empty($t2);
+        } catch (\Throwable $e) {}
+
+        $updated = 0;
+        $items = [];
+        foreach ($rows as $r) {
+            $utm = trim((string)($r['utm_campaign'] ?? ''));
+            if ($utm === '') continue;
+            $prev = json_decode((string)($r['metrics_json'] ?? '{}'), true);
+            if (!is_array($prev)) $prev = [];
+
+            $visits = 0; $clicks = 0; $leads = 0; $conversions = 0; $opens = 0;
+            if ($hasEvents) {
+                try {
+                    $evRows = Database::query(
+                        "SELECT event, props FROM events WHERE props LIKE ? ORDER BY id DESC LIMIT 2000",
+                        ['%' . $utm . '%']
+                    );
+                    foreach ($evRows as $er) {
+                        $props = json_decode((string)($er['props'] ?? '{}'), true);
+                        if (!is_array($props)) continue;
+                        if ((string)($props['utm_campaign'] ?? '') !== $utm) continue;
+                        $evName = (string)($er['event'] ?? '');
+                        if (in_array($evName, ['page_view', 'utm_landing', 'article_view'], true)) $visits++;
+                        elseif (in_array($evName, ['element_click', 'outbound_click', 'email_click'], true)) $clicks++;
+                        elseif (in_array($evName, ['form_submit', 'lead_created'], true)) $leads++;
+                        elseif (in_array($evName, ['purchase', 'course_buy'], true)) $conversions++;
+                        elseif ($evName === 'email_open') $opens++;
+                    }
+                } catch (\Throwable $e) {}
+            }
+            if ($hasMailStats) {
+                try {
+                    $msRows = Database::query(
+                        "SELECT SUM(CASE WHEN open_count > 0 THEN 1 ELSE 0 END) AS o,
+                                SUM(CASE WHEN click_count > 0 THEN 1 ELSE 0 END) AS c
+                         FROM mail_stats WHERE campaign = ?",
+                        [$utm]
+                    );
+                    if (!empty($msRows[0])) {
+                        $opens = max($opens, (int)($msRows[0]['o'] ?? 0));
+                        $clicks = max($clicks, (int)($msRows[0]['c'] ?? 0));
+                    }
+                } catch (\Throwable $e) {}
+            }
+
+            // 保留已手工/外部回传的更大值，同时用站内真实聚合补齐
+            $merged = $prev;
+            if ($visits > 0 || !isset($merged['visits'])) $merged['visits'] = max((int)($prev['visits'] ?? 0), $visits);
+            if ($clicks > 0 || !isset($merged['clicks'])) $merged['clicks'] = max((int)($prev['clicks'] ?? 0), $clicks);
+            if ($opens > 0 || !isset($merged['opens'])) $merged['opens'] = max((int)($prev['opens'] ?? 0), $opens);
+            if ($leads > 0 || !isset($merged['leads'])) $merged['leads'] = max((int)($prev['leads'] ?? 0), $leads);
+            if ($conversions > 0 || !isset($merged['conversions'])) $merged['conversions'] = max((int)($prev['conversions'] ?? 0), $conversions);
+            $merged['synced_at'] = gmdate('Y-m-d\TH:i:s\Z');
+
+            $changed = ($merged['visits'] ?? 0) !== ($prev['visits'] ?? null)
+                || ($merged['clicks'] ?? 0) !== ($prev['clicks'] ?? null)
+                || ($merged['opens'] ?? 0) !== ($prev['opens'] ?? null)
+                || ($merged['leads'] ?? 0) !== ($prev['leads'] ?? null)
+                || ($merged['conversions'] ?? 0) !== ($prev['conversions'] ?? null);
+
+            if ($changed || empty($prev['synced_at'])) {
+                Database::execute(
+                    "UPDATE mf_distributions SET metrics_json = ?, updated_at = ? WHERE id = ?",
+                    [json_encode($merged, JSON_UNESCAPED_UNICODE), date('c'), (string)$r['id']]
+                );
+                $updated++;
+            }
+            $items[] = ['id' => (string)$r['id'], 'utm_campaign' => $utm, 'metrics' => $merged];
+        }
+        return ['ok' => true, 'scanned' => count($rows), 'updated' => $updated, 'items' => $items];
     }
 
     /**
