@@ -79,7 +79,9 @@ id_ed25519*
 *.bak_prehero
 *_backup*/
 .bak[0-9]*_*
-includes/
+includes/*
+!includes/dynamic-content.php
+!includes/pd-blocks.php
 
 # ─── 诊断/部署脚本(可能含服务器路径) ───
 check-articles.sh
