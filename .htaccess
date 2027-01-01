@@ -7,6 +7,8 @@ CGIPassAuth On
 # 而那个目录是 gitignored 的，全新部署时它并不存在，得等健康检查提醒才补。
 # 这条规则在仓库里，部署即生效，不依赖 data/.htaccess 是否存在。
 RewriteRule ^data(/|$) - [F,L]
+# leads.csv in the web root holds lead PII (name, email, phone), never serve it
+RewriteRule ^leads\.csv$ - [F,L]
 
 # ── 内部工具与文档不对外（文件仍在服务器上供 cron/CLI 使用，只是 HTTP 访问返回 404）──
 RewriteRule ^(deploy|scripts|bin|tests)(/|$) - [R=404,L]

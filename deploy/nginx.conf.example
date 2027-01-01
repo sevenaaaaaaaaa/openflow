@@ -5,6 +5,7 @@
 # 安全防护
 # ────────────────────────────
 location /data/ { deny all; }
+location = /leads.csv { deny all; }
 
 # ────────────────────────────
 # 后台管理 · 美化 URL
