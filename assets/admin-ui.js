@@ -834,3 +834,230 @@
     });
   })();
 })();
+/* ── 6. 统一拖拽外壳（OfDrag）──
+ * 只管交互：拖拽源 / 落点高亮 / 键盘可达 / 提交与失败回滚；业务落点由页面提供。
+ * 页面不调用 OfDrag.create() 就完全不影响其它后台页（192 个页面零影响）。
+ * 约定：
+ *   opts.itemSelector   条目选择器
+ *   opts.handleSelector 可选：只有手柄能拖（MFlow / WebsFlow 范式）
+ *   opts.ignoreSelector 可选：命中就不接管（留给页面自己的交互，例如日历的 resize 手柄）
+ *   opts.targetSelector / opts.targetsFor(item)  落点选择器
+ *   opts.canDrag(item)  可选：是否允许拖
+ *   opts.onDrop(item, target)  业务提交；返回 Promise 时，false / reject 会触发回滚与提示
+ *   opts.onRollback(item, target) 可选：回滚（页面已自行回滚时不必给）
+ *   opts.draggingClass / opts.overClass 可选：复用页面已有样式类（不新增 class）
+ *   opts.label(item) / opts.targetLabel(target) 可选：无障碍读法
+ */
+(function () {
+  if (window.OfDrag) return;
+  var doc = document;
+  function all(sel, root) { return Array.prototype.slice.call((root || doc).querySelectorAll(sel)); }
+  function isThenable(v) { return !!v && typeof v.then === 'function'; }
+
+  function OfDrag(opts) {
+    this.o = opts || {};
+    this.dragItem = null;
+    this.kbItem = null;
+    this.kbTargets = [];
+    this.kbIndex = -1;
+    this.overEl = null;
+    this._live = null;
+    this._bind();
+    this._prepare();
+    this._watch();
+  }
+
+  OfDrag.prototype._items = function () { return all(this.o.itemSelector || '[data-of-drag-item]'); };
+  OfDrag.prototype._targetsFor = function (item) {
+    return typeof this.o.targetsFor === 'function' ? this.o.targetsFor(item) : (this.o.targetSelector || '');
+  };
+  OfDrag.prototype._handleOf = function (item) {
+    if (!this.o.handleSelector) return item;
+    return item.querySelector(this.o.handleSelector) || item;
+  };
+  OfDrag.prototype._canDrag = function (item) {
+    return typeof this.o.canDrag === 'function' ? !!this.o.canDrag(item) : true;
+  };
+  OfDrag.prototype._label = function (item) {
+    if (typeof this.o.label === 'function') return String(this.o.label(item) || '');
+    return (item.getAttribute('data-card-title') || item.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  };
+  OfDrag.prototype._targetLabel = function (target) {
+    if (typeof this.o.targetLabel === 'function') return String(this.o.targetLabel(target) || '');
+    return (target.getAttribute('data-date') || target.getAttribute('data-stage-label') || target.textContent || '')
+      .replace(/\s+/g, ' ').trim().slice(0, 24);
+  };
+  OfDrag.prototype._markDragging = function (item, on) {
+    if (!item) return;
+    if (this.o.draggingClass) item.classList.toggle(this.o.draggingClass, !!on);
+    else item.style.opacity = on ? '0.6' : '';
+  };
+  OfDrag.prototype._setOver = function (el) {
+    if (this.overEl === el) return;
+    if (this.overEl) {
+      if (this.o.overClass) this.overEl.classList.remove(this.o.overClass);
+      else { this.overEl.style.outline = ''; this.overEl.style.outlineOffset = ''; }
+    }
+    this.overEl = el || null;
+    if (this.overEl) {
+      if (this.o.overClass) this.overEl.classList.add(this.o.overClass);
+      else { this.overEl.style.outline = '2px dashed var(--accent)'; this.overEl.style.outlineOffset = '-2px'; }
+    }
+  };
+  OfDrag.prototype._say = function (msg) {
+    if (!this._live) {
+      var d = doc.createElement('div');
+      d.setAttribute('aria-live', 'polite');
+      d.setAttribute('role', 'status');
+      d.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+      doc.body.appendChild(d);
+      this._live = d;
+    }
+    this._live.textContent = msg;
+  };
+
+  /* 条目被重新渲染后自动补齐可聚焦属性（不新增 class） */
+  OfDrag.prototype._prepare = function () {
+    var self = this;
+    this._items().forEach(function (item) {
+      var h = self._handleOf(item);
+      if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '0');
+      if (!h.hasAttribute('role')) h.setAttribute('role', 'button');
+      if (!h.getAttribute('aria-label')) h.setAttribute('aria-label', '拖拽：' + self._label(item));
+      if (!item.hasAttribute('draggable')) item.setAttribute('draggable', 'true');
+    });
+  };
+  OfDrag.prototype.refresh = function () { this._prepare(); return this; };
+  OfDrag.prototype._watch = function () {
+    if (!window.MutationObserver || !doc.body) return;
+    var self = this, timer = null;
+    var mo = new MutationObserver(function () {
+      if (timer) return;
+      timer = setTimeout(function () { timer = null; self._prepare(); }, 60);
+    });
+    mo.observe(doc.body, { childList: true, subtree: true });
+  };
+
+  OfDrag.prototype._bind = function () {
+    var self = this;
+    doc.addEventListener('dragstart', function (e) { self._onDragStart(e); });
+    doc.addEventListener('dragover', function (e) { self._onDragOver(e); });
+    doc.addEventListener('drop', function (e) { self._onDrop(e); });
+    doc.addEventListener('dragend', function () { self._cleanup(); });
+    doc.addEventListener('keydown', function (e) { self._onKey(e); });
+  };
+
+  OfDrag.prototype._onDragStart = function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var item = t.closest(this.o.itemSelector || '[data-of-drag-item]');
+    if (!item) return;
+    if (this.o.ignoreSelector && t.closest(this.o.ignoreSelector)) return;
+    if (this.o.handleSelector && !t.closest(this.o.handleSelector)) return;
+    if (!this._canDrag(item)) { e.preventDefault(); return; }
+    this.dragItem = item;
+    this._markDragging(item, true);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', this._label(item)); } catch (err) {}
+    }
+  };
+  OfDrag.prototype._onDragOver = function (e) {
+    if (!this.dragItem) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var sel = this._targetsFor(this.dragItem);
+    var target = sel ? t.closest(sel) : null;
+    if (!target) { this._setOver(null); return; }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    this._setOver(target);
+  };
+  OfDrag.prototype._onDrop = function (e) {
+    if (!this.dragItem) return;
+    var item = this.dragItem;
+    var t = e.target;
+    var sel = this._targetsFor(item);
+    var target = (t && t.closest && sel) ? t.closest(sel) : null;
+    this._setOver(null);
+    this._markDragging(item, false);
+    this.dragItem = null;
+    if (!target) return;
+    e.preventDefault();
+    this._commit(item, target);
+  };
+  OfDrag.prototype._cleanup = function () {
+    if (this.dragItem) this._markDragging(this.dragItem, false);
+    this.dragItem = null;
+    this._setOver(null);
+  };
+
+  OfDrag.prototype._commit = function (item, target) {
+    var self = this, res;
+    try { res = this.o.onDrop ? this.o.onDrop(item, target) : null; }
+    catch (err) { this._fail(item, target); return; }
+    if (!isThenable(res)) return;   // 页面自己负责回滚
+    res.then(function (ok) { if (ok === false) self._fail(item, target); })
+       .catch(function () { self._fail(item, target); });
+  };
+  OfDrag.prototype._fail = function (item, target) {
+    if (typeof this.o.onRollback === 'function') { try { this.o.onRollback(item, target); } catch (e) {} }
+    if (!this.o.silent && window.ofAlert) window.ofAlert(this.o.failMessage || '操作未生效，已恢复原状', 'error');
+  };
+
+  /* 键盘：Enter/空格 拾起 → 方向键选落点 → Enter 确认 → Esc 取消 */
+  OfDrag.prototype._onKey = function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var key = e.key;
+    if (key === 'Escape') { if (this.kbItem) { e.preventDefault(); this._kbCancel(); } return; }
+    var item = t.closest(this.o.itemSelector || '[data-of-drag-item]');
+    if (!item) return;
+    if (this.o.ignoreSelector && t.closest(this.o.ignoreSelector)) return;
+    if (this.o.handleSelector && !t.closest(this.o.handleSelector)) return;
+    if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+      e.preventDefault();
+      if (!this.kbItem) { this._kbPick(item); return; }
+      if (this.kbItem === item) this._kbDrop();
+      return;
+    }
+    if (!this.kbItem) return;
+    if (key === 'ArrowRight' || key === 'ArrowDown') { e.preventDefault(); this._kbMove(1); }
+    else if (key === 'ArrowLeft' || key === 'ArrowUp') { e.preventDefault(); this._kbMove(-1); }
+  };
+  OfDrag.prototype._kbPick = function (item) {
+    if (!this._canDrag(item)) { this._say('当前不可拖拽'); return; }
+    this.kbItem = item;
+    this.kbTargets = all(this._targetsFor(item));
+    this.kbIndex = this.kbTargets.length ? 0 : -1;
+    this._markDragging(item, true);
+    this._setOver(this.kbTargets[0] || null);
+    this._say('已拾起「' + this._label(item) + '」，方向键选择位置，回车确认，Esc 取消');
+  };
+  OfDrag.prototype._kbMove = function (dir) {
+    if (!this.kbTargets.length) { this._say('没有可用落点'); return; }
+    this.kbIndex = (this.kbIndex + dir + this.kbTargets.length) % this.kbTargets.length;
+    var target = this.kbTargets[this.kbIndex];
+    this._setOver(target);
+    this._say('移动到「' + this._targetLabel(target) + '」，回车确认');
+  };
+  OfDrag.prototype._kbDrop = function () {
+    var item = this.kbItem, target = this.kbTargets[this.kbIndex] || null;
+    this._kbCleanup();
+    if (!item || !target) { this._say('没有可用落点，已取消'); return; }
+    this._commit(item, target);
+  };
+  OfDrag.prototype._kbCancel = function () { this._kbCleanup(); this._say('已取消'); };
+  OfDrag.prototype._kbCleanup = function () {
+    if (this.kbItem) this._markDragging(this.kbItem, false);
+    this.kbItem = null;
+    this.kbTargets = [];
+    this.kbIndex = -1;
+    this._setOver(null);
+  };
+
+  window.OfDrag = {
+    create: function (opts) { return new OfDrag(opts); },
+    version: '1'
+  };
+})();

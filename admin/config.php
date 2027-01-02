@@ -1339,7 +1339,7 @@ function save_tags(array $data): bool {
 }
 
 // ─── UI ───────────────────────────────────────────
-if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20261231a');   // 20261231a: 画布加「生成自动化草稿」（需确认、默认停用）
+if (!defined('OF_ADMIN_UI_VER')) define('OF_ADMIN_UI_VER', '20270103a');   // 20270103a: admin-ui.js 增加统一拖拽外壳 OfDrag（内容日历 / MFlow 排期接入）
 
 function admin_header(string $title): void {
 security_headers();

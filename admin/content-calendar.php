@@ -336,6 +336,7 @@ function calAiRun(date) {
     .catch(function(err){ if (think) think.fail(err.message); });
 }
 function calDragStart(e) {
+  if (window.__calDragShell) return;
   if (e.target.classList.contains('cal-handle')) return;
   var el = e.target.closest('.cal-chip');
   if (!el) return;
@@ -343,9 +344,10 @@ function calDragStart(e) {
   el.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
 }
-function calDragEnd(e) { if (e.target) e.target.classList.remove('dragging'); calDragItem = null; }
-function calDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+function calDragEnd(e) { if (window.__calDragShell) return; if (e.target) e.target.classList.remove('dragging'); calDragItem = null; }
+function calDragOver(e) { if (window.__calDragShell) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
 function calDrop(e) {
+  if (window.__calDragShell) return;
   e.preventDefault();
   var dayEl = e.target.closest('.cal-day');
   if (!dayEl) return;
@@ -406,19 +408,45 @@ document.addEventListener('mouseup', function() {
 });
 
 function calSendUpdate(payload) {
-  var xhr = new XMLHttpRequest();
-  xhr.open('POST', '../api/calendar.php', true);
-  xhr.setRequestHeader('Content-Type', 'application/json');
-  xhr.onload = function() {
-    var r = JSON.parse(xhr.responseText);
-    if (r.ok) {
-      calToast(r.msg || '已更新');
-      setTimeout(function() { location.reload(); }, 800);
-    } else {
-      calToast(r.error || '更新失败', true);
-    }
-  };
-  xhr.send(JSON.stringify(payload));
+  return new Promise(function (resolve) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '../api/calendar.php', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.onload = function () {
+      var r = {};
+      try { r = JSON.parse(xhr.responseText || '{}'); } catch (err) { r = {}; }
+      if (r.ok) {
+        calToast(r.msg || '已更新');
+        setTimeout(function () { location.reload(); }, 800);
+        resolve(true);
+      } else {
+        calToast(r.error || '更新失败', true);
+        resolve(false);
+      }
+    };
+    xhr.onerror = function () { calToast('网络异常，更新失败', true); resolve(false); };
+    xhr.send(JSON.stringify(payload));
+  });
+}
+
+// 统一拖拽外壳（OfDrag）：接管「内容 chip → 日期格」；旧函数保留作兜底
+window.__calDragShell = false;
+if (window.OfDrag) {
+  window.__calDragShell = true;
+  window.__calDrag = window.OfDrag.create({
+    itemSelector: '.cal-chip',
+    ignoreSelector: '.cal-handle',
+    targetSelector: '.cal-day',
+    draggingClass: 'dragging',
+    label: function (el) { return ((el.dataset.title || '') + '（' + (el.dataset.date || '') + '）').slice(0, 40); },
+    targetLabel: function (el) { return el.dataset.date || ''; },
+    onDrop: function (item, target) {
+      var payload = { id: item.dataset.id, type: item.dataset.type, date: target.dataset.date };
+      if (payload.type === 'event') payload.move_span = calEndOf(payload.id) - calStartOf(payload.id);
+      return calSendUpdate(payload);
+    },
+    failMessage: '改期未生效，请重试'
+  });
 }
 
 function calNav(dir) {

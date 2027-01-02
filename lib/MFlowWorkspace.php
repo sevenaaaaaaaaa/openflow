@@ -937,7 +937,9 @@ function mflow_render_workspace(array $opts = []): void {
         });
       }
 
+      var MF_DRAG_SHELL = !!window.OfDrag;
       document.addEventListener('dragstart', function(e){
+        if (MF_DRAG_SHELL) return;
         var handle = e.target && e.target.closest ? e.target.closest('.of-drag-handle[data-mf-drag-handle]') : null;
         if (!handle) return;
         var item = handle.closest('.mf-card, .mf-cal-item');
@@ -952,12 +954,14 @@ function mflow_render_workspace(array $opts = []): void {
         }
       });
       document.addEventListener('dragend', function(){
+        if (MF_DRAG_SHELL) return;
         if (!draggedEl) return;
         draggedEl.classList.remove('is-dragging');
         draggedEl = null;
         document.querySelectorAll('.mf-drop-over').forEach(function(el){ el.classList.remove('mf-drop-over'); });
       });
       document.addEventListener('dragover', function(e){
+        if (MF_DRAG_SHELL) return;
         if (!draggedEl) return;
         if (draggedEl.classList.contains('mf-card')) {
           var col = e.target && e.target.closest ? e.target.closest('.mf-col') : null;
@@ -976,6 +980,7 @@ function mflow_render_workspace(array $opts = []): void {
         }
       });
       document.addEventListener('drop', function(e){
+        if (MF_DRAG_SHELL) return;
         if (!draggedEl) return;
         if (draggedEl.classList.contains('mf-card')) {
           var col = e.target && e.target.closest ? e.target.closest('.mf-col') : null;
@@ -993,6 +998,44 @@ function mflow_render_workspace(array $opts = []): void {
           calDropItem(draggedEl, targetParent, cell ? (cell.getAttribute('data-date') || '') : '');
         }
       });
+
+      // 统一拖拽外壳（OfDrag）：接管「手柄 → 列 / 日历格」；旧监听保留作兜底
+      if (MF_DRAG_SHELL) {
+        window.OfDrag.create({
+          itemSelector: '.mf-card, .mf-cal-item',
+          handleSelector: '.of-drag-handle[data-mf-drag-handle]',
+          targetsFor: function (item) {
+            return item.classList.contains('mf-card') ? '.mf-col' : '.mf-cal-cell, [data-mf-unscheduled]';
+          },
+          draggingClass: 'is-dragging',
+          overClass: 'mf-drop-over',
+          canDrag: function (item) {
+            if (item.classList.contains('is-pending')) return false;
+            var scope = item.closest('[data-can-edit]');
+            return !(scope && scope.getAttribute('data-can-edit') !== '1');
+          },
+          label: function (item) {
+            return (item.getAttribute('data-card-title') || item.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+          },
+          targetLabel: function (el) {
+            return el.getAttribute('data-stage-label') || el.getAttribute('data-date') || '未排期';
+          },
+          onDrop: function (item, target) {
+            if (item.classList.contains('mf-card')) {
+              var col = target.closest('.mf-col') || target;
+              if (col === item.closest('.mf-col')) return;
+              moveCardToStage(item, col.getAttribute('data-stage'), col.getAttribute('data-stage-label'));
+            } else {
+              var cell = target.closest('.mf-cal-cell');
+              var pool = target.closest('[data-mf-unscheduled]');
+              var parent = cell ? (cell.querySelector('[data-mf-cal-items]') || cell)
+                                : ((pool || target).querySelector('[data-mf-pool-items]') || pool || target);
+              calDropItem(item, parent, cell ? (cell.getAttribute('data-date') || '') : '');
+            }
+          },
+          failMessage: '移动未生效，已恢复原状'
+        });
+      }
 
       document.addEventListener('click', function(e){
         var viewBtn = e.target && e.target.closest ? e.target.closest('[data-mf-board-view]') : null;

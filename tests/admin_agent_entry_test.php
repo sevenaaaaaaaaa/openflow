@@ -116,9 +116,10 @@ $check(str_contains($js, 'window.__ofInitIntentCanvas') && str_contains($js, 'wi
     && str_contains($js, 'data-icw-init') && str_contains($js, "e.key === 'Escape'") && str_contains($js, 'metaKey') && str_contains($js, "toLowerCase() !== 'j'"),
     'assets/admin-ui.js 提供画布初始化、ofAgentOpen、data-of-agent-open 委托、Esc 收起与 ⌘/Ctrl+J');
 $cfgSrc = (string)file_get_contents($root . '/admin/config.php');
+// 版本号只校验「已定义且格式正确」，不钉死具体值（每次 bump 都会变）
 $check(str_contains($cfgSrc, 'function admin_page_head(') && str_contains($cfgSrc, 'function admin_help(')
-    && str_contains($cfgSrc, "OF_ADMIN_UI_VER', '20261231a'"),
-    'admin/config.php 新增 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已 bump 至 20261231a');
+    && preg_match("/OF_ADMIN_UI_VER',\s*'\d{8}[a-z]?'/", $cfgSrc) === 1,
+    'admin/config.php 提供 admin_page_head / admin_help 且 OF_ADMIN_UI_VER 已定义（日期版本号）');
 
 // ── 2. P2-2 / P2-3 七大入口页统一挂载、页头与短文案 ──
 echo "\n── 2. 七个入口页统一页头 / Agent 挂载 / 短文案 ──\n";
