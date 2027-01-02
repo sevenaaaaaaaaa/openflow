@@ -69,8 +69,12 @@ admin_header('收款链接');
 <div class="admin-layout">
   <?php admin_sidebar('quotes'); ?>
   <div class="main">
-    <h1>收款链接 / 报价单</h1>
-    <p class="sub">给客户开一张收款单，把链接发过去就能收款。付款成功会自动把对应 CRM 线索推进为「已成交」。</p>
+    <?= admin_page_head([
+        'title' => '收款链接 / 报价单',
+        'tag' => '销售 Sales',
+        'tagline' => '开一张收款单，把链接发给客户就能收款',
+        'help' => ['title' => '收款链接 / 报价单', 'text' => '给客户开一张收款单，把链接发过去就能收款；付款成功会自动把对应 CRM 线索推进为「已成交」并出票。'],
+    ]) ?>
 
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>

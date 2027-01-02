@@ -145,10 +145,22 @@ if (!defined('OF_EMBED')) admin_header('内容日历');
   <?php admin_sidebar('content-calendar'); ?>
   <div class="main">
 <?php endif; ?>
+    <?php if (!defined('OF_EMBED')): ?>
+    <?= admin_page_head([
+        'title' => '内容日历',
+        'tag' => 'MFlow · 排期',
+        'tagline' => '拖拽内容到日期即可改发布日期；未来日期 = 定时发布',
+        'help' => ['title' => '内容日历', 'text' => '拖拽文章 / 资料到日期即可改发布日期；未来日期 = 定时发布，活动支持起止日期。'],
+        'actions' => [
+            ['html' => '<span class="cal-count"><b>' . count($calendarItems) . '</b> 项内容</span>'],
+        ],
+    ]) ?>
+    <?php else: ?>
     <div class="cal-head">
       <div><h1>内容日历</h1><p class="sub">拖拽文章 / 资料到日期即可改发布日期；未来日期 = 定时发布，活动支持起止日期</p></div>
       <span class="cal-count"><b><?=count($calendarItems)?></b> 项内容</span>
     </div>
+    <?php endif; ?>
 
     <div class="cal-toolbar">
       <div class="cal-nav">

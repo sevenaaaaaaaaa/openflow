@@ -547,6 +547,61 @@ if (!function_exists('pf_commerce_ensure')) {
         return pf_transition_order($orderNo, 'paid', $opts);
     }
 
+    /**
+     * 成交反哺 CDP LTV 与「成交真相账本」（data/growth/conversions.json）。
+     *
+     * 只写数据：给 CDP 客户累加 LTV、写成交信号 props/标签，并把这一单并入账本；
+     * 刻意不调用 flow_handle('purchase')，因此不会触发任何自动化流程或对外消息。
+     * 幂等：每张订单在 data/growth/pf-conv/<order_no>.json 留痕，重复调用直接跳过。
+     *
+     * @param array<string,mixed> $order
+     * @param array<string,mixed> $opts
+     * @return array<string,mixed>
+     */
+    function pf_growth_record_conversion(array $order, array $opts = []): array {
+        $orderNo = trim((string)($order['order_no'] ?? ''));
+        if ($orderNo === '') return ['ok' => false, 'error' => 'missing_order_no'];
+        if (!function_exists('growth_signal_conversion')) {
+            if (!is_file(__DIR__ . '/GrowthSignal.php')) return ['ok' => false, 'error' => 'growth_signal_missing'];
+            require_once __DIR__ . '/GrowthSignal.php';
+        }
+        if (!function_exists('cdp_find') && is_file(__DIR__ . '/CdpSync.php')) {
+            require_once __DIR__ . '/CdpSync.php';
+        }
+
+        $dir  = DATA_DIR . '/growth/pf-conv';
+        $mark = $dir . '/' . preg_replace('/[^A-Za-z0-9_-]/', '_', $orderNo) . '.json';
+        if (is_file($mark)) return ['ok' => true, 'deduped' => true];
+
+        $amount = (float)($order['amount'] ?? 0);
+        $source = trim((string)($opts['utm_source'] ?? ''));
+        if ($source === '') $source = trim((string)($order['campaign_id'] ?? ''));
+        if ($source === '') $source = trim((string)($order['channel'] ?? ''));
+        if ($source === '') $source = 'payflow';
+        $segment = trim((string)($opts['segment'] ?? ''));
+
+        $res = growth_signal_conversion([
+            'email'     => (string)($order['email'] ?? ''),
+            'member_id' => (string)($opts['member_id'] ?? ''),
+            'uid'       => (string)($opts['visitor_id'] ?? ''),
+            'amount'    => $amount,
+            'source'    => $source,
+            'segment'   => $segment,
+            'label'     => (string)($order['product_slug'] ?? ''),
+        ]);
+        if (empty($res['ok'])) return $res;
+
+        if (!is_dir($dir)) @mkdir($dir, 0777, true);
+        @file_put_contents($mark, json_encode([
+            'order_no' => $orderNo,
+            'amount'   => $amount,
+            'source'   => $source,
+            'segment'  => $segment,
+            'at'       => date('c'),
+        ], JSON_UNESCAPED_UNICODE));
+        return ['ok' => true, 'deduped' => false, 'source' => $source, 'segment' => $segment, 'amount' => $amount];
+    }
+
     function pf_transition_order(string $orderNo, string $status, array $opts): array {
         return txn_run(static function () use ($orderNo, $status, $opts) {
             $now = date('c');
@@ -765,6 +820,15 @@ if (!function_exists('pf_commerce_ensure')) {
                         'value'    => (float)$order['amount'],
                     ]);
                 }
+            } catch (\Throwable $e) {
+                // 旁路失败不影响订单履约
+            }
+        }
+
+        // 成交反哺：CDP LTV + 成交真相账本（幂等；只写数据，不触发任何自动化或对外消息）
+        if (empty($order['is_demo']) && !str_starts_with((string)$orderNo, 'DEMO-')) {
+            try {
+                pf_growth_record_conversion($order, $opts);
             } catch (\Throwable $e) {
                 // 旁路失败不影响订单履约
             }

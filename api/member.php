@@ -183,14 +183,12 @@ switch ($action) {
     case 'profile_summary':
         $m = member_current();
         if (!$m) { http_response_code(401); echo json_encode(['ok'=>false,'error'=>'未登录']); exit; }
-        // 已加入课程数（progress.json: member → course → lesson）
+        // 已加入课程数（课时进度真源：lf_lesson_progress，按会员聚合）
         $courseCount = 0;
         try {
-            $progress = json_read(DATA_DIR . '/courses/progress.json');
-            foreach ((array)$progress as $mid => $courses) {
-                if ($mid === $m['id']) { $courseCount = count((array)$courses); break; }
-            }
-        } catch (Exception $e) {}
+            if (!function_exists('progress_all')) require_once __DIR__ . '/../lib/ProgressSystem.php';
+            $courseCount = count((array)(progress_all()[$m['id']] ?? []));
+        } catch (\Throwable $e) {}
         // 订单数
         $orderCount = 0;
         try {

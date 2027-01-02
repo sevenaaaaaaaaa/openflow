@@ -604,7 +604,7 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
         'title' => '触级 UserLoop · 增长 Loop 中心',
         'tag' => 'UserLoop',
         'tagline' => '洞察进来，Loop 跑起来，成交回验。',
-        'help' => ['title' => 'UserLoop 增长 Loop', 'text' => 'CDP 结论、inFlow 分群与标签自动汇总成洞察 → 快速起 Loop 跑一圈动作 → 用真实成交回验 → 有效就放量，让 Loop 自己转起来。'],
+        'help' => ['title' => 'UserLoop 增长 Loop', 'text' => 'CDP 结论、inFlow 分群与标签自动汇总成洞察 → 快速起 Loop 跑一圈动作 → 用真实成交回验 → 有效就放量，让 Loop 自己转起来。同一件事两条路：要它自己跑就在「自动化流程」建流程（确认后默认停用）；想一步步做就用 Agent 画布保存编排记录（不会自动运行）。'],
         'actions' => array_values(array_filter([
             $auCanCore ? ['label' => '新建规则流程', 'href' => '/automation?edit=new', 'class' => 'btn btn-primary btn-sm'] : null,
         ])),
@@ -612,6 +612,7 @@ admin_header('触级 UserLoop · 增长 Loop 中心');
             ['html' => $refreshForm],
         ] : [],
     ]);
+    echo '<p class="text-sm text-muted">同一件事两条路：<strong>要它自己跑</strong> → 在「自动化流程」建流程（确认后默认停用）；<strong>想一步步做</strong> → 用 Agent 画布保存编排记录（不会自动运行）。</p>';
     ?>
 
     <?php $auMoreTools = ['journey', 'loops', 'scoring', 'cro', 'identities', 'ab', 'archive', 'config']; $auMoreActive = in_array($auTab, $auMoreTools, true); ?>

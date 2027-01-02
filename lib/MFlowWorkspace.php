@@ -410,6 +410,7 @@ function mflow_render_workspace(array $opts = []): void {
     <?php elseif ($tab === 'distributions'): ?>
       <div class="card mf-section-card">
         <h2>多渠道个性化覆盖矩阵</h2>
+        <p class="text-sm muted">想让它自己跑就在这里按渠道 × 受众分群排期；想现在单篇发，去「内容分发」。</p>
         <div class="mf-stat-grid">
           <?php foreach (MFLOW_DIST_CHANNELS as $chKey => $chInfo): $stat = $snapshot['distributions']['by_channel'][$chKey] ?? ['total' => 0, 'published' => 0, 'ready' => 0]; ?>
             <div class="mf-stat-card">

@@ -91,16 +91,22 @@ admin_header('内容分发');
 <div class="admin-layout">
   <?php admin_sidebar('publish'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4">
-      <h1 style="margin-bottom:0"> 内容分发</h1>
-      <div class="flex gap-2 ml-auto">
-        <?php if (has_any_perm(['tasks', 'content-hub', 'settings'])): ?><a href="/content-calendar" class="btn btn-ghost btn-sm">内容日历</a><?php endif; ?>
-        <?php if (CloudflareApi::configured()): ?>
-        <a href="/cloudflare?purge=1&csrf_token=<?=csrf_token()?>" class="btn btn-ghost btn-sm" data-confirm="发布后清理 Cloudflare 缓存？">☁️ 清缓存</a>
-        <?php endif; ?>
-      </div>
-    </div>
-    <p class="sub">一键发布文章到多平台 · 平台内容变体 · 定时分发 · 分发记录</p>
+    <?php
+    $pubHeadActions = [];
+    if (has_any_perm(['tasks', 'content-hub', 'settings'])) {
+        $pubHeadActions[] = ['label' => '内容日历', 'href' => '/content-calendar', 'class' => 'btn btn-ghost btn-sm'];
+    }
+    if (CloudflareApi::configured()) {
+        $pubHeadActions[] = ['html' => '<a href="/cloudflare?purge=1&csrf_token=' . htmlspecialchars(csrf_token(), ENT_QUOTES) . '" class="btn btn-ghost btn-sm" data-confirm="发布后清理 Cloudflare 缓存？">☁️ 清缓存</a>'];
+    }
+    echo admin_page_head([
+        'title' => '内容分发',
+        'tag' => 'MFlow · 分发',
+        'tagline' => '想现在发就单篇发；想让它自己跑就去分发矩阵排期',
+        'help' => ['title' => '内容分发', 'text' => '本页是「我现在就发」：一键发布文章到多平台 · 平台内容变体 · 定时分发 · 分发记录。想让它自己跑（按渠道 × 受众分群批量排期），去 MFlow 分发矩阵。'],
+        'actions' => $pubHeadActions,
+    ]);
+    ?>
     <?php if ($message): ?><?=msg('success', $message)?><?php endif; ?>
     <?php if ($error): ?><?=msg('error', $error)?><?php endif; ?>
 

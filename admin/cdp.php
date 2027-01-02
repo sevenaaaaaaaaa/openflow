@@ -145,14 +145,18 @@ admin_header('CDP 客户数据中台');
 <div class="admin-layout">
   <?php admin_sidebar('cdp'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-2">
-      <h1 style="margin-bottom:0">CDP 数据中台</h1>
-      <?php $redis = Cache::testRedis(); ?>
-      <span class="redis-status <?=$redis['ok'] ? 'redis-ok' : 'redis-fail'?>">
-        <?= $redis['ok'] ? 'Redis ' . ($redis['version'] ?? '') . ' OK' : 'Redis 未连接' ?>
-      </span>
-    </div>
-    <p class="sub">行为追踪 · 用户画像 · 留存分析 · RFM分层 · 路径分析 · 营收分析</p>
+    <?php $redis = Cache::testRedis(); ?>
+    <?= admin_page_head([
+        'title' => 'CDP 数据中台',
+        'tag' => 'inFlow · 数据底座',
+        'tagline' => '客户数据真源：行为 · 画像 · 留存 · RFM · 营收',
+        'help' => ['title' => 'CDP 数据中台', 'text' => '行为追踪、用户画像、留存分析、RFM 分层、路径分析与营收分析都在这里落库；分群、自动化、洞察与 MFlow 分发受众都读这一份数据。'],
+        'actions' => [
+            ['html' => '<span class="redis-status ' . ($redis['ok'] ? 'redis-ok' : 'redis-fail') . '">'
+                . ($redis['ok'] ? 'Redis ' . htmlspecialchars((string)($redis['version'] ?? '')) . ' OK' : 'Redis 未连接')
+                . '</span>'],
+        ],
+    ]) ?>
     <?php if (class_exists('PluginSystem') && PluginSystem::is_enabled('userloop-engine')): ?>
     <div class="of-flow-banner">
       <span class="of-flow-banner-tag">UserLoop × 个性化</span>
@@ -1037,7 +1041,7 @@ document.addEventListener('DOMContentLoaded', function(){ loadAiInsights(false);
       <input type="hidden" name="tag" value="<?=htmlspecialchars($ftag ?? '')?>">
       <input type="hidden" name="segment" value="<?=htmlspecialchars($fseg ?? '')?>">
       <input type="hidden" name="lifecycle" value="<?=htmlspecialchars($flife ?? '')?>">
-      <div class="field"><label>分群名称</label><input class="inp" type="text" name="seg_name" value="筛选：<?=htmlspecialchars($fq ?: $ftag ?: $flife ?: '组合')?>" required></div>
+      <div class="field"><label>分群名称</label><input class="inp" type="text" name="seg_name" value="筛选：<?=htmlspecialchars(($fq ?? '') ?: ($ftag ?? '') ?: ($flife ?? '') ?: '组合')?>" required></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
         <button type="button" class="btn btn-ghost" onclick="this.closest('#saveSegDialog').style.display='none'">取消</button>
         <button type="submit" class="btn btn-primary">创建分群</button>

@@ -87,13 +87,16 @@ $totalMembers = array_sum(array_column($segments, 'member_count'));
 <div class="admin-layout">
   <?php admin_sidebar('segments'); ?>
   <div class="main">
-    <div class="flex items-center gap-4 mb-4">
-      <div><h1 style="margin-bottom:0">用户分群</h1><p class="sub" style="margin:4px 0 0">按行为与属性把用户分成可触达的群，供自动化、触达与 CRM 使用</p></div>
-      <div class="flex gap-2 ml-auto">
-        <a href="?eval" class="btn btn-ghost" title="按规则重新计算每个分群的人数">重新评估</a>
-        <button type="button" onclick="openAdd()" class="btn btn-primary">新建分群</button>
-      </div>
-    </div>
+    <?= admin_page_head([
+        'title' => '用户分群',
+        'tag' => 'CDP 分群真源',
+        'tagline' => '按行为与属性把用户分成可触达的群',
+        'help' => ['title' => '用户分群', 'text' => '分群真源在 CDP：这里建的规则分群会被自动化、MFlow 分发受众、Loop 与 CRM 共同读取；页面下方的「旧版规则分群」是独立存储的历史入口。'],
+        'actions' => [
+            ['html' => '<a href="?eval" class="btn btn-ghost btn-sm" title="按规则重新计算每个分群的人数">重新评估</a>'],
+            ['html' => '<button type="button" onclick="openAdd()" class="btn btn-primary btn-sm">新建分群</button>'],
+        ],
+    ]) ?>
 
     <?php if ($importMsg): ?><?=msg('success', $importMsg)?><?php endif; ?>
     <?php if ($importErr): ?><?=msg('error', $importErr)?><?php endif; ?>
