@@ -70,6 +70,16 @@ if (!function_exists('payflow_handle_post')) {
             $msg = !empty($r['ok'])
                 ? ('已登记部分退款 ¥' . number_format((float)($r['amount'] ?? 0), 2) . '（累计已退 ¥' . number_format((float)($r['refunded_total'] ?? 0), 2) . '）：权益保留，财务已按实际金额回冲。')
                 : ('部分退款失败：' . (string)($r['error'] ?? 'unknown'));
+        } elseif ($act === 'gateway_partial_refund') {
+            $r = pf_request_partial_refund(
+                trim((string)($_POST['order_no'] ?? '')),
+                'admin_gateway_partial_refund',
+                (float)($_POST['gateway_refund_amount'] ?? 0)
+            );
+            $msgType = !empty($r['ok']) || !empty($r['processing']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? ('渠道部分退款已确认：¥' . number_format((float)($r['amount'] ?? 0), 2) . '，权益保留，财务已按实际金额回冲。')
+                : (!empty($r['processing']) ? (string)$r['error'] : ('渠道部分退款失败：' . (string)($r['error'] ?? 'unknown')));
         } elseif ($act === 'chargeback_order') {
             $r = pf_order_chargeback(
                 trim((string)($_POST['order_no'] ?? '')),
@@ -292,6 +302,12 @@ if (!function_exists('payflow_handle_post')) {
         $excSum = pf_exceptions_summary();
         $excOpenCount = (int)($excSum['open'] ?? 0) + (int)($excSum['investigating'] ?? 0);
 
+        $gwPending = [];
+        if ($tab === 'orders') {
+            foreach (Database::query("SELECT * FROM pf_gateway_refunds WHERE state IN ('processing','review')") as $gr) {
+                $gwPending[(string)$gr['order_no']][] = $gr;
+            }
+        }
         $orders = $tab === 'orders' ? Database::query("SELECT o.*, p.state AS payment_state, r.state AS refund_state FROM pf_orders o
             LEFT JOIN pf_gateway_ops p ON o.order_no=p.order_no AND p.kind='payment'
             LEFT JOIN pf_gateway_ops r ON o.order_no=r.order_no AND r.kind='refund' ORDER BY o.created_at DESC LIMIT 100") : [];
@@ -627,7 +643,7 @@ if (!function_exists('payflow_handle_post')) {
                     <td><code><?=htmlspecialchars((string)$o['order_no'])?></code></td>
                     <td><?=htmlspecialchars((string)$o['email'])?></td>
                     <td><code><?=htmlspecialchars((string)$o['product_slug'])?></code></td>
-                    <td>¥<?=number_format((float)$o['amount'], 2)?> · <?=htmlspecialchars((string)$o['channel'])?><?php if ((float)($o['refund_amount'] ?? 0) > 0): ?> <span class="muted">· 已退 ¥<?=number_format((float)$o['refund_amount'], 2)?></span><?php endif; ?></td>
+                    <td>¥<?=number_format((float)$o['amount'], 2)?> · <?=htmlspecialchars((string)$o['channel'])?><?php if ((float)($o['refund_amount'] ?? 0) > 0): ?> <span class="muted">· 已退 ¥<?=number_format((float)$o['refund_amount'], 2)?></span><?php endif; ?><?php if (!empty($gwPending[(string)$o['order_no']])): ?> <span class="muted">· 渠道退款处理中 <?=count($gwPending[(string)$o['order_no']])?> 笔</span><?php endif; ?></td>
                     <td><strong><?=htmlspecialchars((string)$o['status'])?></strong></td>
                     <td>
                       <?php if ($o['refund_state'] === 'review'): ?>
@@ -648,6 +664,10 @@ if (!function_exists('payflow_handle_post')) {
                             <input class="inp" type="number" step="0.01" min="0.01" name="refund_amount" placeholder="部分退款金额（留空=全额）">
                             <input class="inp" type="text" name="refund_ref" placeholder="渠道退款凭证号（渠道订单必填）">
                             <button class="btn btn-ghost btn-sm" name="pf_action" value="refund_partial">登记部分退款</button>
+                            <?php if (in_array((string)$o['channel'], ['alipay_rsa2', 'wechat_v3'], true)): ?>
+                              <input class="inp" type="number" step="0.01" min="0.01" name="gateway_refund_amount" placeholder="向渠道发起部分退款金额">
+                              <button class="btn btn-ghost btn-sm" name="pf_action" value="gateway_partial_refund">向渠道发起部分退款</button>
+                            <?php endif; ?>
                             <input class="inp" type="text" name="dispute_reason" placeholder="拒付原因">
                             <input class="inp" type="text" name="dispute_ref" placeholder="渠道争议/拒付编号（渠道订单必填）">
                             <button class="btn btn-ghost btn-sm" name="pf_action" value="chargeback_order">登记拒付（撤权 + 回冲）</button>

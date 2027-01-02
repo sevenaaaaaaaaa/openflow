@@ -48,6 +48,20 @@ if (!function_exists('pf_commerce_ensure')) {
             checked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(order_no, kind)
         )");
         $conn->exec("CREATE UNIQUE INDEX IF NOT EXISTS pf_gateway_remote ON pf_gateway_ops(merchant, kind, remote_id) WHERE remote_id <> ''");
+        // 渠道部分退款：一笔订单可以有多条退款请求（pf_gateway_ops 每单每类只能一条）
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_gateway_refunds (
+            id         TEXT PRIMARY KEY,
+            order_no   TEXT NOT NULL,
+            merchant   TEXT NOT NULL DEFAULT '',
+            amount     REAL NOT NULL DEFAULT 0,
+            state      TEXT NOT NULL DEFAULT 'processing',
+            remote_id  TEXT NOT NULL DEFAULT '',
+            reason     TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT '',
+            checked_at INTEGER NOT NULL DEFAULT 0
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_gwrefund_order ON pf_gateway_refunds(order_no, state)");
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_mandates (
             subscription_id TEXT PRIMARY KEY, external_no TEXT UNIQUE NOT NULL, merchant TEXT NOT NULL,
             scene TEXT NOT NULL, terms TEXT NOT NULL, state TEXT NOT NULL, agreement_no TEXT UNIQUE
