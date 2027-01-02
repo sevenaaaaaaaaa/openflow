@@ -112,6 +112,26 @@ if (!function_exists('pf_commerce_ensure')) {
             expires_at TEXT NOT NULL DEFAULT '',
             updated_at TEXT NOT NULL DEFAULT ''
         )");
+        // 订单级权益：旧表按邮箱只有一行（永远是最新订单），客户买多单时
+        // 退旧单撤不掉权益、退最新单又会把全部权益一起撤掉。这里按订单记，
+        // 旧表那一行降级为「邮箱级汇总」，所有旧读者继续可用。
+        $conn->exec("CREATE TABLE IF NOT EXISTS pf_order_entitlements (
+            email      TEXT NOT NULL,
+            order_no   TEXT NOT NULL,
+            active     INTEGER NOT NULL DEFAULT 0,
+            level      TEXT NOT NULL DEFAULT 'free',
+            product    TEXT NOT NULL DEFAULT '',
+            last_event TEXT NOT NULL DEFAULT '',
+            expires_at TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (email, order_no)
+        )");
+        $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_order_ent_email ON pf_order_entitlements(email, active)");
+        // 迁移：把旧表里带订单号的行回填成订单级记录（幂等，只补不覆盖）
+        try {
+            $conn->exec("INSERT OR IGNORE INTO pf_order_entitlements (email, order_no, active, level, product, last_event, expires_at, updated_at)
+                SELECT email, order_no, active, level, product, last_event, expires_at, updated_at FROM pf_entitlements WHERE order_no <> ''");
+        } catch (\Throwable $e) {}
 
         $conn->exec("CREATE TABLE IF NOT EXISTS pf_subscriptions (
             id                 TEXT PRIMARY KEY,
@@ -488,6 +508,9 @@ if (!function_exists('pf_commerce_ensure')) {
         pf_commerce_ensure();
         $email = strtolower(trim((string)($ent['email'] ?? '')));
         if ($email === '') return;
+        $orderNo = trim((string)($ent['order_no'] ?? ''));
+        if ($orderNo !== '') { pf_order_entitlement_put($ent); return; }
+        // 没有订单号：保持旧行为，直接写邮箱级（兼容老调用方）
         Database::execute(
             "INSERT OR REPLACE INTO pf_entitlements (email, active, level, product, order_no, last_event, expires_at, updated_at)
              VALUES (?,?,?,?,?,?,?,?)",
@@ -496,11 +519,126 @@ if (!function_exists('pf_commerce_ensure')) {
                 !empty($ent['active']) ? 1 : 0,
                 (string)($ent['level'] ?? 'free'),
                 (string)($ent['product'] ?? ''),
-                (string)($ent['order_no'] ?? ''),
+                '',
                 (string)($ent['last_event'] ?? ''),
                 (string)($ent['expires_at'] ?? ''),
                 (string)($ent['updated_at'] ?? date('c')),
             ]
+        );
+    }
+
+    /** 等级权重：free < pro < 其它付费等级（未知等级按更高处理，避免汇总时误降级） */
+    function pf_entitlement_level_rank(string $level): int {
+        $lv = strtolower(trim($level));
+        if ($lv === '' || $lv === 'free') return 0;
+        if ($lv === 'pro') return 10;
+        return 20;
+    }
+
+    /** 写一条订单级权益，并刷新邮箱级汇总 */
+    function pf_order_entitlement_put(array $ent): void {
+        pf_commerce_ensure();
+        $email = strtolower(trim((string)($ent['email'] ?? '')));
+        $orderNo = trim((string)($ent['order_no'] ?? ''));
+        if ($email === '' || $orderNo === '') return;
+        Database::execute(
+            "INSERT OR REPLACE INTO pf_order_entitlements (email, order_no, active, level, product, last_event, expires_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?)",
+            [
+                $email, $orderNo,
+                !empty($ent['active']) ? 1 : 0,
+                (string)($ent['level'] ?? 'free'),
+                (string)($ent['product'] ?? ''),
+                (string)($ent['last_event'] ?? ''),
+                (string)($ent['expires_at'] ?? ''),
+                (string)($ent['updated_at'] ?? date('c')),
+            ]
+        );
+        pf_entitlement_rollup($email);
+    }
+
+    /**
+     * 邮箱级汇总：按订单级权益重算旧表那一行（旧读者 pf_entitlement_get / list 全部继续可用）。
+     * 没有订单级记录时不动旧表（兼容迁移前只有邮箱级权益的数据）。
+     */
+    function pf_entitlement_rollup(string $email, string $preferOrderNo = ''): void {
+        pf_commerce_ensure();
+        $email = strtolower(trim($email));
+        if ($email === '') return;
+        // 先按「最近更新 → 后插入」排好，遍历时只在严格更优时才替换，保证同级同到期时取最新那单
+        $rows = Database::query("SELECT * FROM pf_order_entitlements WHERE email = ? ORDER BY updated_at DESC, rowid DESC", [$email]);
+        if (!$rows) return;
+
+        $active = array_values(array_filter($rows, static fn($r): bool => !empty($r['active'])));
+        if (!$active) {
+            // 没有有效权益：旧表要指向「刚被撤销的那一单」，下游（会员镜像降级等）靠 order_no 判定
+            $last = $rows[0];
+            if ($preferOrderNo !== '') {
+                foreach ($rows as $r) {
+                    if ((string)$r['order_no'] === $preferOrderNo) { $last = $r; break; }
+                }
+            }
+            Database::execute(
+                "INSERT OR REPLACE INTO pf_entitlements (email, active, level, product, order_no, last_event, expires_at, updated_at)
+                 VALUES (?,0,'free',?,?,?,'',?)",
+                [$email, (string)$last['product'], (string)$last['order_no'], (string)$last['last_event'], (string)$last['updated_at']]
+            );
+            return;
+        }
+        // 代表行：等级最高 → 到期最晚 → 其余保持「最近更新」优先（结果稳定可预期）
+        $top = null;
+        foreach ($active as $r) {
+            if ($top === null) { $top = $r; continue; }
+            $ra = pf_entitlement_level_rank((string)$r['level']);
+            $rb = pf_entitlement_level_rank((string)$top['level']);
+            if ($ra > $rb) { $top = $r; continue; }
+            if ($ra < $rb) continue;
+            if (strcmp((string)($r['expires_at'] ?? ''), (string)($top['expires_at'] ?? '')) > 0) $top = $r;
+        }
+        Database::execute(
+            "INSERT OR REPLACE INTO pf_entitlements (email, active, level, product, order_no, last_event, expires_at, updated_at)
+             VALUES (?,1,?,?,?,?,?,?)",
+            [$email, (string)$top['level'], (string)$top['product'], (string)$top['order_no'],
+             (string)$top['last_event'], (string)$top['expires_at'], (string)$top['updated_at']]
+        );
+    }
+
+    /**
+     * 按订单撤销权益并刷新汇总；这条订单没有订单级记录时回退旧表（兼容迁移前数据）。
+     */
+    function pf_order_entitlement_revoke(string $email, string $orderNo, string $event, string $now): void {
+        pf_commerce_ensure();
+        $email = strtolower(trim($email));
+        $orderNo = trim($orderNo);
+        if ($email === '' || $orderNo === '') return;
+        $changed = Database::execute(
+            "UPDATE pf_order_entitlements SET active=0, level='free', last_event=?, expires_at='', updated_at=? WHERE email=? AND order_no=?",
+            [$event, $now, $email, $orderNo]
+        );
+        if ($changed) { pf_entitlement_rollup($email, $orderNo); return; }
+        Database::execute(
+            "UPDATE pf_entitlements SET active=0, level='free', last_event=?, expires_at='', updated_at=? WHERE email=? AND order_no=?",
+            [$event, $now, $email, $orderNo]
+        );
+    }
+
+    /**
+     * 按「邮箱 + 商品 + 订单号（或续费单到期日）」撤销权益（订阅取消 / 过期用）。
+     */
+    function pf_entitlement_revoke_where(string $email, string $product, string $orderNo, string $expiresAt, string $event, string $now): void {
+        pf_commerce_ensure();
+        $email = strtolower(trim($email));
+        if ($email === '') return;
+        $changed = Database::execute(
+            "UPDATE pf_order_entitlements SET active=0, level='free', last_event=?, expires_at='', updated_at=?
+             WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
+            [$event, $now, $email, $product, $orderNo, $expiresAt]
+        );
+        if ($changed) { pf_entitlement_rollup($email, $orderNo); return; }
+        Database::execute(
+            "UPDATE pf_entitlements SET active=0, level='free', last_event=?, expires_at='', updated_at=?
+             WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
+            [$event, $now, $email, $product, $orderNo, $expiresAt]
         );
     }
 
@@ -1062,8 +1200,7 @@ if (!function_exists('pf_commerce_ensure')) {
     function pf_revoke_order(array $order, string $reason): array {
         $orderNo = $order['order_no'];
         $now = $order['refunded_at'];
-        Database::execute("UPDATE pf_entitlements SET active=0, level='free', last_event='order.refunded', expires_at='', updated_at=? WHERE email=? AND order_no=?",
-            [$now, $order['email'], $orderNo]);
+        pf_order_entitlement_revoke((string)$order['email'], (string)$orderNo, 'order.refunded', (string)$now);
 
         // 回扣尚未提现的佣金（frozen / available → clawed_back）
         Database::execute(
@@ -1214,11 +1351,7 @@ if (!function_exists('pf_commerce_ensure')) {
                         "UPDATE pf_subscriptions SET status='cancelled', auto_renew=0, updated_at=? WHERE id=? AND status='pending_cancel'",
                         [$nowIso, $sub['id']]
                     )) return false;
-                    Database::execute(
-                        "UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.canceled', expires_at='', updated_at=?
-                         WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
-                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]
-                    );
+                    pf_entitlement_revoke_where((string)$sub['email'], (string)$sub['product_slug'], (string)$sub['id'], (string)$sub['current_period_end'], 'subscription.canceled', (string)$nowIso);
                     return true;
                 });
                 if ($changed) {
@@ -1248,11 +1381,7 @@ if (!function_exists('pf_commerce_ensure')) {
                         "UPDATE pf_subscriptions SET status='expired', updated_at=? WHERE id=? AND status='active' AND auto_renew=0",
                         [$nowIso, $sub['id']]
                     )) return false;
-                    Database::execute(
-                        "UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.expired', expires_at='', updated_at=?
-                         WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
-                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]
-                    );
+                    pf_entitlement_revoke_where((string)$sub['email'], (string)$sub['product_slug'], (string)$sub['id'], (string)$sub['current_period_end'], 'subscription.expired', (string)$nowIso);
                     return true;
                 });
                 if ($changed) {
@@ -1287,9 +1416,7 @@ if (!function_exists('pf_commerce_ensure')) {
                 $changed = txn_run(static function () use ($sub, $nowIso) {
                     if (!Database::execute("UPDATE pf_subscriptions SET status='downgraded', updated_at=? WHERE id=? AND status='grace' AND grace_until=?",
                         [$nowIso, $sub['id'], $sub['grace_until']])) return false;
-                    Database::execute("UPDATE pf_entitlements SET active=0, level='free', last_event='subscription.expired', expires_at='', updated_at=?
-                        WHERE email=? AND product=? AND (order_no=? OR (order_no LIKE 'RNW-%' AND expires_at=?))",
-                        [$nowIso, $sub['email'], $sub['product_slug'], $sub['id'], $sub['current_period_end']]);
+                    pf_entitlement_revoke_where((string)$sub['email'], (string)$sub['product_slug'], (string)$sub['id'], (string)$sub['current_period_end'], 'subscription.expired', (string)$nowIso);
                     return true;
                 });
                 if (!$changed) continue;

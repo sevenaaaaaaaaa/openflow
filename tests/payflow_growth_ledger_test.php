@@ -134,8 +134,9 @@ try {
     ok(!empty($p1['ok']) && !empty($p1['partial']) && abs((float)$p1['amount'] - 100.0) < 0.01, '部分退款成功（100/300）');
     $rowP = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no3])[0] ?? [];
     ok((string)($rowP['status'] ?? '') === 'paid' && abs((float)($rowP['refund_amount'] ?? 0) - 100.0) < 0.01, '订单仍为已支付、累计已退 100');
-    $entP = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
-    ok((int)($entP['active'] ?? 0) === 1, '部分退款保留权益');
+    $entP = Database::query('SELECT * FROM pf_order_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
+    ok((int)($entP['active'] ?? 0) === 1, '部分退款保留权益（订单级）');
+    ok(!empty(pf_entitlement_get($email)['active']), '邮箱级汇总仍为有效（还有其它有效订单）');
     $commAfter = Database::query("SELECT * FROM pf_commissions WHERE order_no = ?", [$no3])[0] ?? [];
     ok((float)($commAfter['commission_amount'] ?? -1) < (float)($commBefore['commission_amount'] ?? 0), '佣金按比例回扣');
     $lp = growth_conv_read();
@@ -146,8 +147,8 @@ try {
     ok(!empty($p2['ok']) && empty($p2['partial']), '退完剩余自动转为全额退款');
     $rowP2 = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no3])[0] ?? [];
     ok((string)($rowP2['status'] ?? '') === 'refunded' && abs((float)($rowP2['refund_amount'] ?? 0) - 300.0) < 0.01, '订单转已退款、累计已退 300');
-    $entP2 = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
-    ok((int)($entP2['active'] ?? 1) === 0, '退完才撤权');
+    $entP2 = Database::query('SELECT * FROM pf_order_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
+    ok((int)($entP2['active'] ?? 1) === 0, '退完才撤权（订单级）');
     ok((int)growth_conv_read()['total']['count'] === 0, '退完后账本单数归零');
 
     // ── 7. 拒付（chargeback）：撤权 + 按剩余金额回冲 + 幂等 ──
@@ -162,8 +163,8 @@ try {
     ok(!empty($cb['ok']) && ($cb['status'] ?? '') === 'chargeback', '拒付登记成功');
     $rowCb = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no4])[0] ?? [];
     ok((string)($rowCb['status'] ?? '') === 'chargeback' && (string)($rowCb['chargeback_at'] ?? '') !== '', '订单转 chargeback 并留时间');
-    $entCb = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no4])[0] ?? [];
-    ok((int)($entCb['active'] ?? 1) === 0, '拒付撤销权益');
+    $entCb = Database::query('SELECT * FROM pf_order_entitlements WHERE email = ? AND order_no = ?', [$email, $no4])[0] ?? [];
+    ok((int)($entCb['active'] ?? 1) === 0, '拒付撤销权益（订单级）');
     ok((int)growth_conv_read()['total']['count'] === 0, '拒付后账本回冲');
     $cb2 = pf_order_chargeback($no4, '重复拒付');
     ok(!empty($cb2['ok']) && !empty($cb2['deduped']), '重复拒付幂等');

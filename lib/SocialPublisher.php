@@ -192,6 +192,30 @@ class SocialPublisher {
     /**
      * 定时发布到多平台
      */
+    /** 按 (type,id) 排入定时发布队列（内容对象，不只是文章） */
+    public static function scheduleObject(string $type, string $id, array $platforms, string $sendAt): array {
+        $queue = json_read(self::$queueFile);
+        $title = $id;
+        if (function_exists('mflow_object_resolve')) {
+            $r = mflow_object_resolve($type, $id);
+            if (is_array($r) && (string)($r['title'] ?? '') !== '') $title = (string)$r['title'];
+        }
+        $task = [
+            'id'           => 'pub_' . date('YmdHis') . substr(bin2hex(random_bytes(3)), 0, 6),
+            'content_type' => $type,
+            'object_id'    => $id,
+            'article_id'   => $type === 'article' ? $id : '',
+            'title'        => $title,
+            'platforms'    => $platforms,
+            'send_at'      => $sendAt,
+            'status'       => 'pending',
+            'created_at'   => date('Y-m-d H:i:s'),
+        ];
+        $queue[] = $task;
+        json_write(self::$queueFile, $queue);
+        return $task;
+    }
+
     public static function schedule(array $article, array $platforms, string $sendAt): array {
         $queue = json_read(self::$queueFile);
         $task = [
@@ -219,11 +243,16 @@ class SocialPublisher {
             if (($task['status'] ?? '') === 'sent') continue;
             if (strtotime($task['send_at'] ?? '') > time()) { $remaining[] = $task; continue; }
             if (!empty($task['next_retry_at']) && $task['next_retry_at'] > time()) { $remaining[] = $task; continue; }
-            $article = get_article($task['article_id'] ?? '');
+            $ctype = (string)($task['content_type'] ?? '');
+            $oid = (string)($task['object_id'] ?? '');
+            $isObject = $ctype !== '' && $oid !== '';
+            $article = $isObject ? null : get_article($task['article_id'] ?? '');
             $results = [];
             $retryable = false;
             foreach (($task['platforms'] ?? []) as $p) {
-                $results[$p] = $article ? self::publish($article, $p) : ['ok' => false, 'message' => '文章不存在'];
+                $results[$p] = $isObject
+                    ? self::publishObject($ctype, $oid, (string)$p)
+                    : ($article ? self::publish($article, $p) : ['ok' => false, 'message' => '文章不存在']);
                 if (empty($results[$p]['ok']) && empty($results[$p]['manual'])) $retryable = true;
             }
             $task['results'] = $results;
@@ -262,6 +291,8 @@ class SocialPublisher {
         $log = json_read(self::$logFile);
         $log[] = [
             'time' => date('Y-m-d H:i:s'),
+            'content_type' => $task['content_type'] ?? '',
+            'object_id' => $task['object_id'] ?? '',
             'article_id' => $task['article_id'] ?? '',
             'title' => $task['title'] ?? '',
             'platforms' => $task['platforms'] ?? [],

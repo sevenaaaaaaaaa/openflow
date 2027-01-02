@@ -80,7 +80,7 @@ function gw_order(string $sku, float $amount, string $channel, string $tradeNo):
     return [$no, $email];
 }
 function order_row(string $no): array { return Database::query('SELECT * FROM pf_orders WHERE order_no=?', [$no])[0] ?? []; }
-function ent_row(string $email, string $no): array { return Database::query('SELECT * FROM pf_entitlements WHERE email=? AND order_no=?', [$email, $no])[0] ?? []; }
+function ent_row(string $email, string $no): array { return Database::query('SELECT * FROM pf_order_entitlements WHERE email=? AND order_no=?', [$email, $no])[0] ?? []; }
 
 echo "=== 渠道部分退款（支付宝 / 微信）===\n";
 

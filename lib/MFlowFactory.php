@@ -1690,3 +1690,126 @@ if (!function_exists('mflow_factory_ensure')) {
         ];
     }
 }
+if (!function_exists('mflow_object_list')) {
+    /**
+     * 列举某类型的内容对象（发布页按 (type,id) 选对象用）。
+     * 只返回能解析出 id 与标题的对象；存储缺失或类型未知时返回空数组。
+     *
+     * @return list<array{type:string,id:string,title:string,status:string,url:string,edit_url:string}>
+     */
+    function mflow_object_list(string $type, int $limit = 200): array {
+        $type = strtolower(trim($type));
+        $limit = max(1, min(1000, $limit));
+        $rows = [];
+        $push = static function (string $id, string $title, string $status = '', string $url = '', string $editUrl = '') use (&$rows, $type): void {
+            $id = trim($id);
+            if ($id === '') return;
+            $rows[] = [
+                'type' => $type, 'id' => $id, 'title' => $title !== '' ? $title : $id,
+                'status' => $status, 'url' => $url, 'edit_url' => $editUrl,
+            ];
+        };
+        $jsonRows = static function (string $file): array {
+            if (!function_exists('json_read')) return [];
+            $d = json_read($file);
+            if (!is_array($d)) return [];
+            $out = [];
+            foreach ($d as $k => $row) {
+                if (!is_array($row)) continue;
+                if (!isset($row['id']) && is_string($k)) $row['id'] = $k;   // 兼容「id 作键」
+                $out[] = $row;
+            }
+            return $out;
+        };
+
+        switch ($type) {
+            case 'article':
+                foreach (function_exists('get_articles') ? (array)get_articles() : [] as $a) {
+                    if (!is_array($a)) continue;
+                    $id = (string)($a['id'] ?? '');
+                    $slug = (string)($a['slug'] ?? '');
+                    $push($id, (string)($a['title'] ?? ''), (string)($a['status'] ?? ''),
+                        $slug !== '' ? '/article/' . $slug : '', '/article-edit?id=' . rawurlencode($id));
+                }
+                break;
+            case 'page':
+                foreach (function_exists('wf_list_pages') ? (array)wf_list_pages($limit) : [] as $p) {
+                    if (!is_array($p)) continue;
+                    $slug = (string)($p['slug'] ?? $p['id'] ?? '');
+                    $push((string)($p['id'] ?? $slug), (string)($p['title'] ?? $p['name'] ?? ''), (string)($p['status'] ?? ''),
+                        $slug !== '' ? '/landing.php?wf=' . rawurlencode($slug) : '', '/landing-pages?tab=studio&slug=' . rawurlencode($slug));
+                }
+                foreach (function_exists('builder_pages_all') ? (array)builder_pages_all() : [] as $p) {
+                    if (!is_array($p)) continue;
+                    $slug = (string)($p['slug'] ?? $p['id'] ?? '');
+                    $push((string)($p['id'] ?? $slug), (string)($p['title'] ?? $p['name'] ?? ''), (string)($p['status'] ?? ''),
+                        $slug !== '' ? '/landing.php?wf=' . rawurlencode($slug) : '', '/landing-pages?tab=studio&slug=' . rawurlencode($slug));
+                }
+                break;
+            case 'deck':
+                foreach ($jsonRows(DATA_DIR . '/slide-decks.json') as $r) {
+                    $id = (string)($r['id'] ?? '');
+                    $push($id, (string)($r['title'] ?? $r['topic'] ?? ''), (string)($r['status'] ?? ''), '/deck/' . $id, '/create');
+                }
+                break;
+            case 'script':
+                foreach (array_merge($jsonRows(DATA_DIR . '/video-scripts.json'), $jsonRows(DATA_DIR . '/scripts.json')) as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['topic'] ?? $r['title'] ?? ''), (string)($r['status'] ?? ''), '', '/create');
+                }
+                break;
+            case 'download':
+                foreach ($jsonRows(DATA_DIR . '/downloads.json') as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? ''), (string)($r['status'] ?? ''), '', '/content-hub?tab=downloads');
+                }
+                break;
+            case 'podcast':
+                foreach ($jsonRows(DATA_DIR . '/podcasts.json') as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? ''), (string)($r['status'] ?? ''), '', '/content-hub?tab=podcasts');
+                }
+                break;
+            case 'topic':
+                foreach ($jsonRows(DATA_DIR . '/topics.json') as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? $r['name'] ?? ''), (string)($r['status'] ?? ''), '', '/manage-topics');
+                }
+                break;
+            case 'course':
+                foreach ($jsonRows(DATA_DIR . '/courses/index.json') as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? $r['name'] ?? ''), (string)($r['status'] ?? ''), '', '/manage-courses');
+                }
+                break;
+            case 'asset':
+                foreach ($jsonRows(DATA_DIR . '/dam.json') as $r) {
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? $r['name'] ?? $r['filename'] ?? ''), (string)($r['status'] ?? ''), '', '/content-hub?tab=assets');
+                }
+                break;
+            case 'live':
+                foreach (function_exists('live_rooms') ? (array)live_rooms() : [] as $r) {
+                    if (!is_array($r)) continue;
+                    $push((string)($r['id'] ?? ''), (string)($r['title'] ?? $r['name'] ?? ''), (string)($r['status'] ?? ''), '', '/manage-live');
+                }
+                break;
+            case 'cpt':
+                foreach (function_exists('cpt_types') ? (array)cpt_types() : [] as $t) {
+                    $slug = is_array($t) ? (string)($t['slug'] ?? '') : (string)$t;
+                    if ($slug === '' || !function_exists('cpt_entries')) continue;
+                    foreach ((array)cpt_entries($slug) as $r) {
+                        if (!is_array($r)) continue;
+                        $push($slug . ':' . (string)($r['id'] ?? ''), (string)($r['title'] ?? $r['name'] ?? ''), (string)($r['status'] ?? ''), '', '/cpt?type=' . rawurlencode($slug));
+                    }
+                }
+                break;
+            default:
+                return [];
+        }
+
+        $seen = [];
+        $out = [];
+        foreach ($rows as $r) {
+            if (isset($seen[$r['id']])) continue;
+            $seen[$r['id']] = true;
+            $out[] = $r;
+            if (count($out) >= $limit) break;
+        }
+        return $out;
+    }
+}

@@ -5,7 +5,21 @@ require_login();
 require_any_perm(['articles', 'content-hub', 'settings'], 'articles');
 
 $platforms = SocialPublisher::platforms();
-$articles = array_values(array_filter(get_articles(), fn($a) => ($a['status'] ?? '') === 'published'));
+require_once __DIR__ . '/../lib/MFlowFactory.php';
+
+// 内容对象按 (type,id) 列：声明了状态字段的类型只列「已发布」，没有状态字段的类型全部可选
+$objectTypes = function_exists('mflow_object_types') ? mflow_object_types() : ['article' => ['label' => '文章']];
+$objectsByType = [];
+foreach ($objectTypes as $otype => $ometa) {
+    if (!function_exists('mflow_object_list')) break;
+    $vocab = is_array($ometa['status_vocab'] ?? null) ? $ometa['status_vocab'] : [];
+    $list = [];
+    foreach (mflow_object_list((string)$otype, 100) as $o) {
+        if ($vocab && (string)($o['status'] ?? '') !== 'published') continue;
+        $list[] = $o;
+    }
+    if ($list) $objectsByType[(string)($ometa['label'] ?? $otype)] = $list;
+}
 $message = '';
 $error = '';
 $results = [];
@@ -13,31 +27,42 @@ $results = [];
 // 发布文章
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['publish'])) {
     csrf_verify();
-    $articleId = $_POST['article_id'] ?? '';
-    $article = get_article($articleId);
+    $ref = trim((string)($_POST['object_ref'] ?? ''));
+    [$otype, $oid] = array_pad(explode(':', $ref, 2), 2, '');
     $selPlatforms = $_POST['platforms'] ?? [];
-    if (!$article) { $error = '请选择文章'; }
+    if ($otype === '' || $oid === '') { $error = '请选择要发布的内容对象'; }
     elseif (empty($selPlatforms)) { $error = '请选择发布平台'; }
     else {
         $results = [];
-        foreach ($selPlatforms as $p) $results[$p] = SocialPublisher::publish($article, $p);
-        $ok = count(array_filter($results, fn($r) => $r['ok']));
+        foreach ($selPlatforms as $p) $results[$p] = SocialPublisher::publishObject($otype, $oid, (string)$p);
+        $ok = count(array_filter($results, fn($r) => !empty($r['ok'])));
         $message = "已发布到 {$ok}/" . count($results) . " 个平台";
-        // 记录到发布日志
-        SocialPublisher::log(['article_id' => $articleId, 'title' => $article['title'], 'platforms' => $selPlatforms], $results);
+        $title = $oid;
+        if (function_exists('mflow_object_resolve')) {
+            $resolved = mflow_object_resolve($otype, $oid);
+            if (is_array($resolved) && (string)($resolved['title'] ?? '') !== '') $title = (string)$resolved['title'];
+        }
+        // 记录到发布日志（保留 article_id 兼容旧报表）
+        SocialPublisher::log([
+            'content_type' => $otype,
+            'object_id'    => $oid,
+            'article_id'   => $otype === 'article' ? $oid : '',
+            'title'        => $title,
+            'platforms'    => $selPlatforms,
+        ], $results);
     }
 }
 
 // 定时发布
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['schedule'])) {
     csrf_verify();
-    $articleId = $_POST['article_id'] ?? '';
-    $article = get_article($articleId);
+    $ref = trim((string)($_POST['object_ref'] ?? ''));
+    [$otype, $oid] = array_pad(explode(':', $ref, 2), 2, '');
     $selPlatforms = $_POST['platforms'] ?? [];
     $sendAt = $_POST['send_at'] ?? '';
-    if (!$article || empty($selPlatforms) || empty($sendAt)) { $error = '请完善发布信息'; }
+    if ($otype === '' || $oid === '' || empty($selPlatforms) || empty($sendAt)) { $error = '请完善发布信息'; }
     else {
-        SocialPublisher::schedule($article, $selPlatforms, $sendAt);
+        SocialPublisher::scheduleObject($otype, $oid, $selPlatforms, (string)$sendAt);
         $message = '定时发布已排入队列';
     }
 }
@@ -166,16 +191,20 @@ async function paTest(id, btn){ btn.disabled=true; document.getElementById('paMs
 
     <!-- 发布表单 -->
     <div class="card" style="margin-bottom:24px">
-      <h2>🚀 发布文章</h2>
+      <h2>🚀 发布内容对象</h2>
       <form method="post">
         <?= csrf_field() ?>
         <div class="field-row">
           <div class="field">
-            <label>选择文章</label>
-            <select name="article_id" required style="width:100%;padding:8px 12px;border:1.5px solid var(--border);border-radius:8px">
-              <option value="">— 选择已发布文章 —</option>
-              <?php foreach ($articles as $a): ?>
-              <option value="<?=htmlspecialchars($a['id'])?>"><?=htmlspecialchars($a['title'])?></option>
+            <label>选择内容对象（按类型分组）</label>
+            <select name="object_ref" required style="width:100%;padding:8px 12px;border:1.5px solid var(--border);border-radius:8px">
+              <option value="">— 选择要发布的内容对象 —</option>
+              <?php foreach ($objectsByType as $label => $list): ?>
+              <optgroup label="<?=htmlspecialchars((string)$label)?>">
+                <?php foreach ($list as $o): ?>
+                <option value="<?=htmlspecialchars($o['type'] . ':' . $o['id'])?>"><?=htmlspecialchars($o['title'])?></option>
+                <?php endforeach; ?>
+              </optgroup>
               <?php endforeach; ?>
             </select>
           </div>
