@@ -241,10 +241,18 @@ if (!function_exists('growth_signal_conversion')) {
                     if ($segment !== '') cdp_set_prop($cid, 'last_won_segment', $segment);
                     cdp_set_prop($cid, 'last_won_at', date('Y-m-d H:i:s'));
                 }
-                // 4) 成交来源/分群标签
-                if (function_exists('cdp_add_tag')) {
-                    if ($source  !== '') cdp_add_tag($cid, '成交来源:' . $source);
-                    if ($segment !== '') cdp_add_tag($cid, '成交分群:' . $segment);
+                // 4) 成交来源/分群标签 + 计数（回冲时计数归零才摘标签，避免误删其它成交留下的标记）
+                $bySrc = is_array($prev['won_by_source'] ?? null) ? $prev['won_by_source'] : [];
+                $bySeg = is_array($prev['won_by_segment'] ?? null) ? $prev['won_by_segment'] : [];
+                if ($source !== '') {
+                    $bySrc[$source] = (int)($bySrc[$source] ?? 0) + 1;
+                    if (function_exists('cdp_set_prop')) cdp_set_prop($cid, 'won_by_source', $bySrc);
+                    if (function_exists('cdp_add_tag')) cdp_add_tag($cid, '成交来源:' . $source);
+                }
+                if ($segment !== '') {
+                    $bySeg[$segment] = (int)($bySeg[$segment] ?? 0) + 1;
+                    if (function_exists('cdp_set_prop')) cdp_set_prop($cid, 'won_by_segment', $bySeg);
+                    if (function_exists('cdp_add_tag')) cdp_add_tag($cid, '成交分群:' . $segment);
                 }
             }
 
@@ -381,6 +389,32 @@ if (!function_exists('growth_signal_reversal')) {
                         $prev = json_decode($c['props'] ?? '{}', true) ?: [];
                     }
                     if ($dropCount) cdp_set_prop($cid, 'won_count', max(0, (int)($prev['won_count'] ?? 0) - 1));
+
+                    // 标签精确回冲：某来源/分群的成交次数归零就摘掉对应标签
+                    if ($dropCount) {
+                        $bySrc = is_array($prev['won_by_source'] ?? null) ? $prev['won_by_source'] : null;
+                        $bySeg = is_array($prev['won_by_segment'] ?? null) ? $prev['won_by_segment'] : null;
+                        if ($source !== '' && $bySrc !== null && array_key_exists($source, $bySrc)) {
+                            $left = max(0, (int)$bySrc[$source] - 1);
+                            if ($left === 0) {
+                                unset($bySrc[$source]);
+                                if (function_exists('cdp_remove_tag')) cdp_remove_tag($cid, '成交来源:' . $source);
+                            } else {
+                                $bySrc[$source] = $left;
+                            }
+                            cdp_set_prop($cid, 'won_by_source', $bySrc);
+                        }
+                        if ($segment !== '' && $bySeg !== null && array_key_exists($segment, $bySeg)) {
+                            $left = max(0, (int)$bySeg[$segment] - 1);
+                            if ($left === 0) {
+                                unset($bySeg[$segment]);
+                                if (function_exists('cdp_remove_tag')) cdp_remove_tag($cid, '成交分群:' . $segment);
+                            } else {
+                                $bySeg[$segment] = $left;
+                            }
+                            cdp_set_prop($cid, 'won_by_segment', $bySeg);
+                        }
+                    }
                     if ($currency === 'CNY') {
                         cdp_set_prop($cid, 'won_value_total', round(max(0.0, (float)($prev['won_value_total'] ?? 0) - $amount), 2));
                     } else {

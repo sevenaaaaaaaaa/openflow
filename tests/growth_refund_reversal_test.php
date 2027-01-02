@@ -41,6 +41,9 @@ function cdp_set_prop(string $id, string $key, $value): void {
     unset($c);
 }
 function cdp_add_tag(string $id, string $tag): void { $GLOBALS['CDP']['tags'][$id][] = $tag; }
+function cdp_remove_tag(string $id, string $tag): void {
+    $GLOBALS['CDP']['tags'][$id] = array_values(array_filter($GLOBALS['CDP']['tags'][$id] ?? [], fn($t) => (string)$t !== $tag));
+}
 
 // 注意：这里不桩 Database —— GrowthMemory 会加载真实 lib/Database.php，重复声明会致命。
 // LTV 夹紧（不允许为负）由带真实数据库的 PayFlow 契约覆盖。
@@ -136,6 +139,16 @@ $L = growth_conv_revert($L, '广告', '新客', 500, true);
 check('超额回冲金额夹到 0', (float)$L['total']['revenue'] === 0.0 && (int)$L['total']['count'] === 0);
 $L2 = growth_conv_revert(growth_conv_blank(), '不存在的来源', '不存在的分群', 100, true);
 check('没记过的维度不会被凭空虚减', !isset($L2['sources']['不存在的来源']) && (int)$L2['total']['count'] === 0);
+
+echo "\n── 8. 标签精确回冲 ──\n";
+growth_signal_conversion(['order_id' => 'TAG-1', 'email' => 'buyer@t.com', 'amount' => 10, 'source' => '小红书', 'segment' => 'VIP']);
+growth_signal_conversion(['order_id' => 'TAG-2', 'email' => 'buyer@t.com', 'amount' => 20, 'source' => '小红书', 'segment' => 'VIP']);
+check('打了来源与分群标签', in_array('成交来源:小红书', $GLOBALS['CDP']['tags']['c1'] ?? [], true) && in_array('成交分群:VIP', $GLOBALS['CDP']['tags']['c1'] ?? [], true));
+growth_signal_reversal(['order_id' => 'TAG-1']);
+check('退一笔后标签仍在（该来源还有另一笔成交）', in_array('成交来源:小红书', $GLOBALS['CDP']['tags']['c1'] ?? [], true));
+growth_signal_reversal(['order_id' => 'TAG-2']);
+check('该来源成交归零 → 摘掉来源标签', !in_array('成交来源:小红书', $GLOBALS['CDP']['tags']['c1'] ?? [], true));
+check('该分群成交归零 → 摘掉分群标签', !in_array('成交分群:VIP', $GLOBALS['CDP']['tags']['c1'] ?? [], true));
 
 echo "\n";
 echo $fail === 0 ? "✅ 全部通过（{$pass}）\n" : "❌ 失败 {$fail} / 通过 {$pass}\n";

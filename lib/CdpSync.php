@@ -144,6 +144,23 @@ if (!function_exists('cdp_add_tag')) {
     }
 }
 
+if (!function_exists('cdp_remove_tag')) {
+    /**
+     * 摘掉一个标签（幂等）。用于成交回冲：某来源/分群的成交次数归零时，
+     * 「成交来源:x」「成交分群:y」这类标签必须跟着摘掉，否则分群会圈错人。
+     */
+    function cdp_remove_tag(string $id, string $tag): void {
+        cdp_ensure_table();
+        $c = cdp_get_by_id($id);
+        if (!$c) return;
+        $tags = json_decode($c['tags'] ?? '[]', true) ?: [];
+        $next = array_values(array_filter($tags, static fn($t): bool => (string)$t !== $tag));
+        if (count($next) !== count($tags)) {
+            Database::execute("UPDATE cdp_customers SET tags = ? WHERE id = ?", [json_encode($next, JSON_UNESCAPED_UNICODE), $id]);
+        }
+    }
+}
+
 if (!function_exists('cdp_set_score')) {
     function cdp_set_score(string $id, int $score): void {
         cdp_ensure_table();

@@ -98,16 +98,21 @@ class DataConnector {
         $count = 0;
         try { $progress = progress_all(); } catch (Exception $e) { return ['count' => 0, 'error' => $e->getMessage()]; }
 
+        // progress_all() 的形状是 member_id => course_id => lesson_id => state
         $byMember = [];
-        foreach ($progress as $p) {
-            $mid = $p['member_id'] ?? '';
-            if (!$mid) continue;
-            $cid = $p['course_id'] ?? '';
-            $done = $p['done'] ?? false;
-            if (!isset($byMember[$mid])) $byMember[$mid] = ['courses' => [], 'done' => 0, 'last' => ''];
-            if (!in_array($cid, $byMember[$mid]['courses'], true)) $byMember[$mid]['courses'][] = $cid;
-            if ($done) $byMember[$mid]['done']++;
-            if (($p['updated_at'] ?? '') > $byMember[$mid]['last']) $byMember[$mid]['last'] = $p['updated_at'] ?? '';
+        foreach ($progress as $mid => $byCourse) {
+            $mid = (string)$mid;
+            if ($mid === '') continue;
+            foreach ((array)$byCourse as $cid => $lessons) {
+                $cid = (string)$cid;
+                if (!isset($byMember[$mid])) $byMember[$mid] = ['courses' => [], 'done' => 0, 'last' => ''];
+                if (!in_array($cid, $byMember[$mid]['courses'], true)) $byMember[$mid]['courses'][] = $cid;
+                foreach ((array)$lessons as $st) {
+                    if (!empty($st['done'])) $byMember[$mid]['done']++;
+                    $at = (string)($st['last_at'] ?? $st['updated_at'] ?? '');
+                    if ($at > $byMember[$mid]['last']) $byMember[$mid]['last'] = $at;
+                }
+            }
         }
 
         foreach ($byMember as $mid => $agg) {

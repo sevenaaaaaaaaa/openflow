@@ -151,10 +151,16 @@ admin_header('增长大脑');
   </div>
 
   <!-- 成交真相：谁真转化成收入（P0-2 账本）-->
+  <?php
+    $truthByCur = $truth['by_currency'] ?? [];
+    $truthAny = (int)($truth['total']['count'] ?? 0) > 0;
+    foreach ($truthByCur as $ci) if ((int)($ci['total']['count'] ?? 0) > 0) $truthAny = true;
+    $truthOtherCur = array_filter($truthByCur, fn($v, $k) => $k !== 'CNY' && (int)($v['total']['count'] ?? 0) > 0, ARRAY_FILTER_USE_BOTH);
+  ?>
   <div class="card" style="padding:16px;margin:16px 0">
     <div style="font-weight:700;margin-bottom:4px">成交真相 · 谁真转化成收入</div>
     <div class="v-sub" style="margin-bottom:12px">来自成交反哺账本——按<strong>收入</strong>而非访问量排。这是大脑判断"把力气投给谁"的真相源。</div>
-    <?php if (($truth['total']['count'] ?? 0) === 0): ?>
+    <?php if (!$truthAny): ?>
       <div style="color:var(--faint);font-size:13px">还没有成交数据。等第一笔 purchase / 线索赢单落账后，这里会长出"哪个来源、哪个分群真赚钱"。</div>
     <?php else: ?>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
@@ -172,6 +178,17 @@ admin_header('增长大脑');
         </div>
         <?php endforeach; ?>
       </div>
+      <?php if ($truthOtherCur): ?>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)">
+          <div style="font-size:12px;color:var(--faint);margin-bottom:6px">其它币种（各自成账，未折算人民币）</div>
+          <?php foreach ($truthOtherCur as $cur => $info): ?>
+            <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0">
+              <span><?=htmlspecialchars((string)$cur)?> <span style="color:var(--faint)">· <?=(int)($info['total']['count'] ?? 0)?>单</span></span>
+              <span style="font-weight:700"><?=htmlspecialchars((string)$cur)?> <?=number_format((float)($info['total']['revenue'] ?? 0), 2)?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 

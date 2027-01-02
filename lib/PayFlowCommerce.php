@@ -75,8 +75,14 @@ if (!function_exists('pf_commerce_ensure')) {
             updated_at            TEXT NOT NULL DEFAULT ''
         )");
         pf_ensure_table_columns($conn, 'pf_orders', [
-            'offer_id'    => "TEXT NOT NULL DEFAULT ''",
-            'campaign_id' => "TEXT NOT NULL DEFAULT ''",
+            'offer_id'       => "TEXT NOT NULL DEFAULT ''",
+            'campaign_id'    => "TEXT NOT NULL DEFAULT ''",
+            'refund_amount'  => "REAL NOT NULL DEFAULT 0",
+            'refund_reason'  => "TEXT NOT NULL DEFAULT ''",
+            'refund_ref'     => "TEXT NOT NULL DEFAULT ''",
+            'chargeback_at'  => "TEXT NOT NULL DEFAULT ''",
+            'dispute_reason' => "TEXT NOT NULL DEFAULT ''",
+            'dispute_ref'    => "TEXT NOT NULL DEFAULT ''",
         ]);
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_email ON pf_orders(email, status)");
         $conn->exec("CREATE INDEX IF NOT EXISTS idx_pf_orders_ref ON pf_orders(ref_code, status)");
@@ -596,7 +602,7 @@ if (!function_exists('pf_commerce_ensure')) {
      * @param array<string,mixed> $order
      * @return array<string,mixed>
      */
-    function pf_growth_reverse_conversion(string $orderNo, array $order = []): array {
+    function pf_growth_reverse_conversion(string $orderNo, array $order = [], ?float $amount = null): array {
         $orderNo = trim($orderNo);
         if ($orderNo === '') return ['ok' => false, 'error' => 'missing_order_no'];
         if (!function_exists('growth_signal_reversal')) {
@@ -609,7 +615,7 @@ if (!function_exists('pf_commerce_ensure')) {
         }
         return growth_signal_reversal([
             'order_id'  => $orderNo,
-            'amount'    => (float)($order['amount'] ?? 0),
+            'amount'    => $amount !== null ? (float)$amount : (float)($order['amount'] ?? 0),
             'currency'  => (string)($order['currency'] ?? 'CNY'),
             'email'     => (string)($order['email'] ?? ''),
             'member_id' => (string)($order['member_id'] ?? ''),
@@ -865,15 +871,178 @@ if (!function_exists('pf_commerce_ensure')) {
      *
      * @return array<string,mixed>
      */
-    function pf_order_refund(string $orderNo, string $reason = ''): array {
+    /** 订单累计已退金额 */
+    function pf_order_refunded_amount(array $order): float {
+        return round(max(0.0, (float)($order['refund_amount'] ?? 0)), 2);
+    }
+
+    /** 订单还可退金额 */
+    function pf_order_refundable(array $order): float {
+        return round(max(0.0, (float)($order['amount'] ?? 0) - pf_order_refunded_amount($order)), 2);
+    }
+
+    /**
+     * 订单退款（幂等）。
+     *   · $amount <= 0 或 >= 可退余额 → 全额退款：撤权 + 回扣佣金 + 停订阅 + 广播 commerce.refunded
+     *   · 0 < $amount < 可退余额 → 部分退款：只退钱、保留权益，佣金按比例回扣，广播 commerce.partially_refunded
+     * 两种情况都按**实际退款金额**回冲 CDP LTV 与成交账本。
+     * 非人工收款渠道的部分退款必须带 $ref（渠道退款凭证号），避免把没在渠道发生的退款记成已退。
+     */
+    function pf_order_refund(string $orderNo, string $reason = '', float $amount = 0, string $ref = ''): array {
         pf_commerce_ensure();
-        $res = pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
-        // 财务真实：退款成功后按实际金额回冲 LTV 与成交账本（幂等；失败不影响退款本身）
-        if (!empty($res['ok']) && empty($res['deduped'])) {
-            try { pf_growth_reverse_conversion($orderNo, (array)($res['order'] ?? [])); }
-            catch (\Throwable $e) {}
+        $order = Database::query('SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1', [$orderNo])[0] ?? null;
+        if (!$order) return ['ok' => false, 'error' => 'order_not_found'];
+
+        if ((string)($order['status'] ?? '') !== 'paid') {
+            // 非已支付：交给原状态机（幂等 / 非法跃迁）
+            $res = pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
+            if (!empty($res['ok']) && empty($res['deduped'])) {
+                try { pf_growth_reverse_conversion($orderNo, (array)($res['order'] ?? [])); } catch (\Throwable $e) {}
+            }
+            return $res;
         }
-        return $res;
+
+        $refundable = pf_order_refundable($order);
+        if ($refundable <= 0) {
+            return ['ok' => true, 'deduped' => true, 'order_no' => $orderNo, 'amount' => 0.0, 'partial' => false];
+        }
+
+        $channel = strtolower(trim((string)($order['channel'] ?? 'manual')));
+        $want = $amount > 0 ? round($amount, 2) : $refundable;
+        $partial = $want < ($refundable - 0.005);
+
+        if ($partial && $channel !== 'manual' && trim($ref) === '') {
+            return ['ok' => false, 'error' => '渠道订单部分退款需填写渠道退款凭证号（ref）'];
+        }
+
+        if (!$partial) {
+            $res = pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
+            if (!empty($res['ok']) && empty($res['deduped'])) {
+                try {
+                    Database::execute(
+                        "UPDATE pf_orders SET refund_amount = ?, refund_reason = ?, refund_ref = ? WHERE order_no = ?",
+                        [(float)($order['amount'] ?? 0), $reason, trim($ref), $orderNo]
+                    );
+                } catch (\Throwable $e) {}
+                try { pf_growth_reverse_conversion($orderNo, (array)($res['order'] ?? $order), $refundable); } catch (\Throwable $e) {}
+            }
+            return $res + ['amount' => $refundable, 'partial' => false];
+        }
+
+        // ── 部分退款：只退钱，保留权益 ──
+        $now = date('c');
+        $newTotal = round(pf_order_refunded_amount($order) + $want, 2);
+        Database::execute(
+            "UPDATE pf_orders SET refund_amount = ?, refund_reason = ?, refund_ref = ?, updated_at = ? WHERE order_no = ? AND status = 'paid'",
+            [$newTotal, $reason, trim($ref), $now, $orderNo]
+        );
+
+        // 佣金按比例回扣（未提现部分）；扣到 0 直接置 clawed_back
+        try {
+            $cRows = Database::query("SELECT * FROM pf_commissions WHERE order_no = ? LIMIT 1", [$orderNo]);
+            if ($cRows) {
+                $c = $cRows[0];
+                $paid = (float)($order['amount'] ?? 0);
+                $back = $paid > 0 ? round((float)$c['commission_amount'] * $want / $paid, 2) : 0.0;
+                $left = round(max(0.0, (float)$c['commission_amount'] - $back), 2);
+                $st = $left <= 0 ? 'clawed_back' : (string)$c['status'];
+                Database::execute(
+                    "UPDATE pf_commissions SET commission_amount = ?, status = ?, updated_at = ? WHERE order_no = ?",
+                    [$left, $st, $now, $orderNo]
+                );
+            }
+        } catch (\Throwable $e) {}
+
+        if (class_exists('EventBus')) {
+            try {
+                EventBus::publish('commerce.partially_refunded', [
+                    'order_no'       => $orderNo,
+                    'email'          => (string)$order['email'],
+                    'product'        => (string)$order['product_slug'],
+                    'amount'         => $want,
+                    'refunded_total' => $newTotal,
+                    'reason'         => $reason,
+                    'ref'            => trim($ref),
+                    'raw_type'       => 'order.partially_refunded',
+                ], 'plugin:payflow-commerce', 'pf_native_partial_refund:' . $orderNo . ':' . $newTotal);
+            } catch (\Throwable $e) {}
+        }
+
+        try { pf_growth_reverse_conversion($orderNo, $order, $want); } catch (\Throwable $e) {}
+
+        return [
+            'ok'             => true,
+            'deduped'        => false,
+            'partial'        => true,
+            'order_no'       => $orderNo,
+            'status'         => 'paid',
+            'amount'         => $want,
+            'refunded_total' => $newTotal,
+            'refundable'     => round(max(0.0, (float)($order['amount'] ?? 0) - $newTotal), 2),
+        ];
+    }
+
+    /**
+     * 拒付 / 撤权（chargeback）：资金被渠道扣回，权益必须撤销，财务按剩余金额回冲。
+     * 幂等；已拒付直接返回 deduped。非人工渠道需带 $ref（渠道争议 / 拒付编号）。
+     */
+    function pf_order_chargeback(string $orderNo, string $reason = '', string $ref = ''): array {
+        pf_commerce_ensure();
+        $order = Database::query('SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1', [$orderNo])[0] ?? null;
+        if (!$order) return ['ok' => false, 'error' => 'order_not_found'];
+
+        $status = (string)($order['status'] ?? '');
+        if ($status === 'chargeback') {
+            return ['ok' => true, 'deduped' => true, 'order_no' => $orderNo, 'status' => 'chargeback'];
+        }
+        if (!in_array($status, ['paid', 'refunded'], true)) {
+            return ['ok' => false, 'error' => 'invalid_order_transition'];
+        }
+
+        $channel = strtolower(trim((string)($order['channel'] ?? 'manual')));
+        if ($channel !== 'manual' && trim($ref) === '') {
+            return ['ok' => false, 'error' => '渠道订单拒付需填写渠道争议/拒付编号（ref）'];
+        }
+
+        $now = date('c');
+        $remaining = $status === 'paid' ? pf_order_refundable($order) : 0.0;
+
+        // 撤权 + 回扣佣金 + 停订阅 + Offer 权益撤销（复用退款撤销链路，会广播 commerce.refunded 触发 LearnFlow 撤权）
+        $revokeOrder = $order;
+        $revokeOrder['refunded_at'] = $now;
+        $res = pf_revoke_order($revokeOrder, $reason !== '' ? ('chargeback:' . $reason) : 'chargeback');
+
+        Database::execute(
+            "UPDATE pf_orders SET status = 'chargeback', chargeback_at = ?, dispute_reason = ?, dispute_ref = ?, updated_at = ? WHERE order_no = ?",
+            [$now, $reason, trim($ref), $now, $orderNo]
+        );
+
+        if (class_exists('EventBus')) {
+            try {
+                EventBus::publish('commerce.chargeback', [
+                    'order_no' => $orderNo,
+                    'email'    => (string)$order['email'],
+                    'product'  => (string)$order['product_slug'],
+                    'amount'   => $remaining,
+                    'reason'   => $reason,
+                    'ref'      => trim($ref),
+                    'raw_type' => 'order.chargeback',
+                ], 'plugin:payflow-commerce', 'pf_native_chargeback:' . $orderNo);
+            } catch (\Throwable $e) {}
+        }
+
+        if ($remaining > 0) {
+            try { pf_growth_reverse_conversion($orderNo, $order, $remaining); } catch (\Throwable $e) {}
+        }
+
+        return [
+            'ok'                      => true,
+            'deduped'                 => false,
+            'order_no'                => $orderNo,
+            'status'                  => 'chargeback',
+            'amount'                  => $remaining,
+            'cancelled_subscriptions' => (int)($res['cancelled_subscriptions'] ?? 0),
+        ];
     }
 
     function pf_revoke_order(array $order, string $reason): array {

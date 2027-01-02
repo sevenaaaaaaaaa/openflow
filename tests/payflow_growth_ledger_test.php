@@ -119,7 +119,71 @@ try {
     pf_order_refund($no2, '夹紧测试');
     ok(abs((float)(cdp_get_by_id($cid)['lifetime_value'] ?? -1)) < 0.01, 'LTV 被夹到 0，不出现负数');
 
-    // ── 6. 不触发自动化 ──
+    // ── 6. 部分退款：保留权益、佣金按比例、财务按实际金额 ──
+    $no3 = (string)(pf_order_create([
+        'email'        => $email,
+        'product_slug' => 'growth-partial-' . $tag,
+        'amount'       => 300.0,
+        'channel'      => 'manual',
+        'ref_code'     => 'P18PARTNER',
+    ])['order']['order_no'] ?? '');
+    ok($no3 !== '', '创建第三张订单（带推荐码，验证佣金按比例回扣）');
+    pf_order_mark_paid($no3);
+    $commBefore = Database::query("SELECT * FROM pf_commissions WHERE order_no = ?", [$no3])[0] ?? [];
+    $p1 = pf_order_refund($no3, '部分退款', 100.0);
+    ok(!empty($p1['ok']) && !empty($p1['partial']) && abs((float)$p1['amount'] - 100.0) < 0.01, '部分退款成功（100/300）');
+    $rowP = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no3])[0] ?? [];
+    ok((string)($rowP['status'] ?? '') === 'paid' && abs((float)($rowP['refund_amount'] ?? 0) - 100.0) < 0.01, '订单仍为已支付、累计已退 100');
+    $entP = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
+    ok((int)($entP['active'] ?? 0) === 1, '部分退款保留权益');
+    $commAfter = Database::query("SELECT * FROM pf_commissions WHERE order_no = ?", [$no3])[0] ?? [];
+    ok((float)($commAfter['commission_amount'] ?? -1) < (float)($commBefore['commission_amount'] ?? 0), '佣金按比例回扣');
+    $lp = growth_conv_read();
+    ok((int)$lp['total']['count'] === 1 && abs((float)$lp['total']['revenue'] - 200.0) < 0.01, '账本：金额 200、单数不变');
+    ok((growth_txn_read($no3)['status'] ?? '') === 'partially_reversed', '流水标记部分回冲');
+
+    $p2 = pf_order_refund($no3, '退完剩余', 999.0);
+    ok(!empty($p2['ok']) && empty($p2['partial']), '退完剩余自动转为全额退款');
+    $rowP2 = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no3])[0] ?? [];
+    ok((string)($rowP2['status'] ?? '') === 'refunded' && abs((float)($rowP2['refund_amount'] ?? 0) - 300.0) < 0.01, '订单转已退款、累计已退 300');
+    $entP2 = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no3])[0] ?? [];
+    ok((int)($entP2['active'] ?? 1) === 0, '退完才撤权');
+    ok((int)growth_conv_read()['total']['count'] === 0, '退完后账本单数归零');
+
+    // ── 7. 拒付（chargeback）：撤权 + 按剩余金额回冲 + 幂等 ──
+    $no4 = (string)(pf_order_create([
+        'email'        => $email,
+        'product_slug' => 'growth-chargeback-' . $tag,
+        'amount'       => 150.0,
+        'channel'      => 'manual',
+    ])['order']['order_no'] ?? '');
+    pf_order_mark_paid($no4);
+    $cb = pf_order_chargeback($no4, '渠道拒付');
+    ok(!empty($cb['ok']) && ($cb['status'] ?? '') === 'chargeback', '拒付登记成功');
+    $rowCb = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$no4])[0] ?? [];
+    ok((string)($rowCb['status'] ?? '') === 'chargeback' && (string)($rowCb['chargeback_at'] ?? '') !== '', '订单转 chargeback 并留时间');
+    $entCb = Database::query('SELECT * FROM pf_entitlements WHERE email = ? AND order_no = ?', [$email, $no4])[0] ?? [];
+    ok((int)($entCb['active'] ?? 1) === 0, '拒付撤销权益');
+    ok((int)growth_conv_read()['total']['count'] === 0, '拒付后账本回冲');
+    $cb2 = pf_order_chargeback($no4, '重复拒付');
+    ok(!empty($cb2['ok']) && !empty($cb2['deduped']), '重复拒付幂等');
+
+    // 渠道订单：部分退款 / 拒付必须带凭证号
+    $no5 = (string)(pf_order_create([
+        'email'        => $email,
+        'product_slug' => 'growth-gateway-' . $tag,
+        'amount'       => 80.0,
+        'channel'      => 'alipay_rsa2',
+    ])['order']['order_no'] ?? '');
+    pf_order_mark_paid($no5);
+    $badPartial = pf_order_refund($no5, '部分', 10.0, '');
+    ok(empty($badPartial['ok']) && str_contains((string)($badPartial['error'] ?? ''), '凭证'), '渠道订单部分退款缺凭证被拒');
+    $badCb = pf_order_chargeback($no5, '争议', '');
+    ok(empty($badCb['ok']) && str_contains((string)($badCb['error'] ?? ''), '编号'), '渠道订单拒付缺编号被拒');
+    $okCb = pf_order_chargeback($no5, '争议', 'DISPUTE-' . $tag);
+    ok(!empty($okCb['ok']), '带争议编号可登记拒付');
+
+    // ── 8. 不触发自动化 ──
     $src = (string)file_get_contents(SITE_ROOT . '/lib/PayFlowCommerce.php');
     ok(preg_match('/flow_handle\(\s*[\'"]purchase[\'"]\s*,/', $src) !== 1, 'PayFlow 链路不调用 flow_handle(purchase)（不触发自动化）');
     ok(str_contains($src, 'pf_growth_record_conversion'), '履约链路已挂成交反哺');

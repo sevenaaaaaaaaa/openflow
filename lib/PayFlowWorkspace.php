@@ -59,6 +59,27 @@ if (!function_exists('payflow_handle_post')) {
             $r = pf_request_refund(trim((string)($_POST['order_no'] ?? '')), 'admin_refund');
             $msgType = !empty($r['ok']) || !empty($r['processing']) ? 'success' : 'error';
             $msg = !empty($r['ok']) ? '已登记退款并回收权益（含关联订阅取消）。人工收款需另行核实资金退回。' : (string)($r['error'] ?? '退款失败');
+        } elseif ($act === 'refund_partial') {
+            $r = pf_order_refund(
+                trim((string)($_POST['order_no'] ?? '')),
+                'admin_partial_refund',
+                (float)($_POST['refund_amount'] ?? 0),
+                trim((string)($_POST['refund_ref'] ?? ''))
+            );
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? ('已登记部分退款 ¥' . number_format((float)($r['amount'] ?? 0), 2) . '（累计已退 ¥' . number_format((float)($r['refunded_total'] ?? 0), 2) . '）：权益保留，财务已按实际金额回冲。')
+                : ('部分退款失败：' . (string)($r['error'] ?? 'unknown'));
+        } elseif ($act === 'chargeback_order') {
+            $r = pf_order_chargeback(
+                trim((string)($_POST['order_no'] ?? '')),
+                trim((string)($_POST['dispute_reason'] ?? '')),
+                trim((string)($_POST['dispute_ref'] ?? ''))
+            );
+            $msgType = !empty($r['ok']) ? 'success' : 'error';
+            $msg = !empty($r['ok'])
+                ? '已登记拒付：权益已撤销，财务按剩余金额回冲。'
+                : ('拒付登记失败：' . (string)($r['error'] ?? 'unknown'));
         } elseif ($act === 'shipment_transition') {
             require_once __DIR__ . '/OfferCampaignBackbone.php';
             $r = of_physical_shipment_transition(
@@ -606,7 +627,7 @@ if (!function_exists('payflow_handle_post')) {
                     <td><code><?=htmlspecialchars((string)$o['order_no'])?></code></td>
                     <td><?=htmlspecialchars((string)$o['email'])?></td>
                     <td><code><?=htmlspecialchars((string)$o['product_slug'])?></code></td>
-                    <td>¥<?=number_format((float)$o['amount'], 2)?> · <?=htmlspecialchars((string)$o['channel'])?></td>
+                    <td>¥<?=number_format((float)$o['amount'], 2)?> · <?=htmlspecialchars((string)$o['channel'])?><?php if ((float)($o['refund_amount'] ?? 0) > 0): ?> <span class="muted">· 已退 ¥<?=number_format((float)$o['refund_amount'], 2)?></span><?php endif; ?></td>
                     <td><strong><?=htmlspecialchars((string)$o['status'])?></strong></td>
                     <td>
                       <?php if ($o['refund_state'] === 'review'): ?>
@@ -618,7 +639,20 @@ if (!function_exists('payflow_handle_post')) {
                       <?php elseif ($o['status'] === 'pending'): ?>
                         <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'orders']))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="mark_paid"><input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>"><button class="btn btn-primary btn-sm">确认收款并自动发货</button></form>
                       <?php elseif ($o['status'] === 'paid'): ?>
-                        <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'orders']))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="refund_order"><input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>"><button class="btn btn-ghost btn-sm">退款撤权</button></form>
+                        <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'orders']))?>" style="display:inline"><?=csrf_field()?><input type="hidden" name="pf_action" value="refund_order"><input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>"><button class="btn btn-ghost btn-sm">全额退款撤权</button></form>
+                        <details style="display:inline-block;margin-left:6px;vertical-align:top">
+                          <summary class="btn btn-ghost btn-sm">部分退款 / 拒付</summary>
+                          <form method="post" action="<?=htmlspecialchars($mkUrl([$tabParam => 'orders']))?>" style="margin-top:6px;display:grid;gap:6px;min-width:240px">
+                            <?=csrf_field()?>
+                            <input type="hidden" name="order_no" value="<?=htmlspecialchars((string)$o['order_no'])?>">
+                            <input class="inp" type="number" step="0.01" min="0.01" name="refund_amount" placeholder="部分退款金额（留空=全额）">
+                            <input class="inp" type="text" name="refund_ref" placeholder="渠道退款凭证号（渠道订单必填）">
+                            <button class="btn btn-ghost btn-sm" name="pf_action" value="refund_partial">登记部分退款</button>
+                            <input class="inp" type="text" name="dispute_reason" placeholder="拒付原因">
+                            <input class="inp" type="text" name="dispute_ref" placeholder="渠道争议/拒付编号（渠道订单必填）">
+                            <button class="btn btn-ghost btn-sm" name="pf_action" value="chargeback_order">登记拒付（撤权 + 回冲）</button>
+                          </form>
+                        </details>
                       <?php else: ?>
                         <span class="muted">—</span>
                       <?php endif; ?>
