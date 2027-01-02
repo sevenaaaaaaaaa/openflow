@@ -65,7 +65,8 @@ try {
     ok(abs((float)($after['lifetime_value'] ?? 0) - 199.0) < 0.01, 'CDP LTV 增加 199.00');
     $props = json_decode((string)($after['props'] ?? '{}'), true) ?: [];
     ok((int)($props['won_count'] ?? 0) === 1, '成交信号 props.won_count = 1');
-    ok(is_file(DATA_DIR . '/growth/pf-conv/' . $orderNo . '.json'), '订单留痕文件已写入（幂等依据）');
+    $txn = growth_txn_read($orderNo);
+    ok(is_array($txn) && ($txn['status'] ?? '') === 'counted', '成交流水已写入（幂等与回冲依据）');
 
     // ── 2. 幂等 ──
     $orderRow = Database::query('SELECT * FROM pf_orders WHERE order_no = ?', [$orderNo])[0] ?? [];
@@ -93,7 +94,32 @@ try {
     ok((int)(growth_conv_read()['total']['count'] ?? 0) === 1, 'demo 订单不进账本');
     ok(abs((float)(cdp_get_by_id($cid)['lifetime_value'] ?? 0) - 199.0) < 0.01, 'demo 订单不加 LTV');
 
-    // ── 4. 不触发自动化 ──
+    // ── 4. 退款回冲（财务真实）──
+    $refund = pf_order_refund($orderNo, '测试退款');
+    ok(!empty($refund['ok']), '订单退款成功');
+    $lr = growth_conv_read();
+    ok((int)($lr['total']['count'] ?? -1) === 0 && abs((float)($lr['total']['revenue'] ?? -1)) < 0.01, '退款后账本归零');
+    ok(abs((float)(cdp_get_by_id($cid)['lifetime_value'] ?? -1)) < 0.01, '退款后 LTV 归零');
+    ok((growth_txn_read($orderNo)['status'] ?? '') === 'reversed', '成交流水标记为已回冲');
+    $refund2 = pf_order_refund($orderNo, '重复退款');
+    ok(!empty($refund2['ok']) && !empty($refund2['deduped']), '重复退款被状态机幂等拦截');
+    ok((int)(growth_conv_read()['total']['count'] ?? -1) === 0, '重复退款不重复回冲');
+
+    // ── 5. LTV 不允许为负 ──
+    $no2 = (string)(pf_order_create([
+        'email'        => $email,
+        'product_slug' => 'growth-clamp-' . $tag,
+        'amount'       => 100.0,
+        'channel'      => 'manual',
+    ])['order']['order_no'] ?? '');
+    ok($no2 !== '', '创建第二张订单');
+    pf_order_mark_paid($no2);
+    // 人为把画像 LTV 改小，制造数据不一致（账本记 100，画像只有 30）
+    Database::execute("UPDATE cdp_customers SET lifetime_value = 30 WHERE id = ?", [$cid]);
+    pf_order_refund($no2, '夹紧测试');
+    ok(abs((float)(cdp_get_by_id($cid)['lifetime_value'] ?? -1)) < 0.01, 'LTV 被夹到 0，不出现负数');
+
+    // ── 6. 不触发自动化 ──
     $src = (string)file_get_contents(SITE_ROOT . '/lib/PayFlowCommerce.php');
     ok(preg_match('/flow_handle\(\s*[\'"]purchase[\'"]\s*,/', $src) !== 1, 'PayFlow 链路不调用 flow_handle(purchase)（不触发自动化）');
     ok(str_contains($src, 'pf_growth_record_conversion'), '履约链路已挂成交反哺');

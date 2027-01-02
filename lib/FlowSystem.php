@@ -178,6 +178,8 @@ function flow_handle(string $event, array $ctx = []): array {
                 'source'    => (string)($ctx['source'] ?? ($ctx['props']['source'] ?? '')),
                 'segment'   => (string)($ctx['segment'] ?? ($ctx['props']['segment'] ?? '')),
                 'label'     => $ctx['label'] ?? '',
+                'order_id'  => (string)($ctx['order_id'] ?? ($ctx['props']['order_id'] ?? '')),
+                'currency'  => (string)($ctx['currency'] ?? ($ctx['props']['currency'] ?? 'CNY')),
             ]);
         }
     } catch (\Throwable $e) {}

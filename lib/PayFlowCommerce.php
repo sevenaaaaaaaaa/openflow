@@ -552,7 +552,7 @@ if (!function_exists('pf_commerce_ensure')) {
      *
      * 只写数据：给 CDP 客户累加 LTV、写成交信号 props/标签，并把这一单并入账本；
      * 刻意不调用 flow_handle('purchase')，因此不会触发任何自动化流程或对外消息。
-     * 幂等：每张订单在 data/growth/pf-conv/<order_no>.json 留痕，重复调用直接跳过。
+     * 幂等与退款回冲都由成交流水（data/growth/txns/<order_no>.json）保证。
      *
      * @param array<string,mixed> $order
      * @param array<string,mixed> $opts
@@ -569,10 +569,6 @@ if (!function_exists('pf_commerce_ensure')) {
             require_once __DIR__ . '/CdpSync.php';
         }
 
-        $dir  = DATA_DIR . '/growth/pf-conv';
-        $mark = $dir . '/' . preg_replace('/[^A-Za-z0-9_-]/', '_', $orderNo) . '.json';
-        if (is_file($mark)) return ['ok' => true, 'deduped' => true];
-
         $amount = (float)($order['amount'] ?? 0);
         $source = trim((string)($opts['utm_source'] ?? ''));
         if ($source === '') $source = trim((string)($order['campaign_id'] ?? ''));
@@ -580,7 +576,7 @@ if (!function_exists('pf_commerce_ensure')) {
         if ($source === '') $source = 'payflow';
         $segment = trim((string)($opts['segment'] ?? ''));
 
-        $res = growth_signal_conversion([
+        return growth_signal_conversion([
             'email'     => (string)($order['email'] ?? ''),
             'member_id' => (string)($opts['member_id'] ?? ''),
             'uid'       => (string)($opts['visitor_id'] ?? ''),
@@ -588,18 +584,36 @@ if (!function_exists('pf_commerce_ensure')) {
             'source'    => $source,
             'segment'   => $segment,
             'label'     => (string)($order['product_slug'] ?? ''),
+            'order_id'  => $orderNo,
+            'currency'  => (string)($order['currency'] ?? 'CNY'),
         ]);
-        if (empty($res['ok'])) return $res;
+    }
 
-        if (!is_dir($dir)) @mkdir($dir, 0777, true);
-        @file_put_contents($mark, json_encode([
-            'order_no' => $orderNo,
-            'amount'   => $amount,
-            'source'   => $source,
-            'segment'  => $segment,
-            'at'       => date('c'),
-        ], JSON_UNESCAPED_UNICODE));
-        return ['ok' => true, 'deduped' => false, 'source' => $source, 'segment' => $segment, 'amount' => $amount];
+    /**
+     * 退款回冲：按实际退款金额把这一单从 CDP LTV 与成交账本里倒扣（幂等；从未记账则跳过）。
+     * 在订单状态已成功转为 refunded 之后调用，失败不影响退款本身。
+     *
+     * @param array<string,mixed> $order
+     * @return array<string,mixed>
+     */
+    function pf_growth_reverse_conversion(string $orderNo, array $order = []): array {
+        $orderNo = trim($orderNo);
+        if ($orderNo === '') return ['ok' => false, 'error' => 'missing_order_no'];
+        if (!function_exists('growth_signal_reversal')) {
+            if (!is_file(__DIR__ . '/GrowthSignal.php')) return ['ok' => false, 'error' => 'growth_signal_missing'];
+            require_once __DIR__ . '/GrowthSignal.php';
+        }
+        if (!$order) {
+            try { $order = Database::query('SELECT * FROM pf_orders WHERE order_no = ? LIMIT 1', [$orderNo])[0] ?? []; }
+            catch (\Throwable $e) { $order = []; }
+        }
+        return growth_signal_reversal([
+            'order_id'  => $orderNo,
+            'amount'    => (float)($order['amount'] ?? 0),
+            'currency'  => (string)($order['currency'] ?? 'CNY'),
+            'email'     => (string)($order['email'] ?? ''),
+            'member_id' => (string)($order['member_id'] ?? ''),
+        ]);
     }
 
     function pf_transition_order(string $orderNo, string $status, array $opts): array {
@@ -853,7 +867,13 @@ if (!function_exists('pf_commerce_ensure')) {
      */
     function pf_order_refund(string $orderNo, string $reason = ''): array {
         pf_commerce_ensure();
-        return pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
+        $res = pf_transition_order($orderNo, 'refunded', ['reason' => $reason]);
+        // 财务真实：退款成功后按实际金额回冲 LTV 与成交账本（幂等；失败不影响退款本身）
+        if (!empty($res['ok']) && empty($res['deduped'])) {
+            try { pf_growth_reverse_conversion($orderNo, (array)($res['order'] ?? [])); }
+            catch (\Throwable $e) {}
+        }
+        return $res;
     }
 
     function pf_revoke_order(array $order, string $reason): array {

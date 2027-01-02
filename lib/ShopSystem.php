@@ -626,5 +626,21 @@ function shop_refund_order(string $orderId, string $reason = '', float $amount =
         catch (\Throwable $e) {}
     }
 
+    // ── 8. 财务真实：按实际退款金额回冲 CDP LTV 与成交账本（幂等；部分退款只减金额）──
+    try {
+        if (!function_exists('growth_signal_reversal')) {
+            if (is_file(__DIR__ . '/GrowthSignal.php')) require_once __DIR__ . '/GrowthSignal.php';
+        }
+        if (function_exists('growth_signal_reversal')) {
+            growth_signal_reversal([
+                'order_id'  => $orderId,
+                'amount'    => $refund,
+                'currency'  => (string)($order['currency'] ?? 'CNY'),
+                'email'     => (string)($order['email'] ?? ''),
+                'member_id' => (string)($order['member_id'] ?? ''),
+            ]);
+        }
+    } catch (\Throwable $e) {}
+
     return ['ok'=>true, 'error'=>'', 'amount'=>$refund];
 }
